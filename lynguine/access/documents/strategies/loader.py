@@ -8,6 +8,7 @@ from typing import Any
 
 import yaml
 
+from ...yaml_load import safe_load as safe_load_yaml
 from ..engines import get_engine
 from ..errors import DocumentSegmentError
 from ..model import Document
@@ -60,7 +61,7 @@ def load_strategy_yaml(path: str | Path) -> YamlStrategy:
     """Load a strategy YAML file and return a ready-to-register adapter."""
     path = Path(path)
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = safe_load_yaml(path.read_text(encoding="utf-8"))
     except OSError as exc:
         raise DocumentSegmentError(
             f"Cannot read strategy YAML {path}: {exc}"
