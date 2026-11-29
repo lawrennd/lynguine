@@ -125,14 +125,29 @@ This follows the *explicit infrastructure* tenet: the user already states
 the columns; we honour that statement earlier instead of reading everything
 and discarding most of it.
 
-### 3. Optional: array-preserving nested cells
+### 3. Bulk nested-cell conversion (promoted after profiling)
 
-`_cell_from_arrow` converts nested arrays element by element. Where a
-column is a large list of float vectors, a `.tolist()` on the NumPy array
-is much cheaper than recursive per-element conversion, and returns the
-same Python floats. We profile this after steps 1 and 2 and keep it only
-if a significant cost remains. Output values must be identical, which the
-tests check.
+`_python_lists_from_parquet` rebuilds each list cell with a recursive,
+per-element `_cell_from_arrow`. Profiling on the benchmark fixture (a
+one-row table, `embeddings` cell 10,000 x 1,536 float64) shows this is
+about 96% of the read: `pq.read_table` 1.5 s, `to_pandas` 0.3 s, current
+conversion 26.5 s. Bulk alternatives take 2.7-3.4 s and return equal
+values on that fixture:
+
+| Conversion | Time | Equal to current |
+|---|---|---|
+| current `_python_lists_from_parquet` | 26.5 s | (reference) |
+| `[row.tolist() for row in cell]` | 2.7 s | yes |
+| `np.stack(rows).tolist()` | 3.4 s | yes |
+| `table.column(...).to_pylist()[0]` | 3.2 s | yes |
+
+(The machine was heavily loaded, so use the ratios of roughly 8-10x, not
+the absolute times.) Because this speeds every parquet read, including
+stages that need all columns, it is no longer optional and comes before
+projection. The replacement must keep the current output exactly:
+Python `list` / `float` / `int` / `str` / `None`, no NumPy scalars, and
+correct handling of `None` cells, empty lists, ragged inner lists, mixed
+`None` inside lists and NaN. Tests cover each.
 
 ### Trade-offs
 
@@ -164,14 +179,16 @@ tests check.
    - Add the loader helper and use it in `read_yaml_file` and the document
      loaders.
    - Add an equivalence test over the existing YAML fixtures.
-3. **Parquet projection**
+3. **Bulk nested conversion**
+   - Replace the per-element conversion with a bulk one; test value and
+     type equality on the cases listed in design section 3.
+4. **Parquet projection**
    - Pass `columns=` from `select_columns`, including the index.
    - Test: selecting a subset yields the same frame as reading everything
      then selecting; missing columns still raise a clear error.
-4. **Measure writes and nested conversion**
-   - Decide on `CSafeDumper` and on the array-preserving conversion from
-     measurements.
-5. **Re-run the benchmark and the dods-ai-dialogue profile**
+5. **Measure writes**
+   - Decide on `CSafeDumper` from measurements.
+6. **Re-run the benchmark and the dods-ai-dialogue profile**
    - Record before and after in this CIP.
 
 ## Backward Compatibility
@@ -197,13 +214,12 @@ proportion to the data a stage uses."
 
 ## Implementation Status
 
-- [ ] Benchmark script and baseline
+- [x] Benchmark script and baseline
 - [ ] `CSafeLoader` helper and call sites
 - [ ] YAML equivalence test
 - [ ] Parquet column projection
 - [ ] Parquet projection tests
 - [ ] Decide on `CSafeDumper`
-- [ ] Decide on array-preserving nested conversion
 - [ ] Re-run benchmark and downstream profile
 
 ## References
