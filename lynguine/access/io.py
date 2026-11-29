@@ -46,6 +46,7 @@ from ..util.misc import (
     sub_path_environment,
 )
 from .paths import confine_configured_path
+from .yaml_load import safe_load as safe_load_yaml
 from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     MissingIOCredentialError,
     PluginImportError,
@@ -1404,7 +1405,7 @@ def read_yaml_file(filename, compress=None):
     with open_text_store(filename, "r", compress=compress) as stream:
         try:
             log.debug(f'Reading yaml file "{filename}"')
-            data = yaml.safe_load(stream)
+            data = safe_load_yaml(stream)
         except yaml.YAMLError as exc:
             log.warning(exc)
             data = {}

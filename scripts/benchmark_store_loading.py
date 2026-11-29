@@ -34,7 +34,10 @@ import time
 import numpy as np
 import yaml
 
-import lynguine.access.io as io
+# Measure the checkout this script lives in, not an installed copy.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import lynguine.access.io as io  # noqa: E402
 
 try:
     from yaml import CSafeLoader
