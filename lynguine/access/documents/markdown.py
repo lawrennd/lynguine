@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 
 from lynguine.access.paths import confine_configured_path, resolve_under_roots
+from lynguine.access.yaml_load import safe_load as safe_load_yaml
 
 from .model import Block, Document, Page, TextLayer
 from .pdf import classify_text_layer
@@ -29,7 +30,7 @@ def _split_frontmatter(raw: str) -> tuple[dict[str, Any], str]:
     if not match:
         return {}, raw
     try:
-        data = yaml.safe_load(match.group(1)) or {}
+        data = safe_load_yaml(match.group(1)) or {}
     except yaml.YAMLError:
         data = {}
     if not isinstance(data, dict):

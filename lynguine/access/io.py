@@ -46,6 +46,7 @@ from ..util.misc import (
     sub_path_environment,
 )
 from .paths import confine_configured_path
+from .yaml_load import safe_load as safe_load_yaml
 from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     MissingIOCredentialError,
     PluginImportError,
@@ -362,7 +363,10 @@ def _cell_from_arrow(value):
     if isinstance(value, np.ndarray):
         if value.dtype == object:
             return [_cell_from_arrow(item) for item in value.tolist()]
-        return [_cell_from_arrow(item) for item in value.tolist()]
+        # A typed array: ``tolist`` already yields Python float / int / str
+        # (nested lists for n-d arrays), which is what the per-element
+        # conversion produced, at a fraction of the cost (CIP-001D).
+        return value.tolist()
     if isinstance(value, (list, tuple)):
         return [_cell_from_arrow(item) for item in value]
     if isinstance(value, (np.floating, float)):
@@ -1404,7 +1408,7 @@ def read_yaml_file(filename, compress=None):
     with open_text_store(filename, "r", compress=compress) as stream:
         try:
             log.debug(f'Reading yaml file "{filename}"')
-            data = yaml.safe_load(stream)
+            data = safe_load_yaml(stream)
         except yaml.YAMLError as exc:
             log.warning(exc)
             data = {}
@@ -1876,8 +1880,60 @@ def read_parquet(details):
     _pa, pq = _import_pyarrow()
     filename = extract_full_filename(details)
     log.debug(f'Reading parquet file "{filename}"')
-    table = pq.read_table(filename)
+    columns = _parquet_projection(pq, filename, details)
+    if columns is None:
+        table = pq.read_table(filename)
+    else:
+        log.debug(f'Reading {len(columns)} projected columns from "{filename}"')
+        table = pq.read_table(filename, columns=columns)
     return _python_lists_from_parquet(table.to_pandas())
+
+
+def _parquet_projection(pq, filename, details):
+    """Columns of a parquet file that the interface can actually use (CIP-001D).
+
+    ``select_columns`` is applied by :func:`finalize_data` *after* the whole
+    table has been read, converted and renamed, so by itself it saves no work.
+    When it is present we can read only what finalisation will keep, plus what
+    finalisation needs in order to behave identically:
+
+    * ``rename_columns`` and ``ignore_columns`` keys, which are validated
+      against the loaded frame (a missing key must still raise);
+    * pandas index columns recorded in the file's metadata, so the index is
+      restored exactly as in a full read.
+
+    Names absent from the file are dropped from the projection so that the
+    existing ``df.loc`` / validation errors are raised as before. Returns
+    ``None`` (read everything) when there is nothing to project.
+    """
+    select = details.get("select_columns")
+    if not isinstance(select, (list, tuple)) or not select:
+        return None
+    if not all(isinstance(name, str) for name in select):
+        return None
+
+    wanted = list(select)
+    rename = details.get("rename_columns")
+    if isinstance(rename, dict):
+        wanted.extend(str(key) for key in rename)
+    ignore = details.get("ignore_columns")
+    if isinstance(ignore, (list, tuple)):
+        wanted.extend(str(name) for name in ignore)
+
+    schema = pq.ParquetFile(filename).schema_arrow
+    metadata = schema.pandas_metadata or {}
+    for entry in metadata.get("index_columns", []):
+        if isinstance(entry, str):
+            wanted.append(entry)
+
+    present = set(schema.names)
+    columns = []
+    for name in wanted:
+        if name in present and name not in columns:
+            columns.append(name)
+    if not columns or len(columns) == len(schema.names):
+        return None
+    return columns
 
 
 def read_excel(details):
