@@ -1,7 +1,7 @@
 ---
 id: "2026-11-29_nested-parquet-conversion"
 title: "Replace per-element nested parquet conversion with bulk conversion"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-11-29"
 last_updated: "2026-11-29"
@@ -26,10 +26,10 @@ tags:
 
 ## Acceptance Criteria
 
-- [ ] Converted values equal the current output on: nested float vectors, string lists, int lists, `None` cells, empty lists, ragged inner lists, mixed `None` inside lists, NaN floats
-- [ ] Python types match (`list`, `float`, `int`, `str`, `None`); no NumPy scalars leak
-- [ ] Benchmark shows the speed-up on the `parquet_pack` case
-- [ ] `poetry run pytest` passes
+- [x] Converted values equal the current output on: nested float vectors, string lists, int lists, `None` cells, empty lists, ragged inner lists, mixed `None` inside lists, NaN floats
+- [x] Python types match (`list`, `float`, `int`, `str`, `None`); no NumPy scalars leak
+- [x] Benchmark shows the speed-up on the `parquet_pack` case
+- [x] `poetry run pytest` passes
 
 ## Implementation Notes
 
@@ -45,3 +45,19 @@ Measured on the benchmark fixture (10,000 x 1,536 float64; machine overloaded, s
 
 ### 2026-11-29
 Created after profiling the benchmark case; promoted ahead of column projection because it speeds every parquet read, including stages that need all columns.
+
+### 2026-11-29 — Implemented
+
+- `_cell_from_arrow` now returns `ndarray.tolist()` for typed (non-object)
+  arrays; the recursion remains only for object arrays, lists and tuples.
+  `tolist()` already yields Python float/int/str, so output is unchanged.
+- Tests (`test_parquet_nested_conversion.py`): a frozen copy of the old
+  conversion is compared to the new one on 21 cases (float16/32/64, ints,
+  uint64, bool, strings, empty, NaN/inf, 2-D, ragged object arrays, None
+  cells and None inside object arrays, numpy scalars in object arrays, tuples,
+  nested object arrays), checking value, Python type and no numpy leakage,
+  plus a real parquet round trip. 68 parquet tests pass.
+- Benchmark (169 MB one-row pack, 10,000 x 1,536 embeddings):
+  `read_parquet` all columns 11.5 s -> 0.51 s (pyarrow alone 0.16 s).
+  Column projection (next task) is still needed for the subset case, which
+  is 0.58 s here against ~0 s for pyarrow.
