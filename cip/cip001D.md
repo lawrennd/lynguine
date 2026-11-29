@@ -214,18 +214,29 @@ proportion to the data a stage uses."
 
 ## Implementation Status
 
-- [x] Benchmark script and baseline (profiling in Motivation; synthetic re-run task below)
-- [ ] `CSafeLoader` helper and call sites — `backlog/infrastructure/2026-12-05_cip001d-csafeloader-yaml.md`
-- [ ] YAML equivalence test — same task
-- [ ] Bulk nested-cell conversion — `backlog/infrastructure/2026-12-05_cip001d-bulk-parquet-nested-conversion.md`
-- [ ] Parquet column projection — `backlog/infrastructure/2026-12-05_cip001d-parquet-column-projection.md`
-- [ ] Parquet projection tests — same task
-- [ ] Decide on `CSafeDumper` — `backlog/infrastructure/2026-12-05_cip001d-csafedumper-decision.md`
-- [ ] Re-run benchmark and downstream profile — `backlog/documentation/2026-12-05_cip001d-rerun-benchmark.md`
+- [x] Benchmark script and baseline — `backlog/infrastructure/2026-11-29_store-load-benchmark.md`
+- [x] `CSafeLoader` helper and call sites (`lynguine/access/yaml_load.py`) — `backlog/features/2026-11-29_csafeloader-yaml-reads.md`
+- [x] YAML equivalence test — same task
+- [x] Bulk nested conversion (`ndarray.tolist()` for typed arrays) — `backlog/features/2026-11-29_nested-parquet-conversion.md`
+- [x] Parquet column projection (`_parquet_projection` in `read_parquet`) — `backlog/features/2026-11-29_parquet-column-projection.md`
+- [x] Parquet projection tests — same task
+- [x] Decide on `CSafeDumper`: not adopted. 3.6x faster but not
+  byte-identical (non-BMP characters, tabs and trailing spaces in block
+  scalars); see `2026-11-29_writes-and-nested-conversion`
+- [ ] Re-run benchmark and downstream profile on an idle machine — `backlog/infrastructure/2026-11-29_rerun-downstream-profile.md`
+
+### Results so far (benchmark fixtures, machine loaded; ratios are what matter)
+
+| Case | Before | After |
+|---|---|---|
+| `read_yaml` 2.9 MB | 9.7 s | 0.79 s |
+| `read_yaml` 11.8 MB | 44.7 s | 2.44 s |
+| `read_parquet`, all columns (169 MB, 10,000 x 1,536 embeddings) | 11.5 s | 0.60 s |
+| `read_parquet` with `select_columns` | 11.3 s | 0.01 s |
 
 ## Notes
 
-**2026-12-05 (In Progress):** Backlog breakdown created; branch `cip001d-faster-store-loading` for implementation. Status → In Progress.
+**2026-12-05 (In Progress):** Rebased worktree `worktrees/cip001D-faster-store-loading` onto main after CIP-0010 Close. Canonical backlog is the 2026-11-29 task set; duplicate 2026-12-05 stubs abandoned.
 
 ## References
 
