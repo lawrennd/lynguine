@@ -2,8 +2,8 @@
 author: "Neil D. Lawrence"
 created: "2026-11-28"
 id: "001D"
-last_updated: "2026-11-28"
-status: "Proposed"
+last_updated: "2026-11-29"
+status: "Accepted"
 compressed: false
 related_requirements: []
 related_cips: ["0015"]
@@ -25,7 +25,7 @@ title: "Faster store loading: C YAML loader and parquet column projection"
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted - Approved, ready to start work
+- [x] Accepted - Approved, ready to start work (2026-11-29)
 - [ ] In Progress - Actively being implemented
 - [ ] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
