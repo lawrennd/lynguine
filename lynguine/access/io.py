@@ -363,7 +363,10 @@ def _cell_from_arrow(value):
     if isinstance(value, np.ndarray):
         if value.dtype == object:
             return [_cell_from_arrow(item) for item in value.tolist()]
-        return [_cell_from_arrow(item) for item in value.tolist()]
+        # A typed array: ``tolist`` already yields Python float / int / str
+        # (nested lists for n-d arrays), which is what the per-element
+        # conversion produced, at a fraction of the cost (CIP-001D).
+        return value.tolist()
     if isinstance(value, (list, tuple)):
         return [_cell_from_arrow(item) for item in value]
     if isinstance(value, (np.floating, float)):
