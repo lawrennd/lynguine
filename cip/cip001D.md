@@ -197,14 +197,26 @@ proportion to the data a stage uses."
 
 ## Implementation Status
 
-- [ ] Benchmark script and baseline
-- [ ] `CSafeLoader` helper and call sites
-- [ ] YAML equivalence test
-- [ ] Parquet column projection
-- [ ] Parquet projection tests
-- [ ] Decide on `CSafeDumper`
-- [ ] Decide on array-preserving nested conversion
-- [ ] Re-run benchmark and downstream profile
+- [x] Benchmark script and baseline
+- [x] `CSafeLoader` helper and call sites (`lynguine/access/yaml_load.py`)
+- [x] YAML equivalence test
+- [x] Parquet column projection (`_parquet_projection` in `read_parquet`)
+- [x] Parquet projection tests
+- [x] Decide on `CSafeDumper`: not adopted. 3.6x faster but not
+  byte-identical (non-BMP characters, tabs and trailing spaces in block
+  scalars); see `2026-11-29_writes-and-nested-conversion`
+- [x] Bulk nested conversion (`ndarray.tolist()` for typed arrays), tested
+  against a frozen copy of the old conversion
+- [ ] Re-run benchmark and downstream profile on an idle machine
+
+### Results so far (benchmark fixtures, machine loaded; ratios are what matter)
+
+| Case | Before | After |
+|---|---|---|
+| `read_yaml` 2.9 MB | 9.7 s | 0.79 s |
+| `read_yaml` 11.8 MB | 44.7 s | 2.44 s |
+| `read_parquet`, all columns (169 MB, 10,000 x 1,536 embeddings) | 11.5 s | 0.60 s |
+| `read_parquet` with `select_columns` | 11.3 s | 0.01 s |
 
 ## References
 
