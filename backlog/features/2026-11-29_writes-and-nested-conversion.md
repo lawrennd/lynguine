@@ -1,14 +1,14 @@
 ---
 id: "2026-11-29_writes-and-nested-conversion"
-title: "Measure YAML writes and nested parquet conversion; decide on follow-ups"
+title: "Measure YAML writes; decide on CSafeDumper"
 status: "Proposed"
-priority: "Medium"
+priority: "Low"
 created: "2026-11-29"
 last_updated: "2026-11-29"
 category: "features"
 related_cips: ["001D"]
 owner: "Neil D. Lawrence"
-dependencies: ["2026-11-29_csafeloader-yaml-reads","2026-11-29_parquet-column-projection"]
+dependencies: ["2026-11-29_csafeloader-yaml-reads"]
 tags:
 - backlog
 - features
@@ -17,20 +17,19 @@ tags:
 - parquet
 ---
 
-# Task: Measure YAML writes and nested parquet conversion; decide on follow-ups
+# Task: Measure YAML writes; decide on CSafeDumper
 
 > **Note**: Implements CIP-001D (Faster store loading: C YAML loader and parquet column projection).
 
 ## Description
 
-Resolve the CIP-001D open questions with measurements: (1) is `CSafeDumper` output byte-identical to the current `safe_dump` settings, and how much faster is it; (2) does an array-preserving `.tolist()` in `_cell_from_arrow` return identical values and remove a significant remaining cost.
+Resolve the CIP-001D open question on writes: is `CSafeDumper` output byte-identical to the current `safe_dump` settings, and how much faster is it. (The nested parquet conversion question moved to `2026-11-29_nested-parquet-conversion`.)
 
 ## Acceptance Criteria
 
 - [ ] Write timings and byte-comparison recorded
 - [ ] `CSafeDumper` adopted only if output is byte-identical
-- [ ] Nested conversion change adopted only if values are identical and the gain is significant
-- [ ] Decisions recorded in this task and in CIP-001D
+- [ ] Decision recorded in this task and in CIP-001D
 
 ## Implementation Notes
 
@@ -44,3 +43,6 @@ Stores are committed and diffed, so any change in written formatting is a compat
 
 ### 2026-11-29
 Task created from accepted CIP-001D.
+
+### 2026-11-29
+Scope narrowed: nested parquet conversion split into its own task; priority lowered to Low. (Filename keeps the original slug so existing links stay valid.)
