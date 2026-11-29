@@ -8,7 +8,7 @@ last_updated: "2026-11-29"
 category: "infrastructure"
 related_cips: ["001D"]
 owner: "Neil D. Lawrence"
-dependencies: ["2026-11-29_csafeloader-yaml-reads","2026-11-29_parquet-column-projection","2026-11-29_writes-and-nested-conversion"]
+dependencies: ["2026-11-29_csafeloader-yaml-reads","2026-11-29_parquet-column-projection","2026-11-29_writes-and-nested-conversion","2026-11-29_nested-parquet-conversion"]
 tags:
 - backlog
 - infrastructure
