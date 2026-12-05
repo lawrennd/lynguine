@@ -3,7 +3,7 @@ author: "Neil D. Lawrence"
 created: "2026-11-28"
 id: "001D"
 last_updated: "2026-12-05"
-status: "In Progress"
+status: "Implemented"
 compressed: false
 related_requirements: []
 related_cips: ["0015"]
@@ -27,7 +27,7 @@ title: "Faster store loading: C YAML loader and parquet column projection"
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work (2026-11-29)
 - [x] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
+- [x] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented
 - [ ] Deferred - Postponed
@@ -237,6 +237,8 @@ proportion to the data a stage uses."
 ## Notes
 
 **2026-12-05 (In Progress):** Rebased worktree `worktrees/cip001D-faster-store-loading` onto main after CIP-0010 Close. Canonical backlog is the 2026-11-29 task set; duplicate 2026-12-05 stubs abandoned.
+
+**2026-12-05 (Implemented):** Loader, bulk nested conversion, projection, and CSafeDumper decline landed; targeted tests green (99). Status → Implemented. Idle-machine re-profile remains open before Close.
 
 ## References
 

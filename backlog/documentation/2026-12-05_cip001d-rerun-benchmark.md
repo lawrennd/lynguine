@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip001d-rerun-benchmark"
 title: "CIP-001D: Re-run store-load benchmark and record results"
-status: "Ready"
+status: "Abandoned"
 priority: "Medium"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -41,3 +41,7 @@ Ensure a small benchmark script exists (synthetic large YAML + wide nested parqu
 ### 2026-12-05
 
 Task created with CIP-001D backlog breakdown. Baseline profiling already in CIP motivation; this task owns the post-change measurement.
+
+### 2026-12-05
+
+Abandoned: superseded by the 2026-11-29 CIP-001D backlog already implemented on this worktree.

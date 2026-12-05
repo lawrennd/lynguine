@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip001d-csafedumper-decision"
 title: "CIP-001D: Measure YAML writes; decide on CSafeDumper"
-status: "Ready"
+status: "Abandoned"
 priority: "Medium"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -40,3 +40,7 @@ Measure write time and byte identity of `CSafeDumper` vs current `LynguineSafeDu
 ### 2026-12-05
 
 Task created with CIP-001D backlog breakdown.
+
+### 2026-12-05
+
+Abandoned: superseded by the 2026-11-29 CIP-001D backlog already implemented on this worktree.

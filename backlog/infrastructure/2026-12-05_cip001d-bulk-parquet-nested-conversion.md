@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip001d-bulk-parquet-nested-conversion"
 title: "CIP-001D: Bulk nested-cell conversion for parquet reads"
-status: "Ready"
+status: "Abandoned"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -43,3 +43,7 @@ Do this before column projection so every full-table parquet read benefits.
 ### 2026-12-05
 
 Task created with CIP-001D backlog breakdown.
+
+### 2026-12-05
+
+Abandoned: superseded by the 2026-11-29 CIP-001D backlog already implemented on this worktree.
