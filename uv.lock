@@ -920,6 +920,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+assess = [
+    { name = "vongole" },
+]
 documents = [
     { name = "pymupdf" },
     { name = "python-docx" },
@@ -966,6 +969,7 @@ requires-dist = [
     { name = "python-liquid" },
     { name = "pyyaml" },
     { name = "pyzmq", specifier = ">=26.0.0" },
+    { name = "vongole", marker = "extra == 'assess'", specifier = ">=0.1.0a3" },
     { name = "wget" },
     { name = "xlsxwriter" },
 ]
@@ -2225,6 +2229,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz", hash = "sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63", size = 458972, upload-time = "2026-09-15T19:29:36.253Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3", size = 135717, upload-time = "2026-09-15T19:29:34.577Z" },
+]
+
+[[package]]
+name = "vongole"
+version = "0.1.0a3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "lynguine" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "python-liquid" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b4/73/d151a9e1fbff306f7c9e8b1667ae3b62b6d5e4123400c6b6c3ab3d8ba2e3/vongole-0.1.0a3.tar.gz", hash = "sha256:0c1b5a4b807529965490e0631b938e4f2671fcedeca5b78baed3767b4e87db7a", size = 160093, upload-time = "2026-12-05T21:44:20.836Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0d/d6/f2979fbae54e33623d062b1606de4049a73e8f0559d5d3f4d77439e8f1d8/vongole-0.1.0a3-py3-none-any.whl", hash = "sha256:378c1def35e60d4dc2a31ccfcc2667bb8e9c050f16ac22b9499be333ac1df276", size = 35151, upload-time = "2026-12-05T21:44:19.978Z" },
 ]
 
 [[package]]
