@@ -8,10 +8,10 @@ related_cips: ["0007"]
 
 | Phase | Task ID | Status | Notes |
 |-------|---------|--------|-------|
-| 0 | `2026-10-18_inventory-referia-compute-for-vongole` | In Progress | Draft table in `seed-inventory.md` |
-| 0 | `2026-12-05_vongole-verification-tempering-sketch` | In Progress | Draft `verification.md` awaiting owner review |
-| 0 | `2026-12-05_restricted-referia-mode-definition` | Ready | Spec restricted profile |
-| 0 | `2026-10-18_align-compute-framework-docs-vongole-intent` | Ready | Early docs alignment |
+| 0 | `2026-10-18_inventory-referia-compute-for-vongole` | Completed | `seed-inventory.md` signed off |
+| 0 | `2026-12-05_vongole-verification-tempering-sketch` | Completed | `verification.md` signed off |
+| 0 | `2026-12-05_restricted-referia-mode-definition` | Completed | `restricted-referia.md` signed off |
+| 0 | `2026-10-18_align-compute-framework-docs-vongole-intent` | Completed | `compute_framework.md` + cross-links |
 | 1 | `2026-12-05_cip0007-phase1-lynguine-compute-prep` | Ready | DI, deps, tests; CIP-0011 gate |
 | 2a | `2026-12-05_cip0007-bootstrap-vongole-repo` | Completed | Skeleton on `lawrennd/vongole` (`0.1.0a1`) |
 | 2b | `2026-12-05_cip0007-register-component-admission-api` | Ready | L0/L1 admission |
@@ -22,4 +22,4 @@ related_cips: ["0007"]
 | 4b | `2026-12-05_cip0007-downstream-docs-dods` | Proposed | Docs + DODS narrative |
 | 5 | `2026-12-05_cip0007-end-state-sole-restricted-mode` | Proposed | Sole restricted mode |
 
-**Prerequisite (separate CIP):** CIP-0011 (honest three-phase compute) — track under Phase 1 prep.
+**Prerequisite (separate CIP):** CIP-0011 (honest three-phase compute) — Accepted; implementation not started. Track under Phase 1 prep.

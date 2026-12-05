@@ -13,28 +13,47 @@ The compute framework consists of the following key components:
 1. **Compute Class** (`lynguine.assess.compute.Compute`): The main engine that processes compute specifications
 2. **Function Registry**: A list of available compute functions with their signatures and default arguments
 3. **Argument Resolution System**: Handles different types of arguments (direct, row, column, subseries, view, function)
-4. **Three-Phase Processing**: Supports precompute, compute, and postcompute operations
+4. **Three-Phase Processing**: Interface keys for precompute, compute, and postcompute (honest dispatch: CIP-0011)
 
 ### Live vs target stack
 
 | | |
 |---|---|
-| **Live** | `lynguine.Compute` → `referia.Compute` (assessment functions registered in referia) |
-| **Target** | `lynguine` → **vongole** → apps (referia); CIP-0007 |
+| **Live** | `lynguine.Compute` → `referia.Compute` (assessment names registered in referia) |
+| **Target** | `lynguine` → **vongole** (verified registry) → apps (referia); [CIP-0007](../cip/cip0007.md) |
 
-Lynguine keeps the compute **engine** and thin **access** compute. Aggregations and
-numeric arithmetic (`sum`, `add`, `multiply`, thresholds, …) are assessment
-compute: **referia today**, **vongole** when that package exists. Do not treat
-doc examples that name `add` as proof that lynguine registers arithmetic.
+Lynguine keeps the compute **engine** and thin **access** compute. As of the
+current lynguine registry those access names are: `render_liquid`, `today`,
+`document_segment`, `split_paragraph_units`, `audit_extract_anonymisation`,
+`extract_references`, `extract_form_fields`, `extract_paper_frontmatter`
+(plus planned access rebuckets listed in
+[`cip/cip0007/seed-inventory.md`](../cip/cip0007/seed-inventory.md)).
 
-### Inheritance in referia
+Assessment compute (aggregations, NLP, LLM, viz, …) is **referia today** and
+**vongole** under CIP-0007: admitted components with evidence, not a fat helper
+bag. Do not treat doc examples that name `add` as proof that lynguine registers
+arithmetic.
 
-The `referia.assess.compute.Compute` class extends the lynguine base class with additional functions specific to review and assessment workflows:
+**Three-phase keys** (`precompute` / `compute` / `postcompute`) are part of the
+documented contract, but honest dispatch is still landing in
+[CIP-0011](../cip/cip0011.md). Until that CIP closes, do not assume top-level
+`postcompute` runs end-to-end on every path.
+
+**Restricted profile** (access ∪ vongole-admitted only) is defined in
+[`cip/cip0007/restricted-referia.md`](../cip/cip0007/restricted-referia.md). It is
+the harness environment and the eventual sole assessment mode; production
+defaults are not flipped in Phase 0.
+
+### Inheritance
 
 ```
-lynguine.assess.compute.Compute
+lynguine.assess.compute.Compute          # engine + access registry
     ↑
-    └── referia.assess.compute.Compute   # live (vongole missing)
+    ├── vongole.Compute                  # target: verified assessment registry (skeleton exists)
+    │       ↑
+    │       └── referia.Compute          # target: inherit vongole
+    │
+    └── referia.assess.compute.Compute   # live today (vongole not yet in the inherit chain)
 ```
 
 ## Compute Specification Format
@@ -179,8 +198,8 @@ There is no lynguine-registered `add`, `multiply`, or similar arithmetic.
 
 ### Extended Functions (referia) — live assessment compute / vongole target
 
-The referia Compute class adds (interim home until vongole; see CIP-0007 and
-`backlog/infrastructure/2026-10-18_inventory-referia-compute-for-vongole.md`):
+The referia Compute class adds (interim home until vongole; authoritative
+classification: [`cip/cip0007/seed-inventory.md`](../cip/cip0007/seed-inventory.md)):
 
 #### Text Processing
 - **word_count**: Count words in text
@@ -231,6 +250,12 @@ The referia Compute class adds (interim home until vongole; see CIP-0007 and
 - **remove_nan**: Remove NaN values from dictionary
 
 ## Three-Phase Processing
+
+> **Honesty note (CIP-0011):** Interface configs may declare `precompute` /
+> `compute` / `postcompute`, but live `Compute.run` / `run_all` and access
+> `finalize_data` do not yet honour full three-phase dispatch on every path.
+> Treat the subsections below as the **intended** contract; track wiring in
+> [CIP-0011](../cip/cip0011.md).
 
 ### 1. Precompute Phase
 

@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_vongole-verification-tempering-sketch"
 title: "Sketch vongole admission tempering gates vs lean verification destination"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -23,36 +23,27 @@ tags:
 
 ## Description
 
-Document the **tempering** path toward the CIP-0007 destination where lean verification accompanies every component:
-
-| Now (tempering) | Destination |
-|-----------------|-------------|
-| Contract (purity, I/O schema, no store writes) | Absorbed into lean checks on all components |
-| Restricted-referia harness tests | Ambient / lean where generation quality allows |
-| Static allowlists for LLM-authored paths | Part of lean shell |
-| Human method review for science-facing/DODS ops | Human steers design; not every admission |
-
-Produce a short design note (prefer `cip/cip0007/verification.md`) that `register_component` can implement against in Phase 2.
+Document the tempering path toward lean / verified-source components. Produce `cip/cip0007/verification.md` for Phase 2 admission.
 
 ## Acceptance Criteria
 
-- [x] Written sketch of initial required gates vs optional/deferred gates (draft: `cip/cip0007/verification.md`)
-- [x] Explicit statement that lean-on-all is destination, not Accept-day bar
+- [x] Written sketch of initial required gates vs optional/deferred gates (`cip/cip0007/verification.md`)
+- [x] Explicit statement that lean-on-all / verified-source is destination, not Accept-day bar
 - [x] Linked from CIP-0007 Phase 0 / Related Work
-- [ ] Reviewed by owner; open questions in the note resolved or deferred explicitly
-- [ ] No full verification engine implemented in this task
+- [x] Reviewed by owner; open questions resolved or deferred explicitly
+- [x] No full verification engine implemented in this task
 
 ## Related
 
 - CIP: 0007
-- Companion: `2026-12-05_restricted-referia-mode-definition`
+- Spec: [`cip/cip0007/verification.md`](../../cip/cip0007/verification.md)
 
 ## Progress Updates
 
 ### 2026-12-05
 
-Task created on CIP-0007 Accept.
+Task created; draft written.
 
-### 2026-12-05 (draft)
+### 2026-12-05 (complete)
 
-Draft written to `cip/cip0007/verification.md`. Destination clarified: components generated from verified source (not necessarily Python), wrapped behind a shared boundary layer; formal checks come into force as LLM code generation makes them practical (~18 months). Intermediate stages: L0 declared spec → L1 property tests + restricted harness → L2 static checks → L3 differential vs Python reference → L4 verified source. Adds effect classes, versioned gates with back-fill/retirement, implementation kinds, and human spec sign-off. CIP-0007 updated to match. Awaiting review.
+Owner sign-off: status `signed-off`. Open questions 4–5 closed; 1–3 deferred to Phase 2 implementation. Task → Completed.

@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_restricted-referia-mode-definition"
 title: "Define restricted referia mode (access + vongole-only compute)"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -35,18 +35,23 @@ Capture: config flag / profile name, error behaviour when a non-admitted functio
 
 ## Acceptance Criteria
 
-- [ ] Written definition in `cip/cip0007/restricted-referia.md` (or CIP section)
-- [ ] States intermediate parallel vs sole-mode end state
-- [ ] Names how harness tests invoke the mode
-- [ ] No requirement to flip production defaults in this task
+- [x] Written definition in `cip/cip0007/restricted-referia.md` (or CIP section)
+- [x] States intermediate parallel vs sole-mode end state
+- [x] Names how harness tests invoke the mode
+- [x] No requirement to flip production defaults in this task
 
 ## Related
 
 - CIP: 0007
 - Companion: `2026-12-05_vongole-verification-tempering-sketch`
+- Spec: [`cip/cip0007/restricted-referia.md`](../../cip/cip0007/restricted-referia.md)
 
 ## Progress Updates
 
 ### 2026-12-05
 
 Task created on CIP-0007 Accept.
+
+### 2026-12-05 (complete)
+
+Signed off `cip/cip0007/restricted-referia.md`: profile id `restricted`, explicit selection, fail-closed errors, parallel vs sole sequencing, vongole harness without referia, evidence minima linked to verification note. Task → Completed.

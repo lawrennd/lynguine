@@ -3,7 +3,7 @@ created: "2026-12-05"
 last_updated: "2026-12-05"
 related_cips: ["0007"]
 related_backlog: ["2026-12-05_vongole-verification-tempering-sketch"]
-status: draft
+status: signed-off
 ---
 
 # CIP-0007 verification: tempering toward verified-source components
@@ -106,7 +106,7 @@ A proof shows that code meets its spec; it does not show the spec is the right m
 
 ## Restricted mode
 
-Restricted mode (lynguine access compute + vongole-admitted components only; see `2026-12-05_restricted-referia-mode-definition`) is the harness environment and the eventual sole mode. It is parameterised by a **minimum evidence level per profile**, for example:
+Restricted mode (lynguine access compute + vongole-admitted components only) is defined in [`restricted-referia.md`](restricted-referia.md). It is the harness environment and the eventual sole mode. It is parameterised by a **minimum evidence level per profile**, for example:
 
 | Profile | Minimum (initial) | Minimum (tightened) |
 |---------|-------------------|---------------------|
@@ -151,8 +151,14 @@ register_component(
 
 ## Open questions
 
-1. **Spec format**: Python objects (as above) vs a neutral declarative file (YAML/JSON schema + property expressions) that can be translated to a prover's language. Leaning: neutral format, with Python properties as the executable form.
-2. **Where evidence lives**: alongside the registry in the vongole repo, or as signed artefacts per release.
-3. **Recorded responses** for `external` components: storage format, refresh policy, and how they interact with the existing LLM cache.
-4. **Composites**: study orchestrators (`run_*`) should become YAML/DODS compositions of admitted components rather than single opaque registrations; confirm before (1)→(2) re-admission.
-5. **Inventory corrections**: several seed names (`file_from_re`, `files_from_re`, `get_url_file`, `convert_*`, `strptime`, `fromisoformat`, possibly `pdf_extract_text`) are `read-io` or type conversion — access compute by this CIP's own boundary — and should be re-bucketed to lynguine in `seed-inventory.md`.
+Resolved or deferred on Phase 0 sign-off (2026-12-05):
+
+1. **Spec format** — **Deferred (Phase 2)**: prefer neutral declarative spec + Python executable properties; confirm when implementing `register_component`.
+2. **Where evidence lives** — **Deferred (Phase 2)**: default alongside registry in vongole repo; signed release artefacts optional later.
+3. **Recorded responses** for `external` — **Deferred (Phase 2d harness / llm extra)**: format and refresh policy with LLM cache interaction.
+4. **Composites** — **Confirmed**: `run_*` stay referia-(1); prefer YAML/DODS composition at end state (2) (`seed-inventory.md`).
+5. **Inventory corrections** — **Done**: rebucketed to lynguine access in `seed-inventory.md` (signed-off).
+
+## Sign-off
+
+**2026-12-05**: Tempering sketch accepted as the normative admission design for Phase 2. No verification engine in this task.
