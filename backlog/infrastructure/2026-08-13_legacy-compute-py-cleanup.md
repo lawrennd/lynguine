@@ -1,12 +1,12 @@
 ---
 id: "2026-08-13_legacy-compute-py-cleanup"
 title: "Resolve legacy lynguine/compute.py orphaned module"
-status: "Proposed"
+status: "Completed"
 priority: "Low"
 created: "2026-08-13"
-last_updated: "2026-08-13"
+last_updated: "2026-12-05"
 category: "infrastructure"
-related_cips: ["0007"]
+related_cips: ["0007", "0011"]
 owner: "lawrennd"
 dependencies: []
 tags:
@@ -40,12 +40,12 @@ is not part of that plan and creates confusion about where compute logic lives.
 
 ## Acceptance Criteria
 
-- [ ] Decision recorded: **delete**, **redirect stub**, or **revive and align** with assess/compute
-- [ ] If deleted: confirm no external consumers (PyPI installs, referia, docs links)
-- [ ] If stub: document deprecation and re-export from `lynguine/assess/compute.py`
-- [ ] If revived: full alignment with assess/compute API, tests, and imports
-- [ ] CodeQL / CI no longer flags the file (automatic if deleted or made valid)
-- [ ] CIP-0007 or docs updated if compute module layout changes
+- [x] Decision recorded: **delete**, **redirect stub**, or **revive and align** with assess/compute
+- [x] If deleted: confirm no external consumers (PyPI installs, referia, docs links)
+- [x] If stub: document deprecation and re-export from `lynguine/assess/compute.py` — N/A (deleted)
+- [x] If revived: full alignment with assess/compute API, tests, and imports — N/A (deleted)
+- [x] CodeQL / CI no longer flags the file (automatic if deleted or made valid)
+- [x] CIP-0007 or docs updated if compute module layout changes
 
 ## Implementation Notes
 
@@ -87,3 +87,8 @@ __all__ = ["Compute"]
 
 Task created after CodeQL reported parse failure on `lynguine/compute.py`. Syntax patched in
 `e753539`; file remains legacy/orphaned with unresolved runtime defects.
+
+### 2026-12-05
+
+Deleted under CIP-0011 (decision 5 / engine orchestration). Landed in lynguine PR #87.
+Status → Completed.
