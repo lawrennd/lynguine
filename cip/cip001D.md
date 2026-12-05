@@ -3,7 +3,7 @@ author: "Neil D. Lawrence"
 created: "2026-11-28"
 id: "001D"
 last_updated: "2026-12-05"
-status: "Implemented"
+status: "Closed"
 compressed: false
 related_requirements: []
 related_cips: ["0015"]
@@ -28,7 +28,7 @@ title: "Faster store loading: C YAML loader and parquet column projection"
 - [x] Accepted - Approved, ready to start work (2026-11-29)
 - [x] In Progress - Actively being implemented
 - [x] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented
 - [ ] Deferred - Postponed
 
@@ -254,6 +254,8 @@ proportion to the data a stage uses."
 **2026-12-05 (Implemented):** Loader, bulk nested conversion, projection, and CSafeDumper decline landed; targeted tests green (99). Status → Implemented.
 
 **2026-12-05 (re-profile):** Synthetic benchmark and dods-ai-dialogue per-store profile re-run; backlog `2026-11-29_rerun-downstream-profile` completed. Ready for Close when validated.
+
+**2026-12-05 (Closed):** Verified via merged lynguine #83. Status → Closed. `compressed: false` — formal doc compression deferred.
 
 ## References
 
