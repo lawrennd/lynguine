@@ -1,10 +1,10 @@
 ---
 id: "2026-10-18_align-compute-framework-docs-vongole-intent"
 title: "Align compute docs and CIP cross-links with vongole intent"
-status: "Proposed"
+status: "Ready"
 priority: "High"
 created: "2026-10-18"
-last_updated: "2026-10-18"
+last_updated: "2026-12-05"
 category: "documentation"
 related_cips: ["0007"]
 owner: "lawrennd"
@@ -18,7 +18,7 @@ tags:
 
 # Task: Align compute docs with vongole intent
 
-> Documentation / CIP cleanup that may proceed while CIP-0007 is still **Proposed**.
+> Documentation / CIP cleanup that may proceed now that CIP-0007 is **Accepted** (update docs for live vs target + 2026-12-05 registry story).
 > This does **not** create the vongole package or move code.
 
 ## Description
@@ -59,3 +59,8 @@ Live:   lynguine → referia (vongole missing; assessment fns in referia)
 ### 2026-10-18
 
 Task created after CIP-0007 design revision. Status Proposed; work may start without Accepting CIP-0007.
+
+
+### 2026-12-05
+
+CIP-0007 Accepted with verified-registry product story. Task marked Ready — docs must reflect tempering→lean verification and (1)→(2) surface path, not only the 2026-10-18 split facts.

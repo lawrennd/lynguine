@@ -1,10 +1,10 @@
 ---
 id: "2026-10-18_inventory-referia-compute-for-vongole"
 title: "Inventory referia compute functions for vongole migration"
-status: "Proposed"
+status: "In Progress"
 priority: "High"
 created: "2026-10-18"
-last_updated: "2026-10-18"
+last_updated: "2026-12-05"
 category: "infrastructure"
 related_cips: ["0007"]
 owner: "lawrennd"
@@ -19,7 +19,7 @@ tags:
 
 # Task: Inventory referia compute for vongole
 
-> Phase 0 inventory for CIP-0007. Classification only — no package creation until CIP-0007 is **Accepted**.
+> Phase 0 inventory for CIP-0007. Classification for CIP-0007 Phase 0. CIP is **Accepted / In Progress**; still no package creation until Phase 0 gates land.
 
 ## Description
 
@@ -58,3 +58,8 @@ Seed list from the 2026-10-18 audit: NLP/PDF text helpers, aggregations, DF filt
 ### 2026-10-18
 
 Task created with CIP-0007 revision. Ready once someone owns the inventory spreadsheet/table.
+
+
+### 2026-12-05
+
+CIP-0007 Accepted. Draft inventory written to `cip/cip0007/seed-inventory.md` (~97 referia names + lynguine access set). Task moved to In Progress for review/refinement of buckets and open questions.
