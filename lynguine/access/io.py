@@ -2498,7 +2498,35 @@ def finalize_data(df : pd.DataFrame, interface : Interface) -> tuple[pd.DataFram
             missing_df = pd.DataFrame({col: None for col in missing}, index=df.index)
             df = pd.concat([df, missing_df], axis=1)
 
+    # CIP-0011 decision 2A: access finalize stays thin — reject assess-only
+    # phase keys and aggregate arg kinds rather than silently ignoring them.
+    for phase_key in ("precompute", "postcompute"):
+        if isinstance(interface, dict) and phase_key in interface:
+            errmsg = (
+                f'Access finalize_data does not run "{phase_key}" '
+                f"(assess-only). Move that work to assess Compute.run_pipeline "
+                f"/ postcompute, or use thin per-row compute only."
+            )
+            log.error(errmsg)
+            raise ValueError(errmsg)
+
     if "compute" in interface:
+            computes = interface["compute"]
+            if not isinstance(computes, list):
+                computes = [computes]
+            for comp in computes:
+                if not isinstance(comp, dict):
+                    continue
+                for banned in ("column_args", "subseries_args"):
+                    if banned in comp:
+                        errmsg = (
+                            f'Access finalize_data rejects "{banned}" in compute '
+                            f'entries (assess-only). Use assess Compute for '
+                            f'column/subseries aggregates (CIP-0011).'
+                        )
+                        log.error(errmsg)
+                        raise ValueError(errmsg)
+
             compute = Compute.from_flow(interface)
             for comp in compute.computes:
                 compute_prep = compute.prep(comp, df)

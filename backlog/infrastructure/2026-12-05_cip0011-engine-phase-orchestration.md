@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0011-engine-phase-orchestration"
 title: "CIP-0011: Implement phase pipeline + access thin finalize policy"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -38,18 +38,18 @@ Default aggregate writeback remains **focused row** (`set_value_column` style).
 
 ## Acceptance Criteria
 
-- [ ] Pipeline runs stored phases in order; contract tests green
-- [ ] `run` remains single-phase; docstring matches behaviour
-- [ ] `preprocess` / `run_all` align with Accepted API
-- [ ] Access finalize rejects assess-only features with actionable errors
-- [ ] Legacy `lynguine/compute.py` removed or emptied with import redirects if needed
-- [ ] No silent no-op for top-level `postcompute` on assess paths
+- [x] Pipeline runs stored phases in order; contract tests green
+- [x] `run` remains single-phase; docstring matches behaviour
+- [x] `preprocess` / `run_all` align with Accepted API
+- [x] Access finalize rejects assess-only features with actionable errors
+- [x] Legacy `lynguine/compute.py` removed or emptied with import redirects if needed
+- [x] No silent no-op for top-level `postcompute` on assess paths
 
 ## Implementation Notes
 
-- One orchestrator — avoid a third divergent loop
-- Preserve access/assess boundary (CIP-0007 / REQ-0006)
-- Behaviour change for configs that had unwired `postcompute`: treat as bugfix; release note
+- `run_pipeline`, `run_all(pre=, post=)`, `compute_pre` / `compute_post`
+- Fixed `column_args` (`otherdf` bug) + added `CustomDataFrame.get_column_values`
+- Deleted orphan `lynguine/compute.py`
 
 ## Related
 
@@ -62,3 +62,7 @@ Default aggregate writeback remains **focused row** (`set_value_column` style).
 ### 2026-12-05
 
 Task created on CIP-0011 backlog breakdown.
+
+### 2026-12-05 (later)
+
+Engine + access policy landed on `cip0011-compute-phase-wiring`.

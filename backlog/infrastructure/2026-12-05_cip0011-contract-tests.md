@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0011-contract-tests"
 title: "CIP-0011: Contract tests for three-phase compute dispatch"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -34,17 +34,16 @@ Do not rely on mocks of `run` alone — assert observable field writes and call 
 
 ## Acceptance Criteria
 
-- [ ] Tests cover phase order for stored `_computes` lists
-- [ ] Tests cover `column_args` writeback on the focused row after compute
-- [ ] Tests cover access finalize reject of assess-only features
-- [ ] Tests cover thin per-row access compute still works
-- [ ] CI fails if `postcompute` is silently ignored once the engine task lands
+- [x] Tests cover phase order for stored `_computes` lists
+- [x] Tests cover `column_args` writeback on the focused row after compute
+- [x] Tests cover access finalize reject of assess-only features
+- [x] Tests cover thin per-row access compute still works
+- [x] CI fails if `postcompute` is silently ignored once the engine task lands
 
 ## Implementation Notes
 
-- Prefer tests under `tests/` next to existing compute / io suites
-- Name the pipeline API as decided in the engine task (`run_pipeline` or final name); keep tests DRY against that name
-- Negative cases: document that mocking `run` is insufficient
+- Suite: `lynguine/tests/test_cip0011_phase_dispatch.py`
+- Pipeline API name: `run_pipeline`
 
 ## Related
 
@@ -56,3 +55,7 @@ Do not rely on mocks of `run` alone — assert observable field writes and call 
 ### 2026-12-05
 
 Task created on CIP-0011 backlog breakdown.
+
+### 2026-12-05 (later)
+
+Implemented with engine task on branch `cip0011-compute-phase-wiring`; 8 contract tests green.
