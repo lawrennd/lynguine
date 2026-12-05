@@ -121,3 +121,6 @@ AGENTS.md
 scripts/validate_vibesafe_structure.py
 coe/README.md
 coe/coe_template.md
+
+# Nested git worktrees (registered via git worktree; not project content)
+worktrees/
