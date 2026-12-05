@@ -2,8 +2,8 @@
 id: "REQ-0006"
 title: "Clear Architectural Boundaries and Separation of Concerns"
 created: "2026-01-03"
-last_updated: "2026-10-18"
-status: "Proposed"
+last_updated: "2026-12-05"
+status: "In Progress"
 priority: "High"
 owner: "lawrennd"
 stakeholders: "Development team, Application developers, Users"
@@ -181,4 +181,12 @@ CIP-0007 revised in place (still Proposed) after a compute-layering audit:
 - Doc/inventory cleanup backlog created; no vongole package yet
 
 Still awaiting CIP-0007 acceptance before implementation tasks for package creation.
+
+### 2026-12-05
+
+CIP-0007 Accepted / In Progress. vongole package skeleton exists (`lawrennd/vongole`).
+Phase 0 signed off: seed inventory, verification tempering note, restricted-mode
+definition, and `docs/compute_framework.md` live-vs-target alignment. Generic LLM
+destination remains vongole (CIP-0004). Assessment still live in referia until
+Phases 2–4 complete.
 
