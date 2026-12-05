@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0007-seed-migrate-referia-assessment"
 title: "CIP-0007 Phase 2c: Seed-migrate referia assessment compute into vongole"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -53,3 +53,7 @@ Using `cip/cip0007/seed-inventory.md`, admit each vongole-seed function as a fre
 ### 2026-12-05
 
 Task created when breaking CIP-0007 into backlog.
+
+### 2026-12-05 (vongole CIP-0001)
+
+Completed in `lawrennd/vongole` `0.1.0a2` (commit on vongole main). Cross-track with vongole CIP-0001 backlog.

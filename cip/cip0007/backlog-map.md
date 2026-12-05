@@ -13,13 +13,15 @@ related_cips: ["0007"]
 | 0 | `2026-12-05_restricted-referia-mode-definition` | Completed | `restricted-referia.md` signed off |
 | 0 | `2026-10-18_align-compute-framework-docs-vongole-intent` | Completed | `compute_framework.md` + cross-links |
 | 1 | `2026-12-05_cip0007-phase1-lynguine-compute-prep` | Ready | DI, deps, tests; CIP-0011 gate |
-| 2a | `2026-12-05_cip0007-bootstrap-vongole-repo` | Completed | Skeleton on `lawrennd/vongole` (`0.1.0a1`) |
-| 2b | `2026-12-05_cip0007-register-component-admission-api` | Ready | L0/L1 admission |
-| 2c | `2026-12-05_cip0007-seed-migrate-referia-assessment` | Ready | Seed from inventory |
-| 2d | `2026-12-05_cip0007-vongole-restricted-harness` | Ready | Harness without referia |
+| 2a | `2026-12-05_cip0007-bootstrap-vongole-repo` | Completed | Skeleton (`0.1.0a1`) |
+| 2b | `2026-12-05_cip0007-register-component-admission-api` | Completed | Landed in vongole `0.1.0a2` / CIP-0001 |
+| 2c | `2026-12-05_cip0007-seed-migrate-referia-assessment` | Completed | First pure batch; extras deferred |
+| 2d | `2026-12-05_cip0007-vongole-restricted-harness` | Completed | `vongole.harness` (no referia) |
 | 3 | `2026-12-05_cip0007-lynguine-assess-extra-and-selection` | Proposed | Extras + selection + restricted available |
 | 4a | `2026-12-05_cip0007-referia-inherit-vongole` | Proposed | Intermediate (1) surface |
 | 4b | `2026-12-05_cip0007-downstream-docs-dods` | Proposed | Docs + DODS narrative |
 | 5 | `2026-12-05_cip0007-end-state-sole-restricted-mode` | Proposed | Sole restricted mode |
 
 **Prerequisite (separate CIP):** CIP-0011 (honest three-phase compute) — Accepted; implementation not started. Track under Phase 1 prep.
+
+**vongole CIP-0001**: Accepted / In Progress — Phase 2b–2d delivered in-repo; extras / Close remain.
