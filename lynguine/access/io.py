@@ -63,7 +63,6 @@ from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     unknown_io_type_message,
 )
 from ..util.fake import Generate
-from ..assess.compute import Compute
 from ..config.context import Context
 from ..util.dataframe import reorder_dataframe
 from ..log import Logger
@@ -2487,7 +2486,11 @@ populate_directory_readers(directory_readers)
 populate_directory_writers(directory_writers)
 
 
-def finalize_data(df : pd.DataFrame, interface : Interface) -> tuple[pd.DataFrame, Interface]:
+def finalize_data(
+    df: pd.DataFrame,
+    interface: Interface,
+    compute=None,
+) -> tuple[pd.DataFrame, Interface]:
     """
     Finalize the data frame by augmenting with any columns.
 
@@ -2495,6 +2498,10 @@ def finalize_data(df : pd.DataFrame, interface : Interface) -> tuple[pd.DataFram
     :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
     :param interface: The interface of the data frame.
     :type interface: lynguine.config.interface.Interface
+    :param compute: Optional pre-built Compute-like engine (must expose
+        ``prep`` / ``computes``). When omitted and ``interface`` has a
+        ``compute`` section, ``lynguine.assess.compute.Compute`` is
+        imported lazily and constructed (CIP-0007 Phase 1 DI).
     :return: The finalized data frame.
     :rtype: pandas.DataFrame or lynguine.data.CustomDataFrame
     """
@@ -2583,7 +2590,14 @@ def finalize_data(df : pd.DataFrame, interface : Interface) -> tuple[pd.DataFram
                         log.error(errmsg)
                         raise ValueError(errmsg)
 
-            compute = Compute.from_flow(interface)
+            if compute is None:
+                # Lazy import + explicit profile selection (CIP-0007 Phase 3).
+                # No silent vongole fallback: restricted|unrestricted require
+                # lynguine[assess]; default profile stays lynguine access.
+                from ..assess.select import resolve_compute_cls
+
+                compute_cls = resolve_compute_cls(interface)
+                compute = compute_cls.from_flow(interface)
             for comp in compute.computes:
                 compute_prep = compute.prep(comp, df)
                 fargs = compute_prep["args"]

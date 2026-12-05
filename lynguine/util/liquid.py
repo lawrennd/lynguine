@@ -1,3 +1,9 @@
+"""Liquid template helpers (CIP-0007 util layer).
+
+LAYER: access-safe / compute-shared. Used by assess compute for rendering;
+must not import ``lynguine.assess``.
+"""
+
 import os
 import lynguine
 import liquid as liq  # More descriptive alias

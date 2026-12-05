@@ -1,3 +1,9 @@
+"""Misc helpers shared across layers (CIP-0007 util layer).
+
+LAYER: mostly access-safe. May call ``access.paths`` lazily inside helpers;
+must not import ``lynguine.assess`` (avoids access↔assess cycles via util).
+"""
+
 import datetime
 import math
 import re

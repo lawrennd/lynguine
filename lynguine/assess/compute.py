@@ -201,7 +201,9 @@ class Compute():
                 found_function = True
                 break
         if not found_function:
-            errmsg = f"Function \"{function}\" not found in list_functions."
+            from .select import missing_component_hint
+
+            errmsg = missing_component_hint(function)
             self.logger.error(errmsg)
             raise ValueError(errmsg)
         return {
@@ -233,7 +235,9 @@ class Compute():
         """
         list_function = next((f for f in self._compute_functions_list() if f["name"] == function), None)
         if not list_function:
-            raise ValueError(f"Function \"{function}\" not found in list_functions.")
+            from .select import missing_component_hint
+
+            raise ValueError(missing_component_hint(function))
         
 
         def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}):

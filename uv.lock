@@ -969,7 +969,7 @@ requires-dist = [
     { name = "wget" },
     { name = "xlsxwriter" },
 ]
-provides-extras = ["documents", "parquet"]
+provides-extras = ["documents", "parquet", "assess"]
 
 [package.metadata.requires-dev]
 dev = [

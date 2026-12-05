@@ -1,3 +1,10 @@
+"""Text helpers used by access-level and assessment compute (CIP-0007).
+
+LAYER: access-safe / compute-shared. No imports from ``lynguine.assess``.
+Assessment-oriented callers (vongole seed, referia) may import these;
+they must not pull the compute engine into ``util``.
+"""
+
 from __future__ import annotations
 
 import re
