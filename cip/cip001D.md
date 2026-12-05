@@ -223,22 +223,37 @@ proportion to the data a stage uses."
 - [x] Decide on `CSafeDumper`: not adopted. 3.6x faster but not
   byte-identical (non-BMP characters, tabs and trailing spaces in block
   scalars); see `2026-11-29_writes-and-nested-conversion`
-- [ ] Re-run benchmark and downstream profile on an idle machine — `backlog/infrastructure/2026-11-29_rerun-downstream-profile.md`
+- [x] Re-run benchmark and downstream profile on an idle machine — `backlog/infrastructure/2026-11-29_rerun-downstream-profile.md`
 
-### Results so far (benchmark fixtures, machine loaded; ratios are what matter)
+### Synthetic benchmark (fixtures; min of 3 runs, 2026-12-05 re-run)
 
-| Case | Before | After |
+| Case | Before (early CIP) | After (this re-run) |
 |---|---|---|
-| `read_yaml` 2.9 MB | 9.7 s | 0.79 s |
-| `read_yaml` 11.8 MB | 44.7 s | 2.44 s |
-| `read_parquet`, all columns (169 MB, 10,000 x 1,536 embeddings) | 11.5 s | 0.60 s |
+| `read_yaml` 2.9 MB | 9.7 s | 0.49 s |
+| `read_yaml` 11.8 MB | 44.7 s | 2.30 s |
+| `read_parquet`, all columns (169 MB, 10,000 x 1,536 embeddings) | 11.5 s | 0.73 s |
 | `read_parquet` with `select_columns` | 11.3 s | 0.01 s |
+
+### Downstream dods-ai-dialogue corpus (single-store `read_yaml` / `read_parquet`, 2026-12-05)
+
+| Store | Size | Before (`lynguine.access.io`) | After |
+|---|---|---|---|
+| `chunks.yml` | 4.2 MB | 56–61 s | 0.57 s |
+| `turns.yml` | 1.0 MB | 15–25 s | 0.18 s |
+| `scores.yml` | 0.2 MB | 6–7 s | 0.03 s |
+| `phrases.yml` | 15.8 MB | 197 s | 2.19 s |
+| `grounds.yml` | 6.9 MB | 158 s | 1.77 s |
+| `records.parquet` (all columns) | 133 MB | 59–146 s | 1.69 s |
+| `records.parquet` (`select_columns` without embeddings) | same | ~full cost | 0.02 s |
+| `codebook.parquet` | 3.9 MB | 1.5–2.4 s | 0.01 s |
 
 ## Notes
 
 **2026-12-05 (In Progress):** Rebased worktree `worktrees/cip001D-faster-store-loading` onto main after CIP-0010 Close. Canonical backlog is the 2026-11-29 task set; duplicate 2026-12-05 stubs abandoned.
 
-**2026-12-05 (Implemented):** Loader, bulk nested conversion, projection, and CSafeDumper decline landed; targeted tests green (99). Status → Implemented. Idle-machine re-profile remains open before Close.
+**2026-12-05 (Implemented):** Loader, bulk nested conversion, projection, and CSafeDumper decline landed; targeted tests green (99). Status → Implemented.
+
+**2026-12-05 (re-profile):** Synthetic benchmark and dods-ai-dialogue per-store profile re-run; backlog `2026-11-29_rerun-downstream-profile` completed. Ready for Close when validated.
 
 ## References
 
