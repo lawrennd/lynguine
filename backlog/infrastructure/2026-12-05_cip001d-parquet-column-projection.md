@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip001d-parquet-column-projection"
 title: "CIP-001D: Parquet select_columns projection at read time"
-status: "Ready"
+status: "Abandoned"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -44,3 +44,7 @@ Depends on bulk conversion so projected nested columns stay fast.
 ### 2026-12-05
 
 Task created with CIP-001D backlog breakdown.
+
+### 2026-12-05
+
+Abandoned: superseded by the 2026-11-29 CIP-001D backlog already implemented on this worktree.
