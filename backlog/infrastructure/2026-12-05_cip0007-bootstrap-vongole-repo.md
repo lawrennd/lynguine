@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0007-bootstrap-vongole-repo"
 title: "CIP-0007 Phase 2a: Bootstrap lawrennd/vongole repository and package skeleton"
-status: "Ready"
+status: "In Progress"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -28,7 +28,8 @@ Create `lawrennd/vongole` with VibeSafe layout, `pyproject.toml` depending on ly
 
 ## Acceptance Criteria
 
-- [ ] Repository `lawrennd/vongole` exists with package layout
+- [x] Repository `lawrennd/vongole` exists (GitHub + local clone)
+- [ ] Package layout (`pyproject.toml`, `src/vongole` or agreed layout)
 - [ ] `vongole.Compute` extends `lynguine.assess.compute.Compute` (may expose only lynguine base until seed task)
 - [ ] README describes registry / verification intent (not “fat helper library” alone)
 - [ ] VibeSafe (or agreed minimal) CIP/backlog/tenets present
@@ -39,6 +40,7 @@ Create `lawrennd/vongole` with VibeSafe layout, `pyproject.toml` depending on ly
 
 - Per-family extras (`nlp`, `llm`, `distance`, `viz`) can be declared empty/stubbed here; filled when seeds land
 - No requirement to publish to PyPI in this task (alpha publish may wait until admission + first seeds)
+- Local path: `/Users/neil/lawrennd/vongole` — remote `https://github.com/lawrennd/vongole.git`
 
 ## Related
 
@@ -50,3 +52,7 @@ Create `lawrennd/vongole` with VibeSafe layout, `pyproject.toml` depending on ly
 ### 2026-12-05
 
 Task created when breaking CIP-0007 into backlog.
+
+### 2026-12-05 (later)
+
+Empty repo created: first commit `8266628` with stub `# vongole` README on `main`. Skeleton (package, Compute subclass, VibeSafe, CI) still outstanding — task → In Progress.

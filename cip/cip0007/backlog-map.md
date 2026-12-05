@@ -13,7 +13,7 @@ related_cips: ["0007"]
 | 0 | `2026-12-05_restricted-referia-mode-definition` | Ready | Spec restricted profile |
 | 0 | `2026-10-18_align-compute-framework-docs-vongole-intent` | Ready | Early docs alignment |
 | 1 | `2026-12-05_cip0007-phase1-lynguine-compute-prep` | Ready | DI, deps, tests; CIP-0011 gate |
-| 2a | `2026-12-05_cip0007-bootstrap-vongole-repo` | Ready | Create `lawrennd/vongole` |
+| 2a | `2026-12-05_cip0007-bootstrap-vongole-repo` | In Progress | Repo exists (empty README); package skeleton next |
 | 2b | `2026-12-05_cip0007-register-component-admission-api` | Ready | L0/L1 admission |
 | 2c | `2026-12-05_cip0007-seed-migrate-referia-assessment` | Ready | Seed from inventory |
 | 2d | `2026-12-05_cip0007-vongole-restricted-harness` | Ready | Harness without referia |
