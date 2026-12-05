@@ -3,7 +3,7 @@ author: "Neil D. Lawrence"
 created: "2026-12-05"
 id: "001E"
 last_updated: "2026-12-05"
-status: "Proposed"
+status: "Closed"
 compressed: false
 related_requirements: ["0006"]
 related_cips: ["0007", "0011", "0013"]
@@ -24,10 +24,10 @@ title: "CIP-0007 Phase 5 — end-state compute surface (1)→(2)"
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted - Approved, ready to start work
-- [ ] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Accepted - Approved, ready to start work
+- [x] In Progress - Actively being implemented
+- [x] Implemented - Work complete, awaiting verification
+- [x] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented
 - [ ] Deferred - Postponed
 
@@ -78,42 +78,40 @@ Every name in referia `_BOUND_METHOD_REGISTRY_EXCEPTIONS` gets exactly one bucke
 | **B — Re-admit** | General assessment; free function + L0/L1 evidence | vongole CIP-0002 admission batch |
 | **C — Drop from YAML** | Study/orchestrator too contextual for the verified registry | Remain as Python helpers / notebook API; remove from `_compute_functions_list` |
 
-**Initial classification (proposed; confirm on Accept):**
+**Locked classification (2026-12-05 Accept):** confirmed against vongole CIP-0002 Wave 1–2 admissions. **C→B** only with a new free-function signature + vongole evidence — never by registering `self._…`.
 
 | Name | Bucket | Notes |
 |------|--------|-------|
-| `liquid` | **A** | lynguine already exposes `render_liquid(compute, template, **kwargs)`; retire referia alias + `data=self` |
-| `pipeline_dag_figure` | **B** or **C** | Free fn exists; needs manifest path as arg — prefer **B** if signature is pure |
-| `pipeline_stage_params_md` | **B** or **C** | Same as above |
-| `named_store_status` | **B** | Free fn already takes `interface` / `data` / `llm_cache_dir` explicitly |
-| `run_wordlist_floor` | **B** | Mostly pure once quotes/bases are args |
-| `run_question_type_stress` | **B** | Same family |
-| `run_format_share_compare` | **B** | Free fn exists; wrappers fill gaps from stores |
-| `run_basis_share_compare` | **B** | Same |
-| `run_document_distance_analysis` | **B** | Wrapper loads codebook/roster — make paths/args explicit |
-| `llm_classify_grounds` | **B** (extras) or **C** | LLM + study payload; vongole `[llm]` if generalisable |
-| `run_rebuild_speaker_turns` | **C** (default) | Access/workshop rebuild; YAML optional |
-| `run_stories_follow_stories` | **C** (default) | Study-specific |
-| `run_analysis_multiverse` | **C** (default) | Orchestrator; Python/DAG driver may call free helpers |
-| `run_kind_reconstruction` | **B** or **C** | Science-facing — human method review if **B** |
-| `run_basis_reconstruction` | **B** or **C** | Same |
-| `run_lens_reconstruction` | **B** or **C** | Same |
-| `subject_grain_propose_split` | **C** (default) | Interactive grain UX; not a pure assessment seed |
-| `subject_grain_name_focus_topic` | **C** (default) | Same |
-| `subject_grain_ensure_seed_names` | **C** (default) | On-load side effect pattern |
-
-Buckets marked “default” may move **C→B** only with an explicit free-function signature and vongole evidence — never by registering `self._…`.
+| `liquid` | **A** | lynguine `render_liquid`; retire referia alias + `data=self` |
+| `pipeline_dag_figure` | **B** | Admitted vongole Wave 1 |
+| `pipeline_stage_params_md` | **B** | Admitted vongole Wave 1 |
+| `named_store_status` | **B** | Admitted vongole Wave 1 |
+| `run_wordlist_floor` | **B** | Admitted vongole Wave 1 |
+| `run_question_type_stress` | **B** | Admitted vongole Wave 1 |
+| `run_format_share_compare` | **B** | Admitted vongole Wave 2 |
+| `run_basis_share_compare` | **B** | Admitted vongole Wave 2 |
+| `run_document_distance_analysis` | **B** | Admitted vongole Wave 2 (`vongole[distance]`) |
+| `llm_classify_grounds` | **C** | Study payload + prompt; revisit only with general free-fn + `[llm]` |
+| `run_rebuild_speaker_turns` | **C** | Access/workshop rebuild; Python only |
+| `run_stories_follow_stories` | **C** | Study-specific |
+| `run_analysis_multiverse` | **C** | Orchestrator; Python/DAG driver |
+| `run_kind_reconstruction` | **C** | Locked out of B with reconstruction family |
+| `run_basis_reconstruction` | **C** | Same |
+| `run_lens_reconstruction` | **C** | Same |
+| `subject_grain_propose_split` | **C** | Interactive grain UX |
+| `subject_grain_name_focus_topic` | **C** | Same |
+| `subject_grain_ensure_seed_names` | **C** | On-load side effect pattern |
 
 ### Delivery clock
 
 | Milestone | Target |
 |-----------|--------|
-| Accept this CIP + vongole CIP-0002 + referia CIP-0028 | Same review pass |
-| Inventory locked (table above final) | ≤ 3 days after Accept |
-| Wave 1: bucket **A** + thin **B** registrations | ≤ 1 week after Accept |
-| Wave 2: remaining **B**; **C** removed from YAML | ≤ 2 weeks after Accept |
-| Wave 3: referia sole restricted + empty exception frozenset | ≤ 3 weeks after Accept |
-| CIP-0007 Phase 5 checklist complete; this CIP Closed | ≤ 4 weeks after Accept |
+| Accept this CIP + vongole CIP-0002 + referia CIP-0028 | Done 2026-12-05 |
+| Inventory locked (table above final) | Done 2026-12-05 |
+| Wave 1: bucket **A** + thin **B** registrations | Done 2026-12-05 |
+| Wave 2: remaining **B**; **C** removed from YAML | Done 2026-12-05 |
+| Wave 3: referia sole restricted + empty exception frozenset | Done 2026-12-05 (referia PR #101) |
+| CIP-0007 Phase 5 compute-surface checklist; this CIP Closed | Done 2026-12-05 |
 
 Replace all “no later than 2027-06-30” language with **Wave 3 / ≤ 4 weeks after Accept**.
 
@@ -164,12 +162,14 @@ lynguine CIP-001E (this) ──coordinates──┐
 
 ## Implementation Status
 
-- [ ] Inventory A/B/C locked
-- [ ] CIP-0007 Phase 5 text updated to point here
-- [ ] Wave 1 (A + thin B) complete
-- [ ] Wave 2 (B + drop C from YAML) complete
-- [ ] Wave 3 (sole restricted) complete
-- [ ] CIP-0007 Phase 5 checklist checked; this CIP Closed
+- [x] Inventory A/B/C locked
+- [x] CIP-0007 Phase 5 text updated to point here
+- [x] Wave 1 (A + thin B) complete — vongole CIP-0002 Wave 1; referia CIP-0028 Wave 1
+- [x] Wave 2 (B + drop C from YAML) complete — vongole CIP-0002 Wave 2; referia CIP-0028 Wave 2
+- [x] Wave 3 (sole restricted) complete — referia CIP-0028 Closed (PR #101)
+- [x] CIP-0007 Phase 5 compute-surface boxes checked; this CIP Closed (`compressed: false`)
+
+Optional CIP-0007 Phase 5 follow-ons (docs cleanup, stable publish, gate tempering) remain on CIP-0007 and are **out of scope** for this program CIP.
 
 ## References
 
