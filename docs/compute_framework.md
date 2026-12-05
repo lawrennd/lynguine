@@ -27,10 +27,10 @@ current lynguine registry those access names are: `render_liquid`, `today`,
 `document_segment`, `split_paragraph_units`, `audit_extract_anonymisation`,
 `extract_references`, `extract_form_fields`, `extract_paper_frontmatter`
 (plus planned access rebuckets listed in
-[`cip/cip0007/seed-inventory.md`](../cip/cip0007/seed-inventory.md)).
+[cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/seed-inventory.md)).
 
 **vongole** admits pure assessment seeds (`add`, `word_count`, `max`, …) with
-L0+L1 evidence ([verification model](../cip/cip0007/verification.md)).
+L0+L1 evidence ([verification model](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/verification.md)).
 **referia** still registers review-domain / study orchestrators in parallel
 (intermediate surface (1)); those must be re-admitted or dropped before
 end state (2).
@@ -40,12 +40,13 @@ arithmetic — those names resolve via vongole once referia inherits it.
 
 **Three-phase keys** (`precompute` / `compute` / `postcompute`) are part of the
 documented contract, but honest dispatch is still landing in
-[CIP-0011](../cip/cip0011.md). Until that CIP closes, do not assume top-level
-`postcompute` runs end-to-end on every path.
+[CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
+Until that CIP closes, do not assume top-level `postcompute` runs end-to-end
+on every path.
 
 **Restricted profile** (access ∪ vongole-admitted only) is defined in
-[`cip/cip0007/restricted-referia.md`](../cip/cip0007/restricted-referia.md). It is
-the harness environment and the eventual sole assessment mode; production
+[cip/cip0007/restricted-referia.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/restricted-referia.md).
+It is the harness environment and the eventual sole assessment mode; production
 defaults stay unrestricted until Phase 5.
 
 ### Inheritance
@@ -229,7 +230,7 @@ There is no lynguine-registered `add`, `multiply`, or similar arithmetic.
 ### Extended Functions (referia) — live assessment compute / vongole target
 
 The referia Compute class adds (interim home until vongole; authoritative
-classification: [`cip/cip0007/seed-inventory.md`](../cip/cip0007/seed-inventory.md)):
+classification: [cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/seed-inventory.md)):
 
 #### Text Processing
 - **word_count**: Count words in text
@@ -285,7 +286,7 @@ classification: [`cip/cip0007/seed-inventory.md`](../cip/cip0007/seed-inventory.
 > `compute` / `postcompute`, but live `Compute.run` / `run_all` and access
 > `finalize_data` do not yet honour full three-phase dispatch on every path.
 > Treat the subsections below as the **intended** contract; track wiring in
-> [CIP-0011](../cip/cip0011.md).
+> [CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
 
 ### 1. Precompute Phase
 
