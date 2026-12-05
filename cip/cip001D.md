@@ -2,8 +2,8 @@
 author: "Neil D. Lawrence"
 created: "2026-11-28"
 id: "001D"
-last_updated: "2026-11-29"
-status: "Accepted"
+last_updated: "2026-12-05"
+status: "In Progress"
 compressed: false
 related_requirements: []
 related_cips: ["0015"]
@@ -26,7 +26,7 @@ title: "Faster store loading: C YAML loader and parquet column projection"
 
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work (2026-11-29)
-- [ ] In Progress - Actively being implemented
+- [x] In Progress - Actively being implemented
 - [ ] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented
@@ -214,13 +214,18 @@ proportion to the data a stage uses."
 
 ## Implementation Status
 
-- [x] Benchmark script and baseline
-- [ ] `CSafeLoader` helper and call sites
-- [ ] YAML equivalence test
-- [ ] Parquet column projection
-- [ ] Parquet projection tests
-- [ ] Decide on `CSafeDumper`
-- [ ] Re-run benchmark and downstream profile
+- [x] Benchmark script and baseline (profiling in Motivation; synthetic re-run task below)
+- [ ] `CSafeLoader` helper and call sites — `backlog/infrastructure/2026-12-05_cip001d-csafeloader-yaml.md`
+- [ ] YAML equivalence test — same task
+- [ ] Bulk nested-cell conversion — `backlog/infrastructure/2026-12-05_cip001d-bulk-parquet-nested-conversion.md`
+- [ ] Parquet column projection — `backlog/infrastructure/2026-12-05_cip001d-parquet-column-projection.md`
+- [ ] Parquet projection tests — same task
+- [ ] Decide on `CSafeDumper` — `backlog/infrastructure/2026-12-05_cip001d-csafedumper-decision.md`
+- [ ] Re-run benchmark and downstream profile — `backlog/documentation/2026-12-05_cip001d-rerun-benchmark.md`
+
+## Notes
+
+**2026-12-05 (In Progress):** Backlog breakdown created; branch `cip001d-faster-store-loading` for implementation. Status → In Progress.
 
 ## References
 
