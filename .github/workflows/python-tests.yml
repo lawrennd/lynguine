@@ -27,7 +27,8 @@ jobs:
       run: |
         # documents extra: PyMuPDF for CIP-0013 PDF reader tests
         # parquet extra: pyarrow for CIP-0015 phase 2 store tests
-        uv sync --extra documents --extra parquet --group dev
+        # assess extra: vongole for CIP-0007 compute_profile selection tests
+        uv sync --extra documents --extra parquet --extra assess --group dev
     - name: Lint with Ruff
       run: |
         # Stage 1: prove Ruff is installed and configured. Rule select is

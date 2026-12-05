@@ -69,7 +69,8 @@ access.io.finalize_data(df, interface, compute=None)
 ```
 
 Default when omitted: `lynguine.assess.compute.Compute` (`access` profile).
-`restricted` / `unrestricted` require installed vongole (`lynguine[assess]`).
+`restricted` / `unrestricted` require installed vongole (`lynguine[assess]`,
+pin `vongole>=0.1.0a3` on PyPI as of 2026-12-05).
 Apps may still inject `vongole.Compute` (or subclass) via `compute` /
 `compute_cls`. No “try vongole, fall back to lynguine” import logic.
 

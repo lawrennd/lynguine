@@ -1,6 +1,6 @@
 ---
 created: "2026-12-05"
-last_updated: "2026-12-05"  # Phase 1 Completed
+last_updated: "2026-12-05"  # CIP-0007 Implemented; trailing publish task open
 related_cips: ["0007"]
 ---
 
@@ -20,8 +20,9 @@ related_cips: ["0007"]
 | 3 | `2026-12-05_cip0007-lynguine-assess-extra-and-selection` | Completed | Extras + selection + restricted available |
 | 4a | `2026-12-05_cip0007-referia-inherit-vongole` | Completed | Intermediate (1); bound-method exceptions listed |
 | 4b | `2026-12-05_cip0007-downstream-docs-dods` | Completed | Docs + DODS narrative |
-| 5 | `2026-12-05_cip0007-end-state-sole-restricted-mode` | Proposed | Sole restricted mode |
+| 5 | `2026-12-05_cip0007-end-state-sole-restricted-mode` | Completed | Sole restricted via CIP-001E / vongole-0002 / referia-0028 |
+| trail | `2026-12-05_cip0007-publish-vongole-enable-assess-extra` | Completed | vongole 0.1.0a3 on PyPI; `lynguine[assess]` pin live |
 
 **Prerequisite (separate CIP):** CIP-0011 (honest three-phase compute) — **Closed** 2026-12-05. Phase 1 DI assumes thin access finalize + assess `run_pipeline`.
 
-**vongole CIP-0001**: Accepted / In Progress — Phase 2b–2d delivered in-repo; extras / Close remain.
+**vongole CIP-0001 / CIP-0002**: Closed. Trailing CIP-0007 work is optional publish/docs/gates (see trail task).

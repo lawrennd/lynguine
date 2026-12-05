@@ -55,3 +55,7 @@ Raised to In Progress / High. Program delivery via CIP-001E + vongole CIP-0002 +
 ### 2026-12-05 (Completed)
 
 Waves 1–3 delivered: vongole CIP-0002 admissions; referia CIP-0028 Closed (PR #101); CIP-001E Closed. Optional stable publish and gate tempering remain on CIP-0007 Phase 5.
+
+### 2026-12-05 (trail task)
+
+Publish + `lynguine[assess]` pin tracked separately as `2026-12-05_cip0007-publish-vongole-enable-assess-extra` (Ready).

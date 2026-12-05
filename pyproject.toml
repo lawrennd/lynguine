@@ -64,16 +64,10 @@ parquet = [
 # CIP-0007 Phase 3: assessment compute via vongole. Explicit compute_profile
 # (restricted|unrestricted) or compute=/compute_cls= selects the engine —
 # there is no silent try-import of vongole.
-#
-# uv resolves *all* optional extras at lock/sync time. vongole is not on PyPI
-# yet, so this extra stays empty until a published release exists; pinning an
-# unpublished package here breaks every CI install (docs + tests). Until then:
-#   pip install "vongole @ git+https://github.com/lawrennd/vongole.git"
-# Intended once published:
 #   pip install 'lynguine[assess]'
 #   uv sync --extra assess
 assess = [
-    # "vongole>=0.1.0a3",  # enable when vongole is on PyPI
+    "vongole>=0.1.0a3",
 ]
 
 [project.urls]
