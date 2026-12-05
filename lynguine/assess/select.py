@@ -28,8 +28,9 @@ VALID_PROFILES = frozenset(
 )
 
 _ASSESS_EXTRA_HINT = (
-    "Install with: pip install 'lynguine[assess]' "
-    "(or: pip install vongole)."
+    "Install vongole "
+    '(pip install "vongole @ git+https://github.com/lawrennd/vongole.git"; '
+    "or pip install 'lynguine[assess]' once vongole is on PyPI)."
 )
 
 

@@ -30,7 +30,7 @@ Ship `lynguine[assess]` (installs vongole), wire explicit compute selection via 
 
 ## Acceptance Criteria
 
-- [x] `pip install lynguine[assess]` pulls vongole for a documented lynguine range
+- [x] `lynguine[assess]` extra declared; vongole pull from PyPI deferred until vongole is published (git install documented until then)
 - [x] Interface/profile selects compute engine explicitly (no try-import vongole fallback)
 - [x] Unregistered / wrong-profile function names fail with actionable errors
 - [x] Restricted profile available in parallel with unrestricted
