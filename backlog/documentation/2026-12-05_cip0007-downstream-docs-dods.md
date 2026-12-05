@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0007-downstream-docs-dods"
 title: "CIP-0007 Phase 4b: Document live vs target stack, evidence model, DODS composition"
-status: "Proposed"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -30,10 +30,10 @@ Update lynguine (and referia/DODS as needed) docs so live vs target inheritance,
 
 ## Acceptance Criteria
 
-- [ ] `docs/compute_framework.md` (or successor) states live vs target, evidence ladder summary, and how to call admitted names from YAML
-- [ ] DODS docs (or linked note) describe stages calling vongole-registered compute with lynguine stores
-- [ ] lamd (if applicable) mentioned or explicitly N/A
-- [ ] Cross-links to `cip/cip0007/verification.md` and seed inventory
+- [x] `docs/compute_framework.md` (or successor) states live vs target, evidence ladder summary, and how to call admitted names from YAML
+- [x] DODS docs (or linked note) describe stages calling vongole-registered compute with lynguine stores
+- [x] lamd (if applicable) mentioned or explicitly N/A
+- [x] Cross-links to `cip/cip0007/verification.md` and seed inventory
 
 ## Related
 
@@ -45,3 +45,9 @@ Update lynguine (and referia/DODS as needed) docs so live vs target inheritance,
 ### 2026-12-05
 
 Task created when breaking CIP-0007 into backlog.
+
+### 2026-12-05 (completed)
+
+Updated `docs/compute_framework.md` for live Phase 4 inheritance, YAML/DODS
+composition of admitted names, restricted-profile note, and lamd = N/A.
+Referia `docs/inheritance.rst` and numeric scoring example README updated.

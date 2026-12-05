@@ -19,8 +19,8 @@ The compute framework consists of the following key components:
 
 | | |
 |---|---|
-| **Live** | `lynguine.Compute` → `referia.Compute` (assessment names registered in referia) |
-| **Target** | `lynguine` → **vongole** (verified registry) → apps (referia); [CIP-0007](../cip/cip0007.md) |
+| **Live (Phase 4)** | `lynguine.Compute` → **`vongole.Compute`** → `referia.Compute` |
+| **End state (Phase 5)** | Same chain; referia YAML-callable surface ≡ vongole registry ∪ lynguine access |
 
 Lynguine keeps the compute **engine** and thin **access** compute. As of the
 current lynguine registry those access names are: `render_liquid`, `today`,
@@ -29,10 +29,14 @@ current lynguine registry those access names are: `render_liquid`, `today`,
 (plus planned access rebuckets listed in
 [`cip/cip0007/seed-inventory.md`](../cip/cip0007/seed-inventory.md)).
 
-Assessment compute (aggregations, NLP, LLM, viz, …) is **referia today** and
-**vongole** under CIP-0007: admitted components with evidence, not a fat helper
-bag. Do not treat doc examples that name `add` as proof that lynguine registers
-arithmetic.
+**vongole** admits pure assessment seeds (`add`, `word_count`, `max`, …) with
+L0+L1 evidence ([verification model](../cip/cip0007/verification.md)).
+**referia** still registers review-domain / study orchestrators in parallel
+(intermediate surface (1)); those must be re-admitted or dropped before
+end state (2).
+
+Do not treat doc examples that name `add` as proof that lynguine registers
+arithmetic — those names resolve via vongole once referia inherits it.
 
 **Three-phase keys** (`precompute` / `compute` / `postcompute`) are part of the
 documented contract, but honest dispatch is still landing in
@@ -42,19 +46,45 @@ documented contract, but honest dispatch is still landing in
 **Restricted profile** (access ∪ vongole-admitted only) is defined in
 [`cip/cip0007/restricted-referia.md`](../cip/cip0007/restricted-referia.md). It is
 the harness environment and the eventual sole assessment mode; production
-defaults are not flipped in Phase 0.
+defaults stay unrestricted until Phase 5.
 
 ### Inheritance
 
 ```
 lynguine.assess.compute.Compute          # engine + access registry
     ↑
-    ├── vongole.Compute                  # target: verified assessment registry (skeleton exists)
-    │       ↑
-    │       └── referia.Compute          # target: inherit vongole
-    │
-    └── referia.assess.compute.Compute   # live today (vongole not yet in the inherit chain)
+    └── vongole.assess.compute.Compute   # verified assessment registry (live)
+            ↑
+            └── referia.assess.compute.Compute   # review-domain + studies (live)
 ```
+
+### Calling admitted names from YAML / DODS
+
+Stages compose registered names the same way as before. Seed names that moved
+to vongole keep their YAML `function:` strings:
+
+```yaml
+compute:
+  - function: multiply
+    field: weighted
+    row_args:
+      a: score
+      b: weight
+  - function: gte
+    field: passed
+    row_args:
+      value: weighted
+    args:
+      threshold: 10
+```
+
+Under `compute_profile: restricted`, only lynguine access ∪ vongole-admitted
+names resolve; referia review-domain names fail closed. DODS studies that need
+review-domain `run_*` stay on the unrestricted (default) profile until those
+orchestrators are re-expressed as YAML compositions or re-admitted.
+
+**lamd**: N/A for Phase 4 — no assessment-compute consumer identified beyond
+referia / DODS.
 
 ## Compute Specification Format
 

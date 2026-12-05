@@ -18,8 +18,8 @@ related_cips: ["0007"]
 | 2c | `2026-12-05_cip0007-seed-migrate-referia-assessment` | Completed | First pure batch; extras deferred |
 | 2d | `2026-12-05_cip0007-vongole-restricted-harness` | Completed | `vongole.harness` (no referia) |
 | 3 | `2026-12-05_cip0007-lynguine-assess-extra-and-selection` | Proposed | Extras + selection + restricted available |
-| 4a | `2026-12-05_cip0007-referia-inherit-vongole` | Proposed | Intermediate (1) surface |
-| 4b | `2026-12-05_cip0007-downstream-docs-dods` | Proposed | Docs + DODS narrative |
+| 4a | `2026-12-05_cip0007-referia-inherit-vongole` | Completed | Intermediate (1); bound-method exceptions listed |
+| 4b | `2026-12-05_cip0007-downstream-docs-dods` | Completed | Docs + DODS narrative |
 | 5 | `2026-12-05_cip0007-end-state-sole-restricted-mode` | Proposed | Sole restricted mode |
 
 **Prerequisite (separate CIP):** CIP-0011 (honest three-phase compute) — Accepted; implementation not started. Track under Phase 1 prep.

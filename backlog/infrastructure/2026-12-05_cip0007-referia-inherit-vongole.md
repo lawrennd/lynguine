@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0007-referia-inherit-vongole"
 title: "CIP-0007 Phase 4a: referia inherits vongole; re-express review-domain for (1)→(2)"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -30,11 +30,11 @@ Finish referia’s move onto `vongole.Compute`: dependency, inheritance, removal
 
 ## Acceptance Criteria
 
-- [ ] `referia.assess.compute.Compute` inherits `vongole.Compute`
-- [ ] Relocated seed names not duplicated in referia registry
-- [ ] Remaining referia-(1) entries are free functions with declared inputs
-- [ ] Bound-method / `context=True` count in referia registry is zero (or listed exceptions with removal date)
-- [ ] referia test suite green; note any DODS study regressions with follow-ups
+- [x] `referia.assess.compute.Compute` inherits `vongole.Compute`
+- [x] Relocated seed names not duplicated in referia registry
+- [ ] Remaining referia-(1) entries are free functions with declared inputs *(deferred: listed exceptions through Phase 5)*
+- [x] Bound-method / `context=True` count in referia registry is zero (or listed exceptions with removal date)
+- [x] referia test suite green; note any DODS study regressions with follow-ups
 
 ## Implementation Notes
 
@@ -51,3 +51,11 @@ Finish referia’s move onto `vongole.Compute`: dependency, inheritance, removal
 ### 2026-12-05
 
 Task created when breaking CIP-0007 into backlog.
+
+### 2026-12-05 (completed)
+
+Landed in referia branch `cip0007-phase4-inherit-vongole`: inheritance,
+`vongole>=0.1.0a2` dependency, relocated seeds dropped, bound-method
+exceptions listed (`_BOUND_METHOD_REGISTRY_EXCEPTIONS`, remove by Phase 5 /
+2027-06-30). Full referia suite green (1293 passed). Re-expression of
+remaining `self._*` wrappers remains Phase 5 / follow-up.
