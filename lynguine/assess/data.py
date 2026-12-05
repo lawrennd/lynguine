@@ -318,6 +318,24 @@ class DataObject:
         else:
             log.warning(f"\"{column}\" is not a series column, type is \"{typ}\" returning \"None\"")
             return None
+
+    def get_column_values(self):
+        """Return all values in the focused column (for assess ``column_args``).
+
+        Unlike ``get_subseries_values`` (series partition / focused parent), this
+        returns the full column Series from the underlying store so postcompute
+        aggregates can see values written by earlier compute entries.
+        """
+        column = self.get_column()
+        if column is None:
+            return None
+        typ = self._col_source(column)
+        if typ not in self._d or column not in self._d[typ].columns:
+            log.warning(
+                f'No column "{column}" available in store type "{typ}" for get_column_values.'
+            )
+            return None
+        return self._d[typ][column]
         
     def get_index(self) -> int:
         """

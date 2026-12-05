@@ -273,13 +273,13 @@ class Compute():
             for key, value in function_args.items():
                 kwargs[key] = self.gcf_(value, data)
             for key, column in column_args.items():
-                if otherdf is None:
-                    orig_col = data.get_column()
-                    data.set_column(column)
+                orig_col = data.get_column()
+                data.set_column(column)
                 if key in kwargs:
                     self.logger.warning(f"No key \"{key}\" already column_args found in kwargs.")
                 kwargs[key] = data.get_column_values()
-                data.set_column(orig_col)
+                if orig_col is not None:
+                    data.set_column(orig_col)
                 
             for key, column in subseries_args.items():
                 orig_col = data.get_column()
@@ -339,32 +339,49 @@ class Compute():
 
     def run(self, data : "CustomDataFrame", interface : Interface) -> None:
         """
-        Run the compute operations on the data.
-        
-        This method executes the compute operations specified in the interface on the data.
-        First it runs any precompute operations, then the main compute operations,
-        and finally any postcompute operations.
-        
+        Run a **single** compute-phase list on the focused index.
+
+        Pass exactly one of ``precompute``, ``compute``, or ``postcompute`` in
+        ``interface``. Stored ``_computes`` lists are ignored here — use
+        ``run_pipeline`` (or ``run_all(..., pre=, post=)``) for three-phase
+        dispatch (CIP-0011). Review UI hooks should pass their list under the
+        matching phase key (``precompute`` / ``postcompute``), not rename into
+        ``compute``.
+
         For each compute operation, it:
         1. Prepares the operation with the settings and data
         2. Gets the current value for the target field
         3. Determines whether to compute (based on refresh flag and existing value)
         4. Computes the new value and sets it in the data frame
-        
+
         :param data: The data to be processed.
         :type data: lynguine.assess.data.CustomDataFrame
-        :param interface: The interface defining the compute operations.
+        :param interface: Mapping with exactly one phase list key.
         :type interface: lynguine.config.interface.Interface or dict
         :return: None
-        :raises ValueError: If a compute operation is missing required fields.
+        :raises ValueError: If a compute operation is missing required fields,
+            or if more than one phase key is present.
         """
 
-        if "compute" not in interface:
-            msg = f"Interface does not contain a compute section."
+        phase_keys = [
+            key
+            for key in ("precompute", "compute", "postcompute")
+            if key in interface
+        ]
+        if len(phase_keys) > 1:
+            raise ValueError(
+                "Compute.run accepts exactly one phase key "
+                f"(precompute/compute/postcompute); got {phase_keys}."
+            )
+        if not phase_keys:
+            msg = (
+                "Interface does not contain a compute phase section "
+                "(precompute, compute, or postcompute)."
+            )
             self.logger.info(msg)
             return
 
-        computes = interface["compute"]
+        computes = interface[phase_keys[0]]
         if not isinstance(computes, list):
             computes = [computes]
 
@@ -510,35 +527,55 @@ class Compute():
 
         
 
-    def preprocess(self, data : "CustomDataFrame", interface : Interface) -> None:
+    def preprocess(self, data : "CustomDataFrame", interface : Interface | None = None) -> None:
         """
-        Run preprocessing operations on the data.
-        
-        Executes the precompute operations specified in the interface on the data.
-        These operations are run before the main compute operations.
-        
-        Similar to run(), but only processes the 'precompute' operations.
-        
+        Run stored (or interface) ``precompute`` operations on the focused index.
+
+        Delegates to ``run`` with the precompute list under ``interface["compute"]``
+        so writeback matches the main assess path (CIP-0011).
+
         :param data: The data to be preprocessed.
         :type data: lynguine.assess.data.CustomDataFrame
-        :param interface: The interface defining the precompute operations.
-        :type interface: lynguine.config.interface.Interface or dict
+        :param interface: Optional interface; if it has ``precompute``, that list
+            is used, otherwise ``self.precomputes``.
+        :type interface: lynguine.config.interface.Interface or dict or None
         :return: None
-        :raises ValueError: If a precompute operation is missing required fields.
         """
-        if "compute" not in interface:
-            msg = f"Interface does not contain a compute section."
-            self.logger.info(msg)
-            return
+        if interface is not None and "precompute" in interface:
+            computes = interface["precompute"]
         else:
-            computes = interface["compute"]
-            for compute in computes:
-                compute_prep = self.prep(compute, data)
-                fargs = compute_prep["args"]
-                if "field" in compute:
-                    data[compute["field"]] = compute_prep["function"](data, **fargs)
-                else:
-                    compute_prep["function"](data, **fargs)
+            computes = self._computes.get("precompute") or []
+        if not computes:
+            self.logger.info("No precompute operations to run.")
+            return
+        if not isinstance(computes, list):
+            computes = [computes]
+        self.run(data, {"precompute": computes})
+
+    def run_pipeline(self, data : "CustomDataFrame") -> None:
+        """
+        Run stored ``precompute`` → ``compute`` → ``postcompute`` on the focused index.
+
+        Each phase is dispatched through ``run`` under its own phase key so
+        ``column_args`` / writeback behaviour stay consistent (CIP-0011).
+
+        :param data: The data to process (focused row).
+        :type data: lynguine.assess.data.CustomDataFrame
+        :return: None
+        """
+        for phase in ("precompute", "compute", "postcompute"):
+            computes = self._computes.get(phase) or []
+            if not computes:
+                continue
+            self.run(data, {phase: computes})
+
+    def compute_pre(self, data : "CustomDataFrame") -> None:
+        """Compatibility: ``run_all`` with ``pre=True`` (precompute + compute)."""
+        self.run_all(data, pre=True, post=False)
+
+    def compute_post(self, data : "CustomDataFrame") -> None:
+        """Compatibility: ``run_all`` with ``post=True`` (compute + postcompute)."""
+        self.run_all(data, pre=False, post=True)
 
     def run_onchange(self, data : "CustomDataFrame", index : object, column : str) -> None:
         """
@@ -559,18 +596,29 @@ class Compute():
         self.logger.debug(f"Running onchange for {column} at index {index} (not yet implemented).")
 
         
-    def run_all(self, data : "CustomDataFrame", interface : Interface) -> None:
+    def run_all(
+        self,
+        data : "CustomDataFrame",
+        interface : Interface | None = None,
+        pre : bool = False,
+        post : bool = False,
+    ) -> None:
         """
         Run compute operations on all indices in the data frame.
-        
-        Iterates through all indices in the data frame and runs the compute
-        operations for each index. This is useful for batch processing the
-        entire data set.
-        
+
+        When ``pre`` or ``post`` is true, builds a phase list from stored
+        ``_computes`` (old referia shape: optional precompute, always compute,
+        optional postcompute) and runs it per index. When both flags are false
+        and ``interface`` is given, runs that interface's ``compute`` list only
+        (legacy single-phase batch). When both flags are false and ``interface``
+        is omitted, runs ``run_pipeline`` per index.
+
         :param data: The data to process.
         :type data: lynguine.assess.data.CustomDataFrame
-        :param interface: The interface defining the compute operations.
-        :type interface: lynguine.config.interface.Interface or dict
+        :param interface: Optional single-phase interface for the legacy path.
+        :type interface: lynguine.config.interface.Interface or dict or None
+        :param pre: Include stored ``precompute`` entries.
+        :param post: Include stored ``postcompute`` entries.
         :return: None
         """
 
@@ -579,7 +627,19 @@ class Compute():
         for index in data.index:
             self.logger.debug(f"Running all computations for index {index}.")
             data.set_index(index)
-            self.run(data, interface)
+            if pre or post:
+                ops = []
+                if pre:
+                    ops.extend(self._computes.get("precompute") or [])
+                ops.extend(self._computes.get("compute") or [])
+                if post:
+                    ops.extend(self._computes.get("postcompute") or [])
+                if ops:
+                    self.run(data, {"compute": ops})
+            elif interface is not None:
+                self.run(data, interface)
+            else:
+                self.run_pipeline(data)
 
         self.logger.debug(f"Resetting index to {current_index}.")
         data.set_index(current_index)
