@@ -1,3 +1,9 @@
+"""DataFrame helpers shared by access and assess (CIP-0007 util layer).
+
+LAYER: access-safe. No imports from ``lynguine.assess``. Safe for storage
+tests and vongole/referia to reuse without pulling the compute engine.
+"""
+
 import datetime
 import math
 import numpy as np

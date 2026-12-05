@@ -26,6 +26,8 @@ pip install lynguine
 
 From a clone of this repository: `pip install .` or `uv sync --extra documents --extra parquet --group dev`.
 
+Assessment compute via vongole (CIP-0007): `pip install 'lynguine[assess]'` or `uv sync --extra assess`. Select the engine with interface `compute_profile: restricted` / `unrestricted`, or inject `compute=` / `compute_cls=`. Omitting the profile keeps the lynguine access engine; there is no silent vongole import.
+
 The library is organised as `config`, `access`, and `assess`.
 
 ### Config 

@@ -1274,25 +1274,70 @@ class DataObject:
             log.warning(f"No data written, implying no data of type \"output\" found, data in CustomDataFrame are \"{', '.join(self._d)}\".")
 
     @classmethod
-    def compute_from_flow(cls, interface) -> Compute:
+    def compute_from_flow(
+        cls,
+        interface,
+        compute=None,
+        compute_cls=None,
+        compute_profile=None,
+    ) -> Compute:
         """
-        Construct a compute object from an interface object.
+        Resolve a Compute engine from an instance, config, or interface.
 
-        :param interface: Interface object.
+        CIP-0007: callers may pass an existing engine or ``compute_cls``.
+        Otherwise ``compute_profile`` / ``interface["compute_profile"]``
+        selects lynguine access vs vongole (``lynguine[assess]``) via
+        :func:`lynguine.assess.select.resolve_compute_cls`. No silent
+        vongole import fallback.
+
+        :param interface: Interface object used when constructing from config.
         :type interface: lynguine.config.interface.Interface or dict.
+        :param compute: Existing Compute, or a dict/Interface compute config.
+        :param compute_cls: Optional Compute subclass for construction.
+        :param compute_profile: Optional profile override (``access``,
+            ``restricted``, ``unrestricted``).
         :return: A compute object.
         """
+        from .select import resolve_compute_cls
+
+        if compute is not None:
+            if isinstance(compute, Compute):
+                return compute
+            if isinstance(compute, (dict, Interface)):
+                resolved = resolve_compute_cls(
+                    compute,
+                    compute_cls=compute_cls,
+                    compute_profile=compute_profile,
+                )
+                return resolved.from_flow(compute)
+            raise ValueError(
+                "compute must be a Compute instance, dict, or Interface."
+            )
         if not isinstance(interface, (dict, Interface)):
             raise ValueError("Interface must be a dictionary or of type Interface.")
-        return Compute.from_flow(interface)
+        resolved = resolve_compute_cls(
+            interface,
+            compute_cls=compute_cls,
+            compute_profile=compute_profile,
+        )
+        return resolved.from_flow(interface)
 
     @classmethod
-    def from_flow(cls, interface):
+    def from_flow(
+        cls,
+        interface,
+        compute=None,
+        compute_cls=None,
+        compute_profile=None,
+    ):
         """
         Construct a CustomDataFrame from a interface object.
 
         :param interface: Interface object.
         :type interface: lynguine.config.interface.Interface or dict.
+        :param compute: Optional Compute instance or compute config (CIP-0007 DI).
+        :param compute_cls: Optional Compute subclass when building from interface.
+        :param compute_profile: Optional profile override (CIP-0007 Phase 3).
         :return: A CustomDataFrame object.
         """
 
@@ -1310,7 +1355,12 @@ class DataObject:
         load_plugins(plugins_from_mapping(interface))
                 
         # Initialize compute from the interface so it can be used below.
-        compute = cls.compute_from_flow(interface)
+        compute = cls.compute_from_flow(
+            interface,
+            compute=compute,
+            compute_cls=compute_cls,
+            compute_profile=compute_profile,
+        )
         cdf = cls({}, compute=compute, interface=interface)
 
         found_data = False
@@ -3747,15 +3797,34 @@ class CustomDataFrame(DataObject):
         """
         return self.update_from_pandas(self.to_pandas().filter(*args, **kwargs))
 
-    def _extract_compute(self, interface : Interface) -> Compute:
+    def _extract_compute(
+        self,
+        interface: Interface,
+        compute_cls=None,
+        compute_profile=None,
+    ) -> Compute:
         """
-        Extract the compute object.
+        Build a Compute engine from an interface or compute config.
 
-        :param interface: The interface to the compute object.
+        CIP-0007: returns the engine itself (not ``.computes``). Callers that
+        need the entry list use ``engine.computes``. Profile selection uses
+        :func:`lynguine.assess.select.resolve_compute_cls` when ``compute_cls``
+        is omitted.
+
+        :param interface: The interface / compute config.
         :type interface: lynguine.config.interface.Interface or dict
+        :param compute_cls: Optional Compute subclass (CIP-0007 DI).
+        :param compute_profile: Optional profile override.
         :returns: The compute object.
         """
-        return Compute.from_flow(interface).computes
+        from .select import resolve_compute_cls
+
+        resolved = resolve_compute_cls(
+            interface,
+            compute_cls=compute_cls,
+            compute_profile=compute_profile,
+        )
+        return resolved.from_flow(interface)
     
     def _finalize_df(self, df : "CustomDataFrame", interface : Interface, strict_columns=False) -> "CustomDataFrame":
         """

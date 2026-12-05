@@ -61,6 +61,14 @@ parquet = [
     # pyarrow 19+ (26 current) requires NumPy 2.0.
     "pyarrow>=19.0.0,<27",
 ]
+# CIP-0007 Phase 3: assessment compute via vongole. Explicit compute_profile
+# (restricted|unrestricted) or compute=/compute_cls= selects the engine —
+# there is no silent try-import of vongole. Install:
+#   pip install 'lynguine[assess]'
+#   uv sync --extra assess
+assess = [
+    "vongole>=0.1.0a3",
+]
 
 [project.urls]
 Homepage = "https://github.com/lawrennd/lynguine"

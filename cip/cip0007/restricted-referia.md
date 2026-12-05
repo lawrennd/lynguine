@@ -30,14 +30,14 @@ It is:
 | “restricted referia” | App-facing phrase when referia runs with this profile |
 | `science` / `dods` (optional later) | Stricter minimum evidence + required spec sign-off (see verification note) |
 
-Initial interface sketch (final key names in Phase 3 implementation):
+Interface key (Phase 3 implemented in `lynguine.assess.select`):
 
 ```yaml
 # interface / flow
-compute_profile: restricted   # or unrestricted during migration
+compute_profile: restricted   # or unrestricted; omit / access = lynguine engine only
 ```
 
-Selection is **explicit**. No silent `try: import vongole` fallback (CIP-0007 Phase 3).
+Selection is **explicit**. No silent `try: import vongole` fallback (CIP-0007 Phase 3). Install `lynguine[assess]` (or `vongole`) when using `restricted` / `unrestricted`.
 
 ## Callable resolution
 
