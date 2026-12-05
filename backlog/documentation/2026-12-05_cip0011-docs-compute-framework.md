@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0011-docs-compute-framework"
 title: "CIP-0011: Align compute_framework docs and CIP-0007 phase claims"
-status: "Ready"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -33,14 +33,14 @@ Do **not** mark CIP-0011 `compressed: true` here — that waits for Close + comp
 
 ## Acceptance Criteria
 
-- [ ] `docs/compute_framework.md` matches implemented API (no over-claim of phase dispatch on `run`)
-- [ ] CIP-0007 text that assumes three-phase points at CIP-0011 / real methods
-- [ ] Brief release-note style blurb suitable for changelog (configs with silent `postcompute` now run)
+- [x] `docs/compute_framework.md` matches implemented API (no over-claim of phase dispatch on `run`)
+- [x] CIP-0007 text that assumes three-phase points at CIP-0011 / real methods
+- [x] Brief release-note style blurb suitable for changelog (configs with silent `postcompute` now run)
 
 ## Implementation Notes
 
-- Coordinate with referia example/doc fixes in the referia backlog task
-- Sphinx/xref: keep links that CI already validates
+- Execution model: `run_pipeline`, `run_all` variants, single-phase `run`
+- Dual UI-hook vs interface-phase called out; access thin policy documented
 
 ## Related
 
@@ -53,3 +53,7 @@ Do **not** mark CIP-0011 `compressed: true` here — that waits for Close + comp
 ### 2026-12-05
 
 Task created on CIP-0011 backlog breakdown.
+
+### 2026-12-05 (later)
+
+Docs + CIP-0007 pointers updated on `cip0011-compute-phase-wiring`.

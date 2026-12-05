@@ -2906,6 +2906,11 @@ def read_series(details):
     """
     Read in the series data from the details given in configuration. A series type is a data frame where the indices aren't unique. If read in as a series, then each entry in each column of data frame is converted to a list, where the number of elements of the list are the number of non-unique elements from the index.
 
+    Nested ``specifications`` may include thin access ``compute:`` (per-row
+    ``finalize_data`` only). Column-wide / phase ops after the list-of-values
+    reshape belong on the assess path (``Compute.run_pipeline`` /
+    ``postcompute`` + ``column_args``) — see CIP-0011.
+
     :param details: The details of the series data to be read.
     :type details: dict
     :return: The data read in.

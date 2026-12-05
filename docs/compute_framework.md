@@ -13,7 +13,8 @@ The compute framework consists of the following key components:
 1. **Compute Class** (`lynguine.assess.compute.Compute`): The main engine that processes compute specifications
 2. **Function Registry**: A list of available compute functions with their signatures and default arguments
 3. **Argument Resolution System**: Handles different types of arguments (direct, row, column, subseries, view, function)
-4. **Three-Phase Processing**: Interface keys for precompute, compute, and postcompute (honest dispatch: CIP-0011)
+4. **Three-Phase Processing**: Interface keys `precompute` / `compute` /
+   `postcompute` dispatched by `run_pipeline` / `run_all` (CIP-0011)
 
 ### Live vs target stack
 
@@ -38,11 +39,17 @@ end state (2).
 Do not treat doc examples that name `add` as proof that lynguine registers
 arithmetic — those names resolve via vongole once referia inherits it.
 
-**Three-phase keys** (`precompute` / `compute` / `postcompute`) are part of the
-documented contract, but honest dispatch is still landing in
+**Three-phase keys** (`precompute` / `compute` / `postcompute`) are stored on
+`Compute` and dispatched by `run_pipeline` (focused index) or `run_all`
+(every index; omit `interface` for the full pipeline). `Compute.run` is
+**single-phase**: pass exactly one of those keys. Access `finalize_data`
+stays thin — assess-only features (`column_args`, `subseries_args`, phase
+keys under `input:`) raise. See
 [CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
-Until that CIP closes, do not assume top-level `postcompute` runs end-to-end
-on every path.
+
+**Release note:** configs that already declared top-level `postcompute` /
+`precompute` and previously saw a silent no-op now run those phases when
+you call `run_pipeline` / `run_all(data)` (or `run_all(..., pre=, post=)`).
 
 **Restricted profile** (access ∪ vongole-admitted only) is defined in
 [cip/cip0007/restricted-referia.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/restricted-referia.md).
@@ -282,11 +289,13 @@ classification: [cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lyng
 
 ## Three-Phase Processing
 
-> **Honesty note (CIP-0011):** Interface configs may declare `precompute` /
-> `compute` / `postcompute`, but live `Compute.run` / `run_all` and access
-> `finalize_data` do not yet honour full three-phase dispatch on every path.
-> Treat the subsections below as the **intended** contract; track wiring in
-> [CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
+Interface YAML may declare three **engine** phases. They are stored on
+`Compute._computes` and run by `run_pipeline` / `run_all` (CIP-0011).
+
+Referia also has **review UI hooks** (`type: precompute` / `type: postcompute`
+score items). Those are separate lists on the data frame and call
+`Compute.run` with an explicit phase key — not the same as interface phase
+keys below.
 
 ### 1. Precompute Phase
 
@@ -318,7 +327,7 @@ compute:
 ### 3. Postcompute Phase
 
 Operations executed after main compute phase. Typically used for:
-- Aggregations
+- Aggregations (`column_args` write back to the focused row)
 - Final transformations
 - Cleanup
 
@@ -330,25 +339,45 @@ postcompute:
       values: scores
 ```
 
+Access `finalize_data` (load-time nested `compute:`) does **not** accept
+`precompute` / `postcompute` / `column_args` — those are assess-only.
+
 ## Execution Model
 
-### run_all() Method
+### run_pipeline() Method
 
-Processes all rows in the dataframe:
+Runs stored `precompute` → `compute` → `postcompute` on the **focused** index:
 
 ```python
 compute = Compute(interface)
-compute.run_all(data, interface)
+data.set_index(data.index[0])
+compute.run_pipeline(data)
+```
+
+### run_all() Method
+
+Loops every index. Omit `interface` for the full stored pipeline; pass
+`interface` for a compute-only batch; use `pre=` / `post=` for old referia
+compat wrappers:
+
+```python
+compute = Compute(interface)
+compute.run_all(data)                 # pre → compute → post per index
+compute.run_all(data, interface)      # interface["compute"] only
+compute.run_all(data, pre=True)       # stored pre + compute
+compute.run_all(data, post=True)      # stored compute + post
 ```
 
 ### run() Method
 
-Processes the current row:
+Single-phase runner for the focused index. Pass **exactly one** of
+`precompute`, `compute`, or `postcompute`:
 
 ```python
 compute = Compute(interface)
-data.set_index(0)
-compute.run(data, interface)
+data.set_index(data.index[0])
+compute.run(data, {"compute": interface["compute"]})
+compute.run(data, {"postcompute": interface["postcompute"]})
 ```
 
 ### run_onchange() Method
@@ -563,8 +592,8 @@ data = CustomDataFrame.from_csv("data.csv")
 interface = Interface.from_file("config.yml")
 compute = Compute(interface)
 
-# Run computations
-compute.run_all(data, interface)
+# Run three-phase pipeline on every index
+compute.run_all(data)
 
 # Access results
 print(data["computed_field"])

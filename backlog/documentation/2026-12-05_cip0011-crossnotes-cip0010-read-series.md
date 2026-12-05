@@ -1,7 +1,7 @@
 ---
 id: "2026-12-05_cip0011-crossnotes-cip0010-read-series"
 title: "CIP-0011: Cross-notes for CIP-0010 and read_series compute placement"
-status: "Ready"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-05"
 last_updated: "2026-12-05"
@@ -32,14 +32,13 @@ Update CIP-0010 implementation notes (and any `read_series` comments/docs pointe
 
 ## Acceptance Criteria
 
-- [ ] CIP-0010 notes distinguish thin nested/outer compute from assess postcompute
-- [ ] `read_series` interaction called out (reference from CIP-0011 References is enough if code comments updated)
-- [ ] No remaining claim that unwired `postcompute` already works for flatten designs
+- [x] CIP-0010 notes distinguish thin nested/outer compute from assess postcompute
+- [x] `read_series` interaction called out (reference from CIP-0011 References is enough if code comments updated)
+- [x] No remaining claim that unwired `postcompute` already works for flatten designs
 
 ## Implementation Notes
 
-- Prefer editing CIP-0010 “Implementation Status / Notes” over new design docs
-- Link back to CIP-0011 Accepted decisions
+- CIP-0010 Notes + Accepted API placement; `read_series` docstring; CIP-0007 table row
 
 ## Related
 
@@ -51,3 +50,7 @@ Update CIP-0010 implementation notes (and any `read_series` comments/docs pointe
 ### 2026-12-05
 
 Task created on CIP-0011 backlog breakdown.
+
+### 2026-12-05 (later)
+
+Cross-notes landed with docs task on `cip0011-compute-phase-wiring`.
