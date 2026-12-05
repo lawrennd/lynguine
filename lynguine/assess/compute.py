@@ -341,9 +341,12 @@ class Compute():
         """
         Run a **single** compute-phase list on the focused index.
 
-        Only ``interface["compute"]`` is executed. Stored ``precompute`` /
-        ``postcompute`` lists are ignored here — use ``run_pipeline`` (or
-        ``run_all(..., pre=, post=)``) for three-phase dispatch (CIP-0011).
+        Pass exactly one of ``precompute``, ``compute``, or ``postcompute`` in
+        ``interface``. Stored ``_computes`` lists are ignored here — use
+        ``run_pipeline`` (or ``run_all(..., pre=, post=)``) for three-phase
+        dispatch (CIP-0011). Review UI hooks should pass their list under the
+        matching phase key (``precompute`` / ``postcompute``), not rename into
+        ``compute``.
 
         For each compute operation, it:
         1. Prepares the operation with the settings and data
@@ -353,18 +356,32 @@ class Compute():
 
         :param data: The data to be processed.
         :type data: lynguine.assess.data.CustomDataFrame
-        :param interface: Mapping with a ``compute`` list (or single entry).
+        :param interface: Mapping with exactly one phase list key.
         :type interface: lynguine.config.interface.Interface or dict
         :return: None
-        :raises ValueError: If a compute operation is missing required fields.
+        :raises ValueError: If a compute operation is missing required fields,
+            or if more than one phase key is present.
         """
 
-        if "compute" not in interface:
-            msg = f"Interface does not contain a compute section."
+        phase_keys = [
+            key
+            for key in ("precompute", "compute", "postcompute")
+            if key in interface
+        ]
+        if len(phase_keys) > 1:
+            raise ValueError(
+                "Compute.run accepts exactly one phase key "
+                f"(precompute/compute/postcompute); got {phase_keys}."
+            )
+        if not phase_keys:
+            msg = (
+                "Interface does not contain a compute phase section "
+                "(precompute, compute, or postcompute)."
+            )
             self.logger.info(msg)
             return
 
-        computes = interface["compute"]
+        computes = interface[phase_keys[0]]
         if not isinstance(computes, list):
             computes = [computes]
 
@@ -533,13 +550,13 @@ class Compute():
             return
         if not isinstance(computes, list):
             computes = [computes]
-        self.run(data, {"compute": computes})
+        self.run(data, {"precompute": computes})
 
     def run_pipeline(self, data : "CustomDataFrame") -> None:
         """
         Run stored ``precompute`` → ``compute`` → ``postcompute`` on the focused index.
 
-        Each phase is dispatched through ``run`` as a single-phase list so
+        Each phase is dispatched through ``run`` under its own phase key so
         ``column_args`` / writeback behaviour stay consistent (CIP-0011).
 
         :param data: The data to process (focused row).
@@ -550,7 +567,7 @@ class Compute():
             computes = self._computes.get(phase) or []
             if not computes:
                 continue
-            self.run(data, {"compute": computes})
+            self.run(data, {phase: computes})
 
     def compute_pre(self, data : "CustomDataFrame") -> None:
         """Compatibility: ``run_all`` with ``pre=True`` (precompute + compute)."""

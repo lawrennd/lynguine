@@ -99,6 +99,53 @@ def test_run_stays_single_phase():
     assert data.get_value_column("pre_f") is None or pd.isna(data.get_value_column("pre_f"))
 
 
+def test_run_accepts_explicit_phase_keys():
+    """Callers may pass ``precompute`` / ``postcompute`` without renaming to ``compute``."""
+    order = []
+
+    def mark_pre(**kwargs):
+        order.append("pre")
+        return "pre"
+
+    def mark_post(**kwargs):
+        order.append("post")
+        return "post"
+
+    compute = _compute_with_fns(
+        {},
+        {"mark_pre": mark_pre, "mark_post": mark_post},
+    )
+    data = _mutable_frame([{"pre_f": None, "post_f": None}])
+    data.set_index(data.index[0])
+
+    compute.run(
+        data,
+        {"precompute": [{"function": "mark_pre", "field": "pre_f", "refresh": True}]},
+    )
+    compute.run(
+        data,
+        {"postcompute": [{"function": "mark_post", "field": "post_f", "refresh": True}]},
+    )
+
+    assert order == ["pre", "post"]
+    assert data.get_value_column("pre_f") == "pre"
+    assert data.get_value_column("post_f") == "post"
+
+
+def test_run_rejects_multiple_phase_keys():
+    compute = _compute_with_fns({}, {"noop": lambda **k: None})
+    data = _mutable_frame([{"x": None}])
+    data.set_index(data.index[0])
+    with pytest.raises(ValueError, match="exactly one phase key"):
+        compute.run(
+            data,
+            {
+                "precompute": [{"function": "noop", "field": "x"}],
+                "compute": [{"function": "noop", "field": "x"}],
+            },
+        )
+
+
 def test_postcompute_column_args_sees_compute_writes():
     def set_counts(**kwargs):
         return 3
