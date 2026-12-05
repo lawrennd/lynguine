@@ -13,29 +13,79 @@ The compute framework consists of the following key components:
 1. **Compute Class** (`lynguine.assess.compute.Compute`): The main engine that processes compute specifications
 2. **Function Registry**: A list of available compute functions with their signatures and default arguments
 3. **Argument Resolution System**: Handles different types of arguments (direct, row, column, subseries, view, function)
-4. **Three-Phase Processing**: Supports precompute, compute, and postcompute operations
+4. **Three-Phase Processing**: Interface keys for precompute, compute, and postcompute (honest dispatch: CIP-0011)
 
 ### Live vs target stack
 
 | | |
 |---|---|
-| **Live** | `lynguine.Compute` → `referia.Compute` (assessment functions registered in referia) |
-| **Target** | `lynguine` → **vongole** → apps (referia); CIP-0007 |
+| **Live (Phase 4)** | `lynguine.Compute` → **`vongole.Compute`** → `referia.Compute` |
+| **End state (Phase 5)** | Same chain; referia YAML-callable surface ≡ vongole registry ∪ lynguine access |
 
-Lynguine keeps the compute **engine** and thin **access** compute. Aggregations and
-numeric arithmetic (`sum`, `add`, `multiply`, thresholds, …) are assessment
-compute: **referia today**, **vongole** when that package exists. Do not treat
-doc examples that name `add` as proof that lynguine registers arithmetic.
+Lynguine keeps the compute **engine** and thin **access** compute. As of the
+current lynguine registry those access names are: `render_liquid`, `today`,
+`document_segment`, `split_paragraph_units`, `audit_extract_anonymisation`,
+`extract_references`, `extract_form_fields`, `extract_paper_frontmatter`
+(plus planned access rebuckets listed in
+[cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/seed-inventory.md)).
 
-### Inheritance in referia
+**vongole** admits pure assessment seeds (`add`, `word_count`, `max`, …) with
+L0+L1 evidence ([verification model](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/verification.md)).
+**referia** still registers review-domain / study orchestrators in parallel
+(intermediate surface (1)); those must be re-admitted or dropped before
+end state (2).
 
-The `referia.assess.compute.Compute` class extends the lynguine base class with additional functions specific to review and assessment workflows:
+Do not treat doc examples that name `add` as proof that lynguine registers
+arithmetic — those names resolve via vongole once referia inherits it.
+
+**Three-phase keys** (`precompute` / `compute` / `postcompute`) are part of the
+documented contract, but honest dispatch is still landing in
+[CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
+Until that CIP closes, do not assume top-level `postcompute` runs end-to-end
+on every path.
+
+**Restricted profile** (access ∪ vongole-admitted only) is defined in
+[cip/cip0007/restricted-referia.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/restricted-referia.md).
+It is the harness environment and the eventual sole assessment mode; production
+defaults stay unrestricted until Phase 5.
+
+### Inheritance
 
 ```
-lynguine.assess.compute.Compute
+lynguine.assess.compute.Compute          # engine + access registry
     ↑
-    └── referia.assess.compute.Compute   # live (vongole missing)
+    └── vongole.assess.compute.Compute   # verified assessment registry (live)
+            ↑
+            └── referia.assess.compute.Compute   # review-domain + studies (live)
 ```
+
+### Calling admitted names from YAML / DODS
+
+Stages compose registered names the same way as before. Seed names that moved
+to vongole keep their YAML `function:` strings:
+
+```yaml
+compute:
+  - function: multiply
+    field: weighted
+    row_args:
+      a: score
+      b: weight
+  - function: gte
+    field: passed
+    row_args:
+      value: weighted
+    args:
+      threshold: 10
+```
+
+Under `compute_profile: restricted`, only lynguine access ∪ vongole-admitted
+names resolve; referia review-domain names fail closed. DODS studies that need
+review-domain `run_*` stay on the unrestricted (default) profile until those
+orchestrators are re-expressed as YAML compositions or re-admitted.
+
+**lamd**: N/A for Phase 4 — no assessment-compute consumer identified beyond
+referia / DODS.
 
 ## Compute Specification Format
 
@@ -179,8 +229,8 @@ There is no lynguine-registered `add`, `multiply`, or similar arithmetic.
 
 ### Extended Functions (referia) — live assessment compute / vongole target
 
-The referia Compute class adds (interim home until vongole; see CIP-0007 and
-`backlog/infrastructure/2026-10-18_inventory-referia-compute-for-vongole.md`):
+The referia Compute class adds (interim home until vongole; authoritative
+classification: [cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/seed-inventory.md)):
 
 #### Text Processing
 - **word_count**: Count words in text
@@ -231,6 +281,12 @@ The referia Compute class adds (interim home until vongole; see CIP-0007 and
 - **remove_nan**: Remove NaN values from dictionary
 
 ## Three-Phase Processing
+
+> **Honesty note (CIP-0011):** Interface configs may declare `precompute` /
+> `compute` / `postcompute`, but live `Compute.run` / `run_all` and access
+> `finalize_data` do not yet honour full three-phase dispatch on every path.
+> Treat the subsections below as the **intended** contract; track wiring in
+> [CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
 
 ### 1. Precompute Phase
 
