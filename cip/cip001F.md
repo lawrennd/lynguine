@@ -3,7 +3,7 @@ author: "Neil D. Lawrence"
 created: "2026-12-06"
 id: "001F"
 last_updated: "2026-12-06"
-status: "In Progress"
+status: "Implemented"
 compressed: false
 related_requirements: ["0002", "0005", "0006"]
 related_cips: ["0007", "0011"]
@@ -32,7 +32,7 @@ title: "Compute call contract: named multi-output, input memoisation, Spec-drive
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
+- [x] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented (add reason, use superseded_by if replaced)
 - [ ] Deferred - Postponed (use blocked_by field to indicate blocker)
@@ -254,8 +254,8 @@ to keep one document with three implementation phases.
 - [x] Contract tests (Phase 1 Mapping / tuple / missing-key) — 2026-12-06
 - [x] Named multi-output — 2026-12-06
 - [x] Spec / YAML coercion hook — 2026-12-06
-- [ ] Input-hash memoisation
-- [ ] Docs + release notes
+- [x] Input-hash memoisation — 2026-12-06
+- [x] Docs + release notes — 2026-12-06
 
 ## Notes
 
@@ -263,10 +263,9 @@ to keep one document with three implementation phases.
 against a written engine contract. Raise Accept before vongole Phase 2 closes
 so Phase 3 is not blocked on design thrash.
 
-**2026-12-06 (In Progress)**: Capability 1 landed (named multi-output).
-Capability 3 landed — `resolve_arg_types` hook + YAML `arg_types` override;
-coercion helpers in `compute.py`; tests in
-`lynguine/tests/test_cip001F_arg_coercion.py`. Next: Capability 2 (memo).
+**2026-12-06 (Implemented)**: All three capabilities landed — named
+multi-output, Spec/YAML coercion hook, session-local input-hash memo.
+Docs updated in `docs/compute_framework.md`. Awaiting validation before Close.
 
 **2026-12-06 (Accepted)** — locked decisions:
 

@@ -124,6 +124,8 @@ compute:
 - **view_args**: Arguments processed through liquid templates or formatters
 - **function_args**: Arguments that are themselves functions
 - **refresh**: Boolean indicating whether to recompute if value already exists (default: false)
+- **arg_types**: Optional name→type map for CIP-001F argument coercion (overrides a subclass `resolve_arg_types` hook)
+- **skip_if_inputs_unchanged** / **memo: inputs**: Opt into CIP-001F input-hash memoisation (session-local)
 
 ## Argument Types
 
@@ -454,6 +456,75 @@ Implications:
 - A future enhancement may treat blank strings as missing for soft fill; until then, callers and UIs should not rely on `""` meaning empty for compute skip logic.
 
 Append/prepend `mode` always runs and concatenates; that is separate from soft fill replace semantics.
+
+### Named multi-output (CIP-001F)
+
+When `field` is a list:
+
+- A **Mapping** / dataclass / namedtuple return assigns values **by name**
+  (extra keys ignored; missing configured names error).
+- A **tuple** / **list** return stays **positional** (legacy behaviour).
+- A single-string `field` is unchanged (scalar return).
+
+```yaml
+compute:
+  - function: subject_grain_seed_fit
+    field: [responsibilities, topic_keys, topic_labels]
+```
+
+### Argument coercion (CIP-001F)
+
+After arguments are resolved and before the callee runs, lynguine may coerce
+values when types are declared:
+
+1. Subclass hook `Compute.resolve_arg_types(fname) → Mapping[str, str] | None`
+   (plain lynguine returns `None`; vongole may read a Spec registry).
+2. Optional YAML `arg_types:` on the entry — **overrides** the hook per key.
+
+Supported type names: `int`, `float`, `bool`, `str`, `matrix`/`array`,
+`mapping`, `sequence`. Unknown types and empty/garbage scalars raise.
+`mapping` / `sequence` require already-structured values (no JSON parse).
+
+```yaml
+compute:
+  - function: subject_vq_fit
+    field: cluster_ids
+    args:
+      n_vq: "16"
+    arg_types:
+      n_vq: int
+```
+
+### Input-hash memoisation (CIP-001F)
+
+Soft fill asks “are outputs missing?”. Input memo asks “are **inputs**
+unchanged since the last successful write for this index/entry?”.
+
+Opt in with `skip_if_inputs_unchanged: true` or synonym `memo: inputs`.
+The digest covers the function name plus resolved (and coerced) kwargs.
+Storage is **session object-local** on the `Compute` instance — no user-schema
+column in v1.
+
+| Situation | Behaviour |
+|-----------|-----------|
+| Outputs missing | Always compute (then store digest) |
+| Outputs present, inputs unchanged | Skip call |
+| Outputs present, inputs changed | Recompute and overwrite |
+| `refresh: true` | Always recompute (updates digest) |
+
+```yaml
+compute:
+  - function: subject_grain_seed_fit
+    field: [responsibilities, topic_keys]
+    skip_if_inputs_unchanged: true
+    row_args:
+      embeddings: embedding
+```
+
+**Release note (CIP-001F):** Mapping/dataclass multi-output returns are now
+valid when `field` is a list; optional `arg_types` / `resolve_arg_types`
+coerce before call; optional input memo skips unchanged recompute within an
+assess session.
 
 ## Complete Example
 
