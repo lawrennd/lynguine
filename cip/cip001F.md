@@ -3,7 +3,7 @@ author: "Neil D. Lawrence"
 created: "2026-12-06"
 id: "001F"
 last_updated: "2026-12-06"
-status: "Accepted"
+status: "In Progress"
 compressed: false
 related_requirements: ["0002", "0005", "0006"]
 related_cips: ["0007", "0011"]
@@ -31,7 +31,7 @@ title: "Compute call contract: named multi-output, input memoisation, Spec-drive
 
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work
-- [ ] In Progress - Actively being implemented
+- [x] In Progress - Actively being implemented
 - [ ] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented (add reason, use superseded_by if replaced)
@@ -251,8 +251,8 @@ to keep one document with three implementation phases.
 ## Implementation Status
 
 - [x] Accept decisions (memo storage; arg_types vs hook; extra Mapping keys) — 2026-12-06
-- [ ] Contract tests
-- [ ] Named multi-output
+- [x] Contract tests (Phase 1 Mapping / tuple / missing-key) — 2026-12-06
+- [x] Named multi-output — 2026-12-06
 - [ ] Spec / YAML coercion hook
 - [ ] Input-hash memoisation
 - [ ] Docs + release notes
@@ -262,6 +262,11 @@ to keep one document with three implementation phases.
 **2026-12-06 (Proposed)**: Drafted so vongole CIP-0005 Phase 1–2 can proceed
 against a written engine contract. Raise Accept before vongole Phase 2 closes
 so Phase 3 is not blocked on design thrash.
+
+**2026-12-06 (In Progress)**: Capability 1 landed — `_unpack_multi_output` /
+`_mapping_from_multi_return` in `compute.py`; contract tests in
+`lynguine/tests/test_cip001F_named_multi_output.py`. Next: Capability 3
+(coercion hook), then Capability 2 (memo).
 
 **2026-12-06 (Accepted)** — locked decisions:
 
