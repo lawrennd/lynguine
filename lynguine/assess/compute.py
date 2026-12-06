@@ -1,9 +1,12 @@
 import os
 import datetime
-from collections.abc import Mapping
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import liquid as lq
 
@@ -94,6 +97,250 @@ def _unpack_multi_output(fname: str, columns: list, new_vals: Any) -> list:
     )
 
 
+_BOOL_TRUE = frozenset({"1", "true", "yes", "on"})
+_BOOL_FALSE = frozenset({"0", "false", "no", "off"})
+
+
+def _is_missing_for_coercion(value: Any) -> bool:
+    """``None`` / scalar NA pass through coercion unchanged (store empties)."""
+    if value is None:
+        return True
+    try:
+        return bool(isna(value)) and not isinstance(value, (str, bytes, list, tuple, dict))
+    except (TypeError, ValueError):
+        return False
+
+
+def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
+    """Coerce one resolved compute argument (CIP-001F Capability 3).
+
+    Missing values (``None`` / scalar NA) are returned unchanged. Already-correct
+    types pass through. Empty strings and unparseable values raise ``ValueError``.
+    ``mapping`` / ``sequence`` require already-structured values (no JSON parse).
+    """
+    declared = str(type_name).strip().lower()
+    if _is_missing_for_coercion(value):
+        return value
+
+    if declared in {"int", "integer"}:
+        if isinstance(value, bool):
+            return int(value)
+        if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+            return int(value)
+        if isinstance(value, (float, np.floating)):
+            if not np.isfinite(value) or float(value) != int(value):
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to int from non-integral "
+                    f"float {value!r}."
+                )
+            return int(value)
+        if isinstance(value, str):
+            text = value.strip()
+            if text == "":
+                raise ValueError(f"Cannot coerce argument {name!r} to int from empty string.")
+            try:
+                return int(text, 10)
+            except ValueError:
+                try:
+                    f = float(text)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"Cannot coerce argument {name!r} to int from {value!r}."
+                    ) from exc
+                if not np.isfinite(f) or f != int(f):
+                    raise ValueError(
+                        f"Cannot coerce argument {name!r} to int from {value!r}."
+                    )
+                return int(f)
+        raise ValueError(
+            f"Cannot coerce argument {name!r} to int from type "
+            f"{type(value).__name__}."
+        )
+
+    if declared in {"float", "number"}:
+        if isinstance(value, bool):
+            return float(value)
+        if isinstance(value, (int, float, np.integer, np.floating)):
+            f = float(value)
+            if not np.isfinite(f):
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from non-finite {value!r}."
+                )
+            return f
+        if isinstance(value, str):
+            text = value.strip()
+            if text == "":
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from empty string."
+                )
+            try:
+                f = float(text)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from {value!r}."
+                ) from exc
+            if not np.isfinite(f):
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from non-finite {value!r}."
+                )
+            return f
+        raise ValueError(
+            f"Cannot coerce argument {name!r} to float from type "
+            f"{type(value).__name__}."
+        )
+
+    if declared in {"bool", "boolean"}:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, np.integer)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            text = value.strip().lower()
+            if text in _BOOL_TRUE:
+                return True
+            if text in _BOOL_FALSE:
+                return False
+            if text == "":
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to bool from empty string."
+                )
+            raise ValueError(f"Cannot coerce argument {name!r} to bool from {value!r}.")
+        raise ValueError(
+            f"Cannot coerce argument {name!r} to bool from type "
+            f"{type(value).__name__}."
+        )
+
+    if declared in {"str", "string"}:
+        return str(value)
+
+    if declared in {"matrix", "array"}:
+        try:
+            return np.asarray(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Cannot coerce argument {name!r} to {declared} from "
+                f"{type(value).__name__}."
+            ) from exc
+
+    if declared in {"mapping", "dict"}:
+        if isinstance(value, Mapping):
+            return value
+        raise ValueError(
+            f"Argument {name!r} declared as mapping must already be a Mapping "
+            f"(got {type(value).__name__}); JSON string parsing is not enabled."
+        )
+
+    if declared in {"sequence", "list", "tuple"}:
+        if isinstance(value, (str, bytes)):
+            raise ValueError(
+                f"Argument {name!r} declared as sequence must already be a "
+                f"list/tuple (got str/bytes); refusing to treat text as a sequence."
+            )
+        if isinstance(value, Sequence):
+            return value
+        raise ValueError(
+            f"Argument {name!r} declared as sequence must already be a Sequence "
+            f"(got {type(value).__name__}); JSON string parsing is not enabled."
+        )
+
+    raise ValueError(
+        f"Unknown arg type {type_name!r} for compute argument {name!r}."
+    )
+
+
+def _merge_arg_types(
+    hook_types: Mapping[str, str] | None,
+    yaml_types: Mapping[str, str] | None,
+) -> dict[str, str]:
+    """Combine hook types with YAML ``arg_types`` (YAML keys win)."""
+    merged: dict[str, str] = {}
+    if hook_types:
+        merged.update({str(k): str(v) for k, v in hook_types.items()})
+    if yaml_types:
+        merged.update({str(k): str(v) for k, v in yaml_types.items()})
+    return merged
+
+
+def _coerce_compute_kwargs(
+    kwargs: Mapping[str, Any],
+    type_map: Mapping[str, str],
+) -> dict[str, Any]:
+    """Return a copy of ``kwargs`` with declared names coerced."""
+    if not type_map:
+        return dict(kwargs)
+    out = dict(kwargs)
+    for name, declared in type_map.items():
+        if name not in out:
+            continue
+        out[name] = _coerce_compute_arg(name, out[name], declared)
+    return out
+
+
+def _memo_inputs_enabled(compute: Mapping[str, Any]) -> bool:
+    """Whether this entry opts into CIP-001F input-hash memoisation."""
+    if compute.get("skip_if_inputs_unchanged") is True:
+        return True
+    memo = compute.get("memo")
+    if memo is True or memo == "inputs":
+        return True
+    if isinstance(memo, str) and memo.strip().lower() == "inputs":
+        return True
+    return False
+
+
+def _memo_index_key(index: Any) -> Any:
+    """Stable memo dict key for a focused index value."""
+    if isinstance(index, (str, int, float, bool, tuple)):
+        return index
+    try:
+        hash(index)
+        return index
+    except TypeError:
+        return str(index)
+
+
+def _jsonable_for_memo(value: Any) -> Any:
+    """Convert a resolved kwarg into a JSON-stable form for hashing."""
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if isinstance(value, float) and not np.isfinite(value):
+            return {"__nonfinite__": str(value)}
+        return value
+    if isinstance(value, (np.integer, np.floating)):
+        item = value.item()
+        if isinstance(item, float) and not np.isfinite(item):
+            return {"__nonfinite__": str(item)}
+        return item
+    if isinstance(value, np.ndarray):
+        return {
+            "__ndarray__": True,
+            "dtype": str(value.dtype),
+            "shape": list(value.shape),
+            "data": value.tolist(),
+        }
+    if isinstance(value, Mapping):
+        return {
+            str(k): _jsonable_for_memo(v)
+            for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))
+        }
+    if isinstance(value, (list, tuple)):
+        return [_jsonable_for_memo(v) for v in value]
+    if _is_missing_for_coercion(value):
+        return None
+    return {"__repr__": repr(value), "__type__": type(value).__name__}
+
+
+def _input_memo_digest(fname: str, kwargs: Mapping[str, Any]) -> str:
+    """SHA-256 digest of function identity + resolved/coerced kwargs."""
+    payload = {
+        "function": fname,
+        "args": {str(k): _jsonable_for_memo(kwargs[k]) for k in sorted(kwargs, key=str)},
+    }
+    blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
 class Compute():
     """
     The Compute class handles computation operations on data frames.
@@ -138,6 +385,9 @@ class Compute():
         # Filled by the most recent ``run`` when an entry uses ``on_error: empty``.
         # Each item is ``{"function": name, "index": index}`` — no exception text.
         self.on_error_notices = []
+        # Session-local input-hash memo (CIP-001F): keyed by
+        # ``(index, function_name, field_tuple)`` → digest string.
+        self._input_memo: dict[tuple, str] = {}
 
         self.setup_logger()
 
@@ -192,6 +442,15 @@ class Compute():
         return self._computes["postcompute"]
     
         
+    def resolve_arg_types(self, fname: str) -> Mapping[str, str] | None:
+        """Return declared argument types for ``fname``, or ``None``.
+
+        Subclasses (e.g. vongole's ``Compute``) override this to read a Spec /
+        registry. Plain lynguine returns ``None`` so no coercion runs unless
+        the YAML entry supplies ``arg_types`` (CIP-001F Capability 3).
+        """
+        return None
+
     def prep(self, settings : dict, data : "CustomDataFrame" or pd.DataFrame) -> dict:
         """
         Prepare a compute entry for use.
@@ -217,7 +476,7 @@ class Compute():
             compute_prep["field"] = settings["field"]
         return compute_prep
 
-    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, mode=None, separator=None, on_error=None):
+    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
         """
         Args generator for compute functions.
 
@@ -242,6 +501,9 @@ class Compute():
         :param mode: Write mode for the compute entry (accepted and ignored here).
         :param separator: Append/prepend separator (accepted and ignored here).
         :param on_error: Per-entry error mode (accepted and ignored here; handled in ``run``).
+        :param arg_types: Optional name→type map; overrides ``resolve_arg_types``.
+        :param skip_if_inputs_unchanged: Reserved for CIP-001F memo (ignored here).
+        :param memo: Reserved synonym for input memo (ignored here).
         :return: The arguments to be used.
         :rtype: dict
         """
@@ -257,6 +519,11 @@ class Compute():
             errmsg = missing_component_hint(function)
             self.logger.error(errmsg)
             raise ValueError(errmsg)
+        if arg_types is not None and not isinstance(arg_types, Mapping):
+            raise ValueError(
+                f"arg_types must be a mapping of argument name to type string, "
+                f"got {type(arg_types).__name__}."
+            )
         return {
             "subseries_args" : subseries_args,
             "column_args" : column_args,
@@ -265,6 +532,7 @@ class Compute():
             "function_args" : function_args,
             "args" : args,
             "default_args" : list_function["default_args"],
+            "arg_types" : dict(arg_types) if arg_types else {},
         }
 
 
@@ -291,38 +559,8 @@ class Compute():
             raise ValueError(missing_component_hint(function))
         
 
-        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}):
-            """
-            Compute a function using arguments found in subseries, columns, or the same row.
-            
-            This function applies the computation with arguments that can come from
-            different sources in the data frame:
-            - subseries: Values from a sub-series specified by a column and value
-            - columns: Values from entire columns
-            - rows: Values from the current row
-            - direct args: Values provided directly in the args dictionary
-            - function args: Values produced by other compute functions
-            
-            :param data: The data frame to operate on.
-            :type data: lynguine.assess.data.CustomDataFrame
-            :param args: Direct arguments to be used in the function, defaults to {}.
-            :type args: dict, optional
-            :param subseries_args: Arguments to extract from subseries, defaults to {}.
-            :type subseries_args: dict, optional
-            :param column_args: Arguments to extract from columns, defaults to {}.
-            :type column_args: dict, optional
-            :param row_args: Arguments to extract from the current row, defaults to {}.
-            :type row_args: dict, optional
-            :param view_args: Arguments for view operations, defaults to {}.
-            :type view_args: dict, optional
-            :param function_args: Arguments that are themselves functions, defaults to {}.
-            :type function_args: dict, optional
-            :param default_args: Default arguments for the function, defaults to {}.
-            :type default_args: dict, optional
-            :return: The result of the computation.
-            :rtype: Any
-            """
-
+        def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None):
+            """Resolve and coerce kwargs without calling the underlying function."""
             kwargs = default_args.copy()
             kwargs.update(args)
             for key, value in function_args.items():
@@ -335,12 +573,12 @@ class Compute():
                 kwargs[key] = data.get_column_values()
                 if orig_col is not None:
                     data.set_column(orig_col)
-                
+
             for key, column in subseries_args.items():
                 orig_col = data.get_column()
                 data.set_column(column)
                 if key in kwargs:
-                    self.logger.warning(f"No key \"{key}\" from subseries_args already found in kwargs.")   
+                    self.logger.warning(f"No key \"{key}\" from subseries_args already found in kwargs.")
                 kwargs[key] = data.get_subseries_values()
                 data.set_column(orig_col)
 
@@ -349,7 +587,7 @@ class Compute():
                 orig_col = data.get_column()
                 kwargs[key] = data.view_to_value(view)
                 data.set_column(orig_col)
-                
+
             for key, column in row_args.items():
                 if key in kwargs:
                     self.logger.warning(f"No key \"{key}\" from row_args already found in kwargs.")
@@ -381,6 +619,59 @@ class Compute():
                         errmsg = f"Invalid column name '{column}' in row_args for key '{key}'. Available columns: {list(data.columns)}. If '{column}' is meant to be a parameter value, it should not be in row_args."
                         self.logger.error(errmsg)
                         raise ValueError(errmsg)
+            type_map = _merge_arg_types(
+                self.resolve_arg_types(list_function["name"]),
+                arg_types,
+            )
+            if type_map:
+                kwargs = _coerce_compute_kwargs(kwargs, type_map)
+            return kwargs
+
+        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None):
+            """
+            Compute a function using arguments found in subseries, columns, or the same row.
+            
+            This function applies the computation with arguments that can come from
+            different sources in the data frame:
+            - subseries: Values from a sub-series specified by a column and value
+            - columns: Values from entire columns
+            - rows: Values from the current row
+            - direct args: Values provided directly in the args dictionary
+            - function args: Values produced by other compute functions
+            
+            :param data: The data frame to operate on.
+            :type data: lynguine.assess.data.CustomDataFrame
+            :param args: Direct arguments to be used in the function, defaults to {}.
+            :type args: dict, optional
+            :param subseries_args: Arguments to extract from subseries, defaults to {}.
+            :type subseries_args: dict, optional
+            :param column_args: Arguments to extract from columns, defaults to {}.
+            :type column_args: dict, optional
+            :param row_args: Arguments to extract from the current row, defaults to {}.
+            :type row_args: dict, optional
+            :param view_args: Arguments for view operations, defaults to {}.
+            :type view_args: dict, optional
+            :param function_args: Arguments that are themselves functions, defaults to {}.
+            :type function_args: dict, optional
+            :param default_args: Default arguments for the function, defaults to {}.
+            :type default_args: dict, optional
+            :param arg_types: YAML type map; overrides ``resolve_arg_types`` (CIP-001F).
+            :type arg_types: dict, optional
+            :return: The result of the computation.
+            :rtype: Any
+            """
+
+            kwargs = resolve_kwargs(
+                data,
+                args=args,
+                subseries_args=subseries_args,
+                column_args=column_args,
+                row_args=row_args,
+                view_args=view_args,
+                function_args=function_args,
+                default_args=default_args,
+                arg_types=arg_types,
+            )
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
             if "context" in list_function and list_function["context"]:# if the compute context is required
@@ -390,6 +681,7 @@ class Compute():
         compute_function.__name__ = list_function["name"]
         if "docstr" in list_function:
             compute_function.__doc__ = list_function["docstr"]
+        compute_function.resolve_kwargs = resolve_kwargs
         return compute_function
 
     def run(self, data : "CustomDataFrame", interface : Interface) -> None:
@@ -449,6 +741,11 @@ class Compute():
                 self.logger.error(errmsg)
                 raise ValueError(errmsg)
             on_error = _on_error_mode(compute)
+            memo_on = _memo_inputs_enabled(compute)
+            force_write = False
+            pending_digest = None
+            memo_key = None
+            compute_succeeded = False
             # Some computes return multiple outputs, in which case field is a list of columns
             multi_output = False 
             column_output = False
@@ -479,6 +776,7 @@ class Compute():
 
                 # Get mode parameter early to determine if we need to run compute
                 mode = compute.get("mode", "replace")
+                accumulating = mode in ["append", "prepend"]
 
                 # If we're not refreshing, need to determine which columns aren't set so they can be refreshed.
                 missing_vals = []
@@ -499,14 +797,49 @@ class Compute():
                     # When refreshing, treat all columns as if they need updating
                     missing_vals = [True] * len(columns)
 
-                # Append/prepend modes must always run to read existing content
-                should_run = refresh or any(missing_vals) or mode in ["append", "prepend"]
+                # Soft-fill skip, append/prepend always run, or memo may still need
+                # to compare digests when outputs are already present (CIP-001F).
+                should_run = (
+                    refresh
+                    or any(missing_vals)
+                    or accumulating
+                    or (memo_on and not accumulating)
+                )
 
                 if should_run:
+                    if memo_on and not accumulating:
+                        resolve_kwargs = getattr(
+                            compute_prep["function"], "resolve_kwargs", None
+                        )
+                        if resolve_kwargs is not None:
+                            resolved = resolve_kwargs(data, **fargs)
+                            pending_digest = _input_memo_digest(fname, resolved)
+                            memo_key = (
+                                _memo_index_key(index),
+                                fname,
+                                tuple(columns),
+                            )
+                            if (
+                                not refresh
+                                and not any(missing_vals)
+                                and self._input_memo.get(memo_key) == pending_digest
+                            ):
+                                self.logger.debug(
+                                    "Skipping compute function \"%s\" at index=\"%s\" "
+                                    "(input memo unchanged).",
+                                    fname,
+                                    index,
+                                )
+                                continue
+                            if not refresh and not any(missing_vals):
+                                # Inputs changed while outputs are present — must write.
+                                force_write = True
+
                     # Compute the function and get the new values
                     self.logger.debug(f"Running compute function \"{fname}\" storing in field(s) \"{columns}\" with index=\"{index}\" with refresh=\"{refresh}\" and arguments \"{fargs}\".")
 
                     new_vals = compute_prep["function"](data, **fargs)
+                    compute_succeeded = True
                 else:
                     continue
             except Exception as exc:
@@ -528,6 +861,8 @@ class Compute():
                 new_vals = tuple({} for _ in columns) if multi_output else {}
                 mode = compute.get("mode", "replace")
                 missing_vals = [True] * len(columns)
+                compute_succeeded = False
+                pending_digest = None
                    
             if multi_output:
                 try:
@@ -549,7 +884,8 @@ class Compute():
                 should_write = (
                     (mode in ["append", "prepend"]) or  # Accumulating modes always write
                     refresh or                           # Explicit refresh requested
-                    missing_val                          # Field is empty
+                    missing_val or                       # Field is empty
+                    force_write                          # Memo miss with present outputs
                 )
                 
                 if should_write and data.ismutable(column):
@@ -578,6 +914,13 @@ class Compute():
                     
                     self.logger.debug(f"Setting column \"{column}\" in data structure to value \"{new_val}\" from compute (mode: {mode}).")
                     data.set_value_column(new_val, column)
+
+            if (
+                compute_succeeded
+                and pending_digest is not None
+                and memo_key is not None
+            ):
+                self._input_memo[memo_key] = pending_digest
 
         
 
