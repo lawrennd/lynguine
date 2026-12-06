@@ -1,7 +1,7 @@
 ---
 id: "2026-12-06_cip001F-named-multi-output"
 title: "CIP-001F Phase 1: named multi-output + contract tests"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-06"
 last_updated: "2026-12-06"
@@ -27,17 +27,18 @@ before or with the behaviour change.
 
 ## Acceptance Criteria
 
-- [ ] Mapping / dataclass return assigns to configured `field` list by **name**
-- [ ] Missing configured field name → clear error (expected vs provided)
-- [ ] Extra Mapping keys are **ignored** (Accept 2026-12-06)
-- [ ] Tuple / list multi-output remains positional (existing goldens green)
-- [ ] Single-field entries unchanged
-- [ ] Contract unit tests cover Mapping success, missing-key fail, tuple regression
+- [x] Mapping / dataclass return assigns to configured `field` list by **name**
+- [x] Missing configured field name → clear error (expected vs provided)
+- [x] Extra Mapping keys are **ignored** (Accept 2026-12-06)
+- [x] Tuple / list multi-output remains positional (existing goldens green)
+- [x] Single-field entries unchanged
+- [x] Contract unit tests cover Mapping success, missing-key fail, tuple regression
 
 ## Implementation Notes
 
 - See CIP-001F Capability 1; touch `lynguine/assess/compute.py` (~401–495 today)
 - Do not change three-phase dispatch (CIP-0011)
+- Helpers: `_mapping_from_multi_return`, `_unpack_multi_output`
 
 ## Related
 
@@ -49,3 +50,10 @@ before or with the behaviour change.
 ### 2026-12-06
 
 Task created (Ready) on CIP-001F Accept.
+
+### 2026-12-06 (later)
+
+Named multi-output helpers wired into `Compute.run`; contract tests in
+`lynguine/tests/test_cip001F_named_multi_output.py` (Mapping by name, missing
+key error, dataclass/namedtuple, tuple regression, single-field). Status →
+Completed.

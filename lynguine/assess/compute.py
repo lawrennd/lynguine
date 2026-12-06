@@ -1,5 +1,9 @@
 import os
 import datetime
+from collections.abc import Mapping
+from dataclasses import asdict, is_dataclass
+from typing import Any
+
 import pandas as pd
 import liquid as lq
 
@@ -41,6 +45,53 @@ def _on_error_mode(compute: dict) -> str:
     if mode not in {"raise", "empty"}:
         raise ValueError(f"on_error must be 'raise' or 'empty', got {mode!r}.")
     return mode
+
+
+def _mapping_from_multi_return(new_vals: Any) -> Mapping[str, Any] | None:
+    """Return a name→value mapping for named multi-output, or ``None``.
+
+    Accepts plain ``Mapping``, dataclasses, and ``namedtuple``-style
+    ``_asdict()`` objects. Extra keys are the caller's concern (ignored later).
+    """
+    if isinstance(new_vals, Mapping):
+        return new_vals
+    if is_dataclass(new_vals) and not isinstance(new_vals, type):
+        return asdict(new_vals)
+    asdict_fn = getattr(new_vals, "_asdict", None)
+    if callable(asdict_fn):
+        mapped = asdict_fn()
+        if isinstance(mapped, Mapping):
+            return mapped
+    return None
+
+
+def _unpack_multi_output(fname: str, columns: list, new_vals: Any) -> list:
+    """Order multi-field returns for writeback (CIP-001F Capability 1).
+
+    * Mapping / dataclass / namedtuple → assign by **name**; missing
+      configured names (except ``_``) error; extra keys ignored.
+    * tuple / list → positional zip (legacy behaviour).
+    """
+    mapped = _mapping_from_multi_return(new_vals)
+    if mapped is not None:
+        missing = [c for c in columns if c != "_" and c not in mapped]
+        if missing:
+            provided = sorted(str(k) for k in mapped.keys())
+            raise ValueError(
+                f'Multiple columns provided for return values of "{fname}" '
+                f"but Mapping/dataclass return is missing field(s) "
+                f"{missing!r} (provided keys: {provided})."
+            )
+        return [mapped.get(c) if c != "_" else None for c in columns]
+
+    if isinstance(new_vals, (tuple, list)):
+        return list(new_vals)
+
+    raise ValueError(
+        f'Multiple columns provided for return values of "{fname}" but '
+        f"return value is neither a Mapping/dataclass/namedtuple nor a "
+        f"tuple/list (got {type(new_vals).__name__})."
+    )
 
 
 class Compute():
@@ -479,12 +530,11 @@ class Compute():
                 missing_vals = [True] * len(columns)
                    
             if multi_output:
-                if not isinstance(new_vals, tuple):
-                    errmsg = f"Multiple columns provided for return values of \"{fname}\" but return value given is not a tuple."
-                    log.error(errmsg)
-                    raise ValueError(errmsg)
-            
-                new_vals = [*new_vals]
+                try:
+                    new_vals = _unpack_multi_output(fname, columns, new_vals)
+                except ValueError as unpack_exc:
+                    self.logger.error(str(unpack_exc))
+                    raise
             else:
                 new_vals = [new_vals]
 
