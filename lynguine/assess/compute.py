@@ -1,9 +1,10 @@
 import os
 import datetime
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import liquid as lq
 
@@ -92,6 +93,185 @@ def _unpack_multi_output(fname: str, columns: list, new_vals: Any) -> list:
         f"return value is neither a Mapping/dataclass/namedtuple nor a "
         f"tuple/list (got {type(new_vals).__name__})."
     )
+
+
+_BOOL_TRUE = frozenset({"1", "true", "yes", "on"})
+_BOOL_FALSE = frozenset({"0", "false", "no", "off"})
+
+
+def _is_missing_for_coercion(value: Any) -> bool:
+    """``None`` / scalar NA pass through coercion unchanged (store empties)."""
+    if value is None:
+        return True
+    try:
+        return bool(isna(value)) and not isinstance(value, (str, bytes, list, tuple, dict))
+    except (TypeError, ValueError):
+        return False
+
+
+def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
+    """Coerce one resolved compute argument (CIP-001F Capability 3).
+
+    Missing values (``None`` / scalar NA) are returned unchanged. Already-correct
+    types pass through. Empty strings and unparseable values raise ``ValueError``.
+    ``mapping`` / ``sequence`` require already-structured values (no JSON parse).
+    """
+    declared = str(type_name).strip().lower()
+    if _is_missing_for_coercion(value):
+        return value
+
+    if declared in {"int", "integer"}:
+        if isinstance(value, bool):
+            return int(value)
+        if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+            return int(value)
+        if isinstance(value, (float, np.floating)):
+            if not np.isfinite(value) or float(value) != int(value):
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to int from non-integral "
+                    f"float {value!r}."
+                )
+            return int(value)
+        if isinstance(value, str):
+            text = value.strip()
+            if text == "":
+                raise ValueError(f"Cannot coerce argument {name!r} to int from empty string.")
+            try:
+                return int(text, 10)
+            except ValueError:
+                try:
+                    f = float(text)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"Cannot coerce argument {name!r} to int from {value!r}."
+                    ) from exc
+                if not np.isfinite(f) or f != int(f):
+                    raise ValueError(
+                        f"Cannot coerce argument {name!r} to int from {value!r}."
+                    )
+                return int(f)
+        raise ValueError(
+            f"Cannot coerce argument {name!r} to int from type "
+            f"{type(value).__name__}."
+        )
+
+    if declared in {"float", "number"}:
+        if isinstance(value, bool):
+            return float(value)
+        if isinstance(value, (int, float, np.integer, np.floating)):
+            f = float(value)
+            if not np.isfinite(f):
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from non-finite {value!r}."
+                )
+            return f
+        if isinstance(value, str):
+            text = value.strip()
+            if text == "":
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from empty string."
+                )
+            try:
+                f = float(text)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from {value!r}."
+                ) from exc
+            if not np.isfinite(f):
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to float from non-finite {value!r}."
+                )
+            return f
+        raise ValueError(
+            f"Cannot coerce argument {name!r} to float from type "
+            f"{type(value).__name__}."
+        )
+
+    if declared in {"bool", "boolean"}:
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, np.integer)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            text = value.strip().lower()
+            if text in _BOOL_TRUE:
+                return True
+            if text in _BOOL_FALSE:
+                return False
+            if text == "":
+                raise ValueError(
+                    f"Cannot coerce argument {name!r} to bool from empty string."
+                )
+            raise ValueError(f"Cannot coerce argument {name!r} to bool from {value!r}.")
+        raise ValueError(
+            f"Cannot coerce argument {name!r} to bool from type "
+            f"{type(value).__name__}."
+        )
+
+    if declared in {"str", "string"}:
+        return str(value)
+
+    if declared in {"matrix", "array"}:
+        try:
+            return np.asarray(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Cannot coerce argument {name!r} to {declared} from "
+                f"{type(value).__name__}."
+            ) from exc
+
+    if declared in {"mapping", "dict"}:
+        if isinstance(value, Mapping):
+            return value
+        raise ValueError(
+            f"Argument {name!r} declared as mapping must already be a Mapping "
+            f"(got {type(value).__name__}); JSON string parsing is not enabled."
+        )
+
+    if declared in {"sequence", "list", "tuple"}:
+        if isinstance(value, (str, bytes)):
+            raise ValueError(
+                f"Argument {name!r} declared as sequence must already be a "
+                f"list/tuple (got str/bytes); refusing to treat text as a sequence."
+            )
+        if isinstance(value, Sequence):
+            return value
+        raise ValueError(
+            f"Argument {name!r} declared as sequence must already be a Sequence "
+            f"(got {type(value).__name__}); JSON string parsing is not enabled."
+        )
+
+    raise ValueError(
+        f"Unknown arg type {type_name!r} for compute argument {name!r}."
+    )
+
+
+def _merge_arg_types(
+    hook_types: Mapping[str, str] | None,
+    yaml_types: Mapping[str, str] | None,
+) -> dict[str, str]:
+    """Combine hook types with YAML ``arg_types`` (YAML keys win)."""
+    merged: dict[str, str] = {}
+    if hook_types:
+        merged.update({str(k): str(v) for k, v in hook_types.items()})
+    if yaml_types:
+        merged.update({str(k): str(v) for k, v in yaml_types.items()})
+    return merged
+
+
+def _coerce_compute_kwargs(
+    kwargs: Mapping[str, Any],
+    type_map: Mapping[str, str],
+) -> dict[str, Any]:
+    """Return a copy of ``kwargs`` with declared names coerced."""
+    if not type_map:
+        return dict(kwargs)
+    out = dict(kwargs)
+    for name, declared in type_map.items():
+        if name not in out:
+            continue
+        out[name] = _coerce_compute_arg(name, out[name], declared)
+    return out
 
 
 class Compute():
@@ -192,6 +372,15 @@ class Compute():
         return self._computes["postcompute"]
     
         
+    def resolve_arg_types(self, fname: str) -> Mapping[str, str] | None:
+        """Return declared argument types for ``fname``, or ``None``.
+
+        Subclasses (e.g. vongole's ``Compute``) override this to read a Spec /
+        registry. Plain lynguine returns ``None`` so no coercion runs unless
+        the YAML entry supplies ``arg_types`` (CIP-001F Capability 3).
+        """
+        return None
+
     def prep(self, settings : dict, data : "CustomDataFrame" or pd.DataFrame) -> dict:
         """
         Prepare a compute entry for use.
@@ -217,7 +406,7 @@ class Compute():
             compute_prep["field"] = settings["field"]
         return compute_prep
 
-    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, mode=None, separator=None, on_error=None):
+    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
         """
         Args generator for compute functions.
 
@@ -242,6 +431,9 @@ class Compute():
         :param mode: Write mode for the compute entry (accepted and ignored here).
         :param separator: Append/prepend separator (accepted and ignored here).
         :param on_error: Per-entry error mode (accepted and ignored here; handled in ``run``).
+        :param arg_types: Optional name→type map; overrides ``resolve_arg_types``.
+        :param skip_if_inputs_unchanged: Reserved for CIP-001F memo (ignored here).
+        :param memo: Reserved synonym for input memo (ignored here).
         :return: The arguments to be used.
         :rtype: dict
         """
@@ -257,6 +449,11 @@ class Compute():
             errmsg = missing_component_hint(function)
             self.logger.error(errmsg)
             raise ValueError(errmsg)
+        if arg_types is not None and not isinstance(arg_types, Mapping):
+            raise ValueError(
+                f"arg_types must be a mapping of argument name to type string, "
+                f"got {type(arg_types).__name__}."
+            )
         return {
             "subseries_args" : subseries_args,
             "column_args" : column_args,
@@ -265,6 +462,7 @@ class Compute():
             "function_args" : function_args,
             "args" : args,
             "default_args" : list_function["default_args"],
+            "arg_types" : dict(arg_types) if arg_types else {},
         }
 
 
@@ -291,7 +489,7 @@ class Compute():
             raise ValueError(missing_component_hint(function))
         
 
-        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}):
+        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None):
             """
             Compute a function using arguments found in subseries, columns, or the same row.
             
@@ -319,6 +517,8 @@ class Compute():
             :type function_args: dict, optional
             :param default_args: Default arguments for the function, defaults to {}.
             :type default_args: dict, optional
+            :param arg_types: YAML type map; overrides ``resolve_arg_types`` (CIP-001F).
+            :type arg_types: dict, optional
             :return: The result of the computation.
             :rtype: Any
             """
@@ -381,6 +581,12 @@ class Compute():
                         errmsg = f"Invalid column name '{column}' in row_args for key '{key}'. Available columns: {list(data.columns)}. If '{column}' is meant to be a parameter value, it should not be in row_args."
                         self.logger.error(errmsg)
                         raise ValueError(errmsg)
+            type_map = _merge_arg_types(
+                self.resolve_arg_types(list_function["name"]),
+                arg_types,
+            )
+            if type_map:
+                kwargs = _coerce_compute_kwargs(kwargs, type_map)
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
             if "context" in list_function and list_function["context"]:# if the compute context is required

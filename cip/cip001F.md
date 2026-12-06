@@ -253,7 +253,7 @@ to keep one document with three implementation phases.
 - [x] Accept decisions (memo storage; arg_types vs hook; extra Mapping keys) — 2026-12-06
 - [x] Contract tests (Phase 1 Mapping / tuple / missing-key) — 2026-12-06
 - [x] Named multi-output — 2026-12-06
-- [ ] Spec / YAML coercion hook
+- [x] Spec / YAML coercion hook — 2026-12-06
 - [ ] Input-hash memoisation
 - [ ] Docs + release notes
 
@@ -263,10 +263,10 @@ to keep one document with three implementation phases.
 against a written engine contract. Raise Accept before vongole Phase 2 closes
 so Phase 3 is not blocked on design thrash.
 
-**2026-12-06 (In Progress)**: Capability 1 landed — `_unpack_multi_output` /
-`_mapping_from_multi_return` in `compute.py`; contract tests in
-`lynguine/tests/test_cip001F_named_multi_output.py`. Next: Capability 3
-(coercion hook), then Capability 2 (memo).
+**2026-12-06 (In Progress)**: Capability 1 landed (named multi-output).
+Capability 3 landed — `resolve_arg_types` hook + YAML `arg_types` override;
+coercion helpers in `compute.py`; tests in
+`lynguine/tests/test_cip001F_arg_coercion.py`. Next: Capability 2 (memo).
 
 **2026-12-06 (Accepted)** — locked decisions:
 
