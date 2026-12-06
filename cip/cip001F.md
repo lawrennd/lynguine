@@ -3,7 +3,7 @@ author: "Neil D. Lawrence"
 created: "2026-12-06"
 id: "001F"
 last_updated: "2026-12-06"
-status: "Implemented"
+status: "Closed"
 compressed: false
 related_requirements: ["0002", "0005", "0006"]
 related_cips: ["0007", "0011"]
@@ -33,7 +33,7 @@ title: "Compute call contract: named multi-output, input memoisation, Spec-drive
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
 - [x] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented (add reason, use superseded_by if replaced)
 - [ ] Deferred - Postponed (use blocked_by field to indicate blocker)
 
@@ -266,6 +266,9 @@ so Phase 3 is not blocked on design thrash.
 **2026-12-06 (Implemented)**: All three capabilities landed — named
 multi-output, Spec/YAML coercion hook, session-local input-hash memo.
 Docs updated in `docs/compute_framework.md`. Awaiting validation before Close.
+
+**2026-12-06 (Closed)**: Validated via merged PRs #92 / #93-or-#94 / #94.
+`compressed: false` — formal-doc compression deferred until asked.
 
 **2026-12-06 (Accepted)** — locked decisions:
 
