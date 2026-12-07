@@ -3770,9 +3770,14 @@ def explode_list_field(df, field, inherit=None, index=None) -> pd.DataFrame:
     if work.index.name and work.index.name not in work.columns:
         work = work.reset_index()
     if field not in work.columns:
-        errmsg = f'explode field "{field}" is not a column (have {list(work.columns)}).'
-        log.error(errmsg)
-        raise ValueError(errmsg)
+        # Already-tall stores (e.g. DODS chunks.yml after a prior Save) keep
+        # ``explode:`` in the interface for the next write path; missing field
+        # means the list was materialized earlier — reload as-is (CIP-0020).
+        log.warning(
+            f'explode field "{field}" is not a column '
+            f"(have {list(work.columns)}); skipping explode on read."
+        )
+        return work
     inherit = list(inherit or [])
     missing_inherit = [c for c in inherit if c not in work.columns]
     if missing_inherit:
