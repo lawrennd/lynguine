@@ -94,12 +94,6 @@ docs = [
 [tool.hatch.build.targets.wheel]
 packages = ["lynguine"]
 
-# Until vongole>=0.1.0a5 is on PyPI (CIP-0007 access namespace + optional
-# engine), resolve from the published CIP-0007 branch so uv sync / CI can
-# hard-depend. Remove this override once a5 is released.
-[tool.uv.sources]
-vongole = { git = "https://github.com/lawrennd/vongole.git", branch = "cip0007-registry-below-lynguine" }
-
 [tool.pytest.ini_options]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",

@@ -970,8 +970,8 @@ requires-dist = [
     { name = "python-liquid" },
     { name = "pyyaml" },
     { name = "pyzmq", specifier = ">=26.0.0" },
-    { name = "vongole", git = "https://github.com/lawrennd/vongole.git?branch=cip0007-registry-below-lynguine" },
-    { name = "vongole", marker = "extra == 'assess'", git = "https://github.com/lawrennd/vongole.git?branch=cip0007-registry-below-lynguine" },
+    { name = "vongole", specifier = ">=0.1.0a5" },
+    { name = "vongole", marker = "extra == 'assess'", specifier = ">=0.1.0a5" },
     { name = "wget" },
     { name = "xlsxwriter" },
 ]
@@ -2236,10 +2236,14 @@ wheels = [
 [[package]]
 name = "vongole"
 version = "0.1.0a5"
-source = { git = "https://github.com/lawrennd/vongole.git?branch=cip0007-registry-below-lynguine#02aa604351b303a49a3581dfb3706ed99bcc1413" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c3/82/45d37cde81aa91064c67dc660cf859810a41859f13df77f85cb10d06c9ab/vongole-0.1.0a5.tar.gz", hash = "sha256:07b83cb959aab8915a769220927efbac96e1e89f6e5a1a94c255bea46f2a0177", size = 379952, upload-time = "2026-12-07T07:39:32.706Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c8/c3/47ad8ffc2172c8f9b6eaa108e6a804db4de5c0c4f67a99e1240ba3771005/vongole-0.1.0a5-py3-none-any.whl", hash = "sha256:4af02cd13ea22c9e5f7e1ad7501c07042b03b618d903cc74022e43658409393f", size = 98202, upload-time = "2026-12-07T07:39:31.458Z" },
 ]
 
 [[package]]
