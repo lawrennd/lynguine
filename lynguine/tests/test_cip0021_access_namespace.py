@@ -6,11 +6,17 @@ import pytest
 
 from lynguine.assess.compute import Compute
 
-vongole = pytest.importorskip("vongole")
+pytest.importorskip("vongole")
 
 
 def test_compute_init_publishes_access_namespace():
-    from vongole.registry import access_namespace, set_access_namespace
+    import vongole.registry as registry
+
+    if not hasattr(registry, "set_access_namespace"):
+        pytest.skip("needs vongole>=0.1.0a5 (CIP-0007 access namespace)")
+
+    set_access_namespace = registry.set_access_namespace
+    access_namespace = registry.access_namespace
 
     set_access_namespace(frozenset())
     assert "today" not in access_namespace()
