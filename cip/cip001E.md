@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-12-05"
 id: "001E"
-last_updated: "2026-12-05"
+last_updated: "2026-12-07"
 status: "Closed"
-compressed: false
+compressed: true
 related_requirements: ["0006"]
 related_cips: ["0007", "0011", "0013"]
 tags:
@@ -177,3 +177,5 @@ Optional CIP-0007 Phase 5 follow-ons (docs cleanup, stable publish, gate temperi
 - [vongole CIP-0002](https://github.com/lawrennd/vongole/blob/main/cip/cip0002.md)
 - [referia CIP-0028](https://github.com/lawrennd/referia/blob/main/cip/cip0028.md)
 - referia `_BOUND_METHOD_REGISTRY_EXCEPTIONS` in `referia/assess/compute/__init__.py`
+
+**2026-12-07 (Compressed):** Distilled into `docs/compute_framework.md` — Phase 5 sole restricted YAML surface. `compressed: true`.
