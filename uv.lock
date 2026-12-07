@@ -967,7 +967,7 @@ requires-dist = [
     { name = "pypandoc" },
     { name = "python-docx", marker = "extra == 'documents'", specifier = ">=1.1.0" },
     { name = "python-frontmatter" },
-    { name = "python-liquid" },
+    { name = "python-liquid", specifier = ">=2,<3" },
     { name = "pyyaml" },
     { name = "pyzmq", specifier = ">=26.0.0" },
     { name = "vongole", specifier = ">=0.1.0a5" },
