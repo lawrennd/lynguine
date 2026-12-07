@@ -352,7 +352,9 @@ def test_from_flow(mocker):
         result = Compute.from_flow(mock_interface)
         
         # Verify Compute.__init__ was called with the interface
-        mock_init.assert_called_once_with(mock_interface)
+        mock_init.assert_called_once_with(
+            mock_interface, compute_profile=None
+        )
         
         # Verify the returned object is a Compute instance
         assert isinstance(result, Compute)

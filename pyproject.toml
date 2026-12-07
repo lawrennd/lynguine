@@ -46,6 +46,9 @@ dependencies = [
     # current manylinux (strlcpy conflict in bundled libzmq).
     "pyzmq>=26.0.0",
     "cryptography>=50.0.0",
+    # CIP-0021 Phase 2: registry composition on lynguine.Compute (restricted /
+    # unrestricted profiles). Family extras ([llm], [grain], …) stay on vongole.
+    "vongole>=0.1.0a5",
 ]
 
 [project.optional-dependencies]
@@ -61,13 +64,11 @@ parquet = [
     # pyarrow 19+ (26 current) requires NumPy 2.0.
     "pyarrow>=19.0.0,<27",
 ]
-# CIP-0007 Phase 3: assessment compute via vongole. Explicit compute_profile
-# (restricted|unrestricted) or compute=/compute_cls= selects the engine —
-# there is no silent try-import of vongole.
-#   pip install 'lynguine[assess]'
-#   uv sync --extra assess
+# CIP-0021: vongole is a core dependency. ``[assess]`` remains as a no-op /
+# migration alias so existing ``pip install 'lynguine[assess]'`` installs still
+# succeed. Prefer plain ``pip install lynguine`` for new installs.
 assess = [
-    "vongole>=0.1.0a3",
+    "vongole>=0.1.0a5",
 ]
 
 [project.urls]
@@ -92,6 +93,12 @@ docs = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["lynguine"]
+
+# Until vongole>=0.1.0a5 is on PyPI (CIP-0007 access namespace + optional
+# engine), resolve from the published CIP-0007 branch so uv sync / CI can
+# hard-depend. Remove this override once a5 is released.
+[tool.uv.sources]
+vongole = { git = "https://github.com/lawrennd/vongole.git", branch = "cip0007-registry-below-lynguine" }
 
 [tool.pytest.ini_options]
 markers = [

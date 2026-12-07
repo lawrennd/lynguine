@@ -41,9 +41,9 @@ The system architecture needs clear separation between storage/access concerns a
 
 ## Acceptance Criteria
 
-- [x] lynguine can be installed and used without vongole *(Phase 1; Phase 2 may pull registry as a light dep)*
-- [ ] vongole core installs without lynguine (vongole CIP-0007)
-- [ ] Base compute **engine** stays in lynguine; registry composed from vongole (CIP-0021)
+- [ ] ~~lynguine can be installed and used without vongole~~ — superseded by CIP-0021 Phase 2 (registry is a light core dep; family extras stay optional)
+- [x] vongole core installs without lynguine (vongole CIP-0007)
+- [x] Base compute **engine** stays in lynguine; registry composed from vongole (CIP-0021 Phase 2)
 - [ ] Access-level compute stays in lynguine (template rendering, index construction) and publishes an access namespace
 - [ ] Assessment-level compute lives as vongole-admitted components
 - [ ] No circular dependencies (eliminate `vongole ↔ lynguine[assess]` cycle)
