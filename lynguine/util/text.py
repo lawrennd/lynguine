@@ -412,6 +412,25 @@ def audit_extract_anonymisation(
     }
 
 
+def audit_unit_anonymisation(*args: Any, **kwargs: Any) -> tuple[
+    bool, bool, bool, bool, str, bool
+]:
+    """PopulateButton façade over :func:`audit_extract_anonymisation` (CIP-0020 A).
+
+    Field order: name_leak, email_leak, phone_leak, url_leak,
+    expected_name_source, anonymise_ok. Never returns residual substrings.
+    """
+    result = audit_extract_anonymisation(*args, **kwargs)
+    return (
+        bool(result["name_leak"]),
+        bool(result["email_leak"]),
+        bool(result["phone_leak"]),
+        bool(result["url_leak"]),
+        str(result["expected_name_source"]),
+        bool(result["anonymise_ok"]),
+    )
+
+
 def _blank_audit(val: Any) -> bool:
     if val is None:
         return True

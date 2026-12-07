@@ -17,12 +17,17 @@ from ..config.interface import Interface
 
 from ..util.text import (
     audit_extract_anonymisation,
+    audit_unit_anonymisation,
     render_liquid,
     split_paragraph_units,
 )
 from ..util.misc import isna
 
 from ..util.liquid import url_escape, markdownify, relative_url, absolute_url, to_i
+from ..access.documents.dialogue import (
+    segment_dialogue_units,
+    stamp_dialogue_doc_ids,
+)
 from ..access.documents.segment import (
     document_segment,
     extract_form_fields,
@@ -1093,6 +1098,32 @@ class Compute():
                 ),
             },
             {
+                "name": "stamp_dialogue_doc_ids",
+                "function": stamp_dialogue_doc_ids,
+                "context": False,
+                "default_args": {},
+                "docstr": (
+                    "Stamp dialogue ``doc_id`` on unit dicts (CIP-0020 A). "
+                    "Chatbot grain uses ``{round}::{participant_id}``; "
+                    "workshops use filename."
+                ),
+            },
+            {
+                "name": "segment_dialogue_units",
+                "function": segment_dialogue_units,
+                "context": False,
+                "default_args": {
+                    "strategy": "auto",
+                    "aspect": "dialogue_units",
+                    "reader": "docx",
+                    "on_sparse_text": "error",
+                },
+                "docstr": (
+                    "``document_segment`` then ``stamp_dialogue_doc_ids`` "
+                    "(CIP-0020 A access collapse of the former referia helper)."
+                ),
+            },
+            {
                 "name": "split_paragraph_units",
                 "function": split_paragraph_units,
                 "context": False,
@@ -1118,6 +1149,16 @@ class Compute():
                     "Audit unit extract_text for residual contact PII "
                     "(name / email / phone / profile URL). Returns flag "
                     "dict only — never residual substrings."
+                ),
+            },
+            {
+                "name": "audit_unit_anonymisation",
+                "function": audit_unit_anonymisation,
+                "context": False,
+                "default_args": {},
+                "docstr": (
+                    "Tuple façade of audit_extract_anonymisation for "
+                    "multi-field PopulateButtons (CIP-0020 A)."
                 ),
             },
             {

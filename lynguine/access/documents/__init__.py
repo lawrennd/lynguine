@@ -28,6 +28,11 @@ from .recogniser import (
     document_features,
     rank_strategies,
 )
+from .dialogue import (
+    dialogue_doc_id,
+    segment_dialogue_units,
+    stamp_dialogue_doc_ids,
+)
 from .segment import (
     document_segment,
     extract_form_fields,
@@ -65,6 +70,7 @@ __all__ = [
     "choose_strategy",
     "classify_text_layer",
     "document_features",
+    "dialogue_doc_id",
     "document_segment",
     "ensure_builtin_strategies",
     "extract_form_fields",
@@ -82,9 +88,11 @@ __all__ = [
     "resolve_chrome_filter_flags",
     "resolve_strategy_id",
     "ReferencesRegionNotFoundError",
+    "segment_dialogue_units",
     "segment_document",
     "segment_pdf",
     "segment_pdf_frame",
+    "stamp_dialogue_doc_ids",
     "strip_running_chrome",
     "units_to_frame",
 ]
