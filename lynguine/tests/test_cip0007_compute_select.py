@@ -1,8 +1,6 @@
-"""CIP-0007 Phase 3: explicit compute_profile selection (no silent vongole)."""
+"""CIP-0007 / CIP-0021: explicit compute_profile selection + composition."""
 
 from __future__ import annotations
-
-import importlib.util
 
 import pytest
 
@@ -23,9 +21,11 @@ def test_profile_from_interface_reads_key():
     )
 
 
-def test_resolve_default_is_lynguine_compute():
+def test_resolve_all_profiles_use_lynguine_compute():
     assert select.resolve_compute_cls({}) is Compute
     assert select.resolve_compute_cls({"compute_profile": "access"}) is Compute
+    assert select.resolve_compute_cls({"compute_profile": "restricted"}) is Compute
+    assert select.resolve_compute_cls({"compute_profile": "unrestricted"}) is Compute
 
 
 def test_resolve_explicit_compute_cls_wins():
@@ -46,64 +46,40 @@ def test_unknown_profile_raises():
         select.resolve_compute_cls({"compute_profile": "science"})
 
 
-def test_restricted_without_vongole_names_assess_extra(monkeypatch):
-    monkeypatch.setattr(
-        select,
-        "require_vongole_compute",
-        lambda profile: (_ for _ in ()).throw(
-            ImportError(
-                f"compute_profile={profile!r} requires the vongole package. "
-                f"{select._ASSESS_EXTRA_HINT}"
-            )
-        ),
-    )
-
-    with pytest.raises(ImportError, match=r"lynguine\[assess\]"):
-        select.resolve_compute_cls({"compute_profile": "restricted"})
-
-
-def test_compute_from_flow_default_stays_lynguine():
+def test_compute_from_flow_default_stays_lynguine_access():
     engine = CustomDataFrame.compute_from_flow({})
     assert type(engine) is Compute
+    assert engine.compute_profile == select.PROFILE_ACCESS
 
 
-def test_compute_from_flow_restricted_without_vongole(monkeypatch):
-    monkeypatch.setattr(
-        select,
-        "require_vongole_compute",
-        lambda profile: (_ for _ in ()).throw(
-            ImportError(
-                f"compute_profile={profile!r} requires the vongole package. "
-                f"{select._ASSESS_EXTRA_HINT}"
-            )
-        ),
+def test_compute_from_flow_restricted_composes_on_lynguine():
+    engine = CustomDataFrame.compute_from_flow({"compute_profile": "restricted"})
+    assert type(engine) is Compute
+    assert engine.compute_profile == select.PROFILE_RESTRICTED
+
+
+def test_compute_from_flow_kwarg_profile_override():
+    engine = CustomDataFrame.compute_from_flow(
+        {},
+        compute_profile="restricted",
     )
-    with pytest.raises(ImportError, match=r"lynguine\[assess\]"):
-        CustomDataFrame.compute_from_flow({"compute_profile": "restricted"})
+    assert engine.compute_profile == select.PROFILE_RESTRICTED
 
 
-def test_missing_component_hint_mentions_assess():
+def test_missing_component_hint_mentions_profiles():
     msg = select.missing_component_hint("llm_summarise", extra="vongole[llm]")
     assert "llm_summarise" in msg
     assert "vongole[llm]" in msg
-    assert "lynguine[assess]" in msg
+    assert "restricted" in msg or "unrestricted" in msg
 
 
-def test_unknown_function_error_is_actionable():
+def test_unknown_function_on_access_is_actionable():
     engine = Compute({})
-    with pytest.raises(ValueError, match=r"lynguine\[assess\]"):
+    with pytest.raises(ValueError, match="restricted|unrestricted|not registered"):
         engine.gcf_("definitely_not_a_registered_function", data=None)
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("vongole") is None,
-    reason="vongole not installed (access-only env)",
-)
-def test_restricted_with_vongole_selects_vongole_compute():
-    from vongole.assess.compute import Compute as VongoleCompute
-
-    cls = select.resolve_compute_cls({"compute_profile": "restricted"})
-    assert cls is VongoleCompute
-    engine = CustomDataFrame.compute_from_flow({"compute_profile": "restricted"})
-    assert isinstance(engine, VongoleCompute)
-    assert engine.compute_profile == "restricted"
+def test_unknown_function_on_restricted_annotates_profile():
+    engine = Compute({"compute_profile": "restricted"})
+    with pytest.raises(ValueError, match="compute_profile='restricted'"):
+        engine.gcf_("definitely_not_a_registered_function", data=None)

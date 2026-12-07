@@ -359,16 +359,53 @@ class Compute():
         logger: Logger instance for logging messages.
     """
     
-    def __init__(self, interface):
+    def __init__(
+        self,
+        interface,
+        compute_profile: str | None = None,
+        *,
+        load_seed_components: bool = True,
+        minimum_evidence: str = "L1",
+    ):
         """Initialize the compute object.
 
         Creates a new Compute object with the specified interface, setting up
         computation operations, liquid environment, and logger.
 
+        CIP-0021: ``compute_profile`` ``restricted`` / ``unrestricted`` composes
+        the vongole registry onto this engine (no ``vongole.Compute`` subclass
+        required). ``access`` keeps lynguine access names only.
+
         :param interface: The interface to be used for computation operations.
         :type interface: lynguine.config.interface.Interface or dict
+        :param compute_profile: Optional override; else read from interface.
+        :param load_seed_components: Load vongole seeds when composing registry.
+        :param minimum_evidence: Minimum vongole evidence level for admissions.
         :return: None
         """
+        from .select import (
+            PROFILE_RESTRICTED,
+            PROFILE_UNRESTRICTED,
+            VALID_PROFILES,
+            profile_from_interface,
+        )
+
+        profile = profile_from_interface(interface, compute_profile)
+        if profile not in VALID_PROFILES:
+            raise ValueError(
+                f"Unknown compute_profile {profile!r}; "
+                f"expected one of {sorted(VALID_PROFILES)}"
+            )
+        self._compute_profile = profile
+        self._minimum_evidence = minimum_evidence
+        self._compose_registry = profile in (
+            PROFILE_RESTRICTED,
+            PROFILE_UNRESTRICTED,
+        )
+        if self._compose_registry and load_seed_components:
+            from vongole.seeds import load_seeds
+
+            load_seeds()
 
         self._computes = {}
         for comptype in ["precompute", "compute", "postcompute"]:
@@ -392,17 +429,35 @@ class Compute():
         self.setup_logger()
         self._publish_access_namespace()
 
-    def _publish_access_namespace(self) -> None:
-        """Refresh vongole's access namespace when vongole is installed (CIP-0021).
+    @property
+    def compute_profile(self) -> str:
+        """Active compute profile (``access`` / ``restricted`` / ``unrestricted``)."""
+        return self._compute_profile
 
-        Best-effort: access-only installs without vongole skip quietly.
+    def _publish_access_namespace(self) -> None:
+        """Refresh vongole's access namespace (CIP-0021).
+
+        Best-effort if an older vongole without ``set_access_namespace`` is
+        installed.
         """
         try:
             from vongole.registry import set_access_namespace
         except ImportError:
             return
-        names = [entry["name"] for entry in self._compute_functions_list()]
+        names = [
+            entry["name"] for entry in self._access_compute_functions_list()
+        ]
         set_access_namespace(names)
+
+    def _restricted_lookup_error(self, function: str, exc: Exception) -> ValueError:
+        from vongole.registry import get_registry
+
+        return ValueError(
+            f"Function {function!r} is not available under "
+            f"compute_profile={self._compute_profile!r} "
+            f"(lynguine access ∪ vongole-admitted only; "
+            f"registry_size={len(get_registry())})"
+        )
 
     def setup_logger(self):
         """
@@ -458,11 +513,18 @@ class Compute():
     def resolve_arg_types(self, fname: str) -> Mapping[str, str] | None:
         """Return declared argument types for ``fname``, or ``None``.
 
-        Subclasses (e.g. vongole's ``Compute``) override this to read a Spec /
-        registry. Plain lynguine returns ``None`` so no coercion runs unless
-        the YAML entry supplies ``arg_types`` (CIP-001F Capability 3).
+        When composing the vongole registry (CIP-0021), read ``Spec.inputs``
+        for admitted names. Otherwise return ``None`` so no coercion runs
+        unless the YAML entry supplies ``arg_types`` (CIP-001F Capability 3).
         """
-        return None
+        if not getattr(self, "_compose_registry", False):
+            return None
+        from vongole.registry import get_registry
+
+        entry = get_registry().get(fname)
+        if entry is None:
+            return None
+        return dict(entry.spec.inputs)
 
     def prep(self, settings : dict, data : "CustomDataFrame" or pd.DataFrame) -> dict:
         """
@@ -527,11 +589,14 @@ class Compute():
                 found_function = True
                 break
         if not found_function:
-            from .select import missing_component_hint
+            from .select import PROFILE_RESTRICTED, missing_component_hint
 
             errmsg = missing_component_hint(function)
             self.logger.error(errmsg)
-            raise ValueError(errmsg)
+            exc = ValueError(errmsg)
+            if getattr(self, "_compute_profile", None) == PROFILE_RESTRICTED:
+                raise self._restricted_lookup_error(function, exc) from exc
+            raise exc
         if arg_types is not None and not isinstance(arg_types, Mapping):
             raise ValueError(
                 f"arg_types must be a mapping of argument name to type string, "
@@ -567,10 +632,13 @@ class Compute():
         """
         list_function = next((f for f in self._compute_functions_list() if f["name"] == function), None)
         if not list_function:
-            from .select import missing_component_hint
+            from .select import PROFILE_RESTRICTED, missing_component_hint
 
-            raise ValueError(missing_component_hint(function))
-        
+            exc = ValueError(missing_component_hint(function))
+            if getattr(self, "_compute_profile", None) == PROFILE_RESTRICTED:
+                raise self._restricted_lookup_error(function, exc) from exc
+            raise exc
+
 
         def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None):
             """Resolve and coerce kwargs without calling the underlying function."""
@@ -1054,22 +1122,8 @@ class Compute():
         self.logger.debug(f"Resetting index to {current_index}.")
         data.set_index(current_index)
         
-    def _compute_functions_list(self) -> list[dict]:
-        """
-        List of available compute functions.
-        
-        Returns a list of dictionaries, each containing information about an available
-        compute function, including its name, default arguments, and the actual function
-        object.
-        
-        Each dictionary has the following structure:
-        - 'name': The name of the function
-        - 'function': The actual function object
-        - 'default_args': Default arguments for the function
-        
-        :return: List of available compute functions.
-        :rtype: list[dict]
-        """
+    def _access_compute_functions_list(self) -> list[dict]:
+        """Lynguine access-only compute entries (CIP-0021 access namespace)."""
         return [
             {
                 "name" : "render_liquid",
@@ -1176,6 +1230,26 @@ class Compute():
                 ),
             },
         ]
+
+    def _compute_functions_list(self) -> list[dict]:
+        """
+        List of available compute functions.
+
+        Access profile: lynguine access names only. Restricted / unrestricted
+        (CIP-0021): access names plus vongole-admitted components.
+
+        :return: List of available compute functions.
+        :rtype: list[dict]
+        """
+        base = self._access_compute_functions_list()
+        if not getattr(self, "_compose_registry", False):
+            return base
+        from vongole.registry import admitted_compute_entries
+
+        admitted = admitted_compute_entries(
+            minimum_level=getattr(self, "_minimum_evidence", "L1")
+        )
+        return list(base) + admitted
     
     def filter(self, data : "CustomDataFrame", interface : Interface) -> None:
         """
@@ -1242,21 +1316,22 @@ class Compute():
 
         
     @classmethod
-    def from_flow(cls, interface):
+    def from_flow(cls, interface, compute_profile: str | None = None):
         """
         Create a Compute instance from an interface.
-        
+
         Factory method to create a Compute instance from an interface specification,
         which can be either an Interface object or a dictionary.
-        
+
         :param interface: The interface to create the Compute from.
         :type interface: lynguine.config.interface.Interface or dict
+        :param compute_profile: Optional profile override (CIP-0021).
         :return: A new Compute instance.
         :rtype: Compute
         """
         if not isinstance(interface, (dict, Interface)):
             raise ValueError("Interface must be a dictionary or of type Interface.")
-        return cls(interface)
+        return cls(interface, compute_profile=compute_profile)
        
     # Render a string output
     def __str__(self):

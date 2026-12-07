@@ -1284,11 +1284,11 @@ class DataObject:
         """
         Resolve a Compute engine from an instance, config, or interface.
 
-        CIP-0007: callers may pass an existing engine or ``compute_cls``.
-        Otherwise ``compute_profile`` / ``interface["compute_profile"]``
-        selects lynguine access vs vongole (``lynguine[assess]``) via
-        :func:`lynguine.assess.select.resolve_compute_cls`. No silent
-        vongole import fallback.
+        CIP-0007 / CIP-0021: callers may pass an existing engine or
+        ``compute_cls``. Otherwise ``resolve_compute_cls`` returns the
+        lynguine engine and ``compute_profile`` / ``interface["compute_profile"]``
+        is applied in ``Compute.__init__`` (registry composition for
+        ``restricted`` / ``unrestricted``).
 
         :param interface: Interface object used when constructing from config.
         :type interface: lynguine.config.interface.Interface or dict.
@@ -1309,7 +1309,9 @@ class DataObject:
                     compute_cls=compute_cls,
                     compute_profile=compute_profile,
                 )
-                return resolved.from_flow(compute)
+                return resolved.from_flow(
+                    compute, compute_profile=compute_profile
+                )
             raise ValueError(
                 "compute must be a Compute instance, dict, or Interface."
             )
@@ -1320,7 +1322,7 @@ class DataObject:
             compute_cls=compute_cls,
             compute_profile=compute_profile,
         )
-        return resolved.from_flow(interface)
+        return resolved.from_flow(interface, compute_profile=compute_profile)
 
     @classmethod
     def from_flow(
@@ -3824,7 +3826,7 @@ class CustomDataFrame(DataObject):
             compute_cls=compute_cls,
             compute_profile=compute_profile,
         )
-        return resolved.from_flow(interface)
+        return resolved.from_flow(interface, compute_profile=compute_profile)
     
     def _finalize_df(self, df : "CustomDataFrame", interface : Interface, strict_columns=False) -> "CustomDataFrame":
         """
