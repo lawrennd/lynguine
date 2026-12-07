@@ -2,7 +2,7 @@
 id: "REQ-0006"
 title: "Clear Architectural Boundaries and Separation of Concerns"
 created: "2026-01-03"
-last_updated: "2026-12-05"
+last_updated: "2026-12-07"
 status: "In Progress"
 priority: "High"
 owner: "lawrennd"
@@ -32,24 +32,26 @@ The system architecture needs clear separation between storage/access concerns a
 - Doesn't align with access-assess-address pattern
 
 **Desired Outcome**:
-- **lynguine** (infrastructure): Storage, data structures, access-level compute (template rendering, index construction)
-- **vongole** (assessment): Assessment-level compute (text analysis, aggregations, transformations)
-- Clear dependency direction: vongole depends on lynguine (not vice versa)
-- Applications can use just storage (lynguine) or both (lynguine + vongole)
+- **vongole** (registry): Spec, Evidence, admitted assessment components — installable without lynguine (vongole CIP-0007 / REQ-0004)
+- **lynguine** (processing): Store, access compute, and the engine that *applies* a registry to frames (CIP-0021)
+- Clear dependency direction (end state): **lynguine depends on vongole registry**; engine composition replaces `vongole.Compute` subclassing
+- Interim: `vongole[engine]` may still subclass lynguine for referia compatibility
+- Applications can use access-only lynguine (until Phase 2 hard-depend) or full assess stacks
 - Better testability, maintainability, and extensibility
 
 ## Acceptance Criteria
 
-- [ ] lynguine can be installed and used without vongole
-- [ ] vongole extends lynguine's compute engine (inheritance pattern)
-- [ ] Base compute infrastructure stays in lynguine (function registry, argument resolution)
-- [ ] Access-level compute stays in lynguine (template rendering, index construction)
-- [ ] Assessment-level compute moves to vongole (NLP, aggregations, visualizations)
-- [ ] No circular dependencies
+- [x] lynguine can be installed and used without vongole *(Phase 1; Phase 2 may pull registry as a light dep)*
+- [ ] vongole core installs without lynguine (vongole CIP-0007)
+- [ ] Base compute **engine** stays in lynguine; registry composed from vongole (CIP-0021)
+- [ ] Access-level compute stays in lynguine (template rendering, index construction) and publishes an access namespace
+- [ ] Assessment-level compute lives as vongole-admitted components
+- [ ] No circular dependencies (eliminate `vongole ↔ lynguine[assess]` cycle)
 - [ ] All tests pass in both packages
-- [ ] Backward compatibility maintained during transition
-- [ ] Import time reduced for lynguine-only usage
+- [ ] Backward compatibility maintained during transition (`vongole[engine]` shim)
+- [ ] Import time reduced for registry-only / access-only usage
 - [ ] Clear documentation explaining the separation
+- [ ] ~~vongole extends lynguine's compute engine (inheritance)~~ — superseded by composition (interim shim OK)
 
 ## User Stories
 
