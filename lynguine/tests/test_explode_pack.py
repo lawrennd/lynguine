@@ -212,8 +212,10 @@ def test_as_pandas_uses_to_pandas():
 
 def test_explode_field_missing_and_inherit_missing(caplog):
     df = pd.DataFrame({"Name": ["x"], "units": [[{"unit_id": "x-0"}]]})
-    with pytest.raises(ValueError, match="not a column"):
-        explode_list_field(df, field="missing")
+    with caplog.at_level("WARNING"):
+        skipped = explode_list_field(df, field="missing")
+    assert "skipping explode on read" in caplog.text
+    assert list(skipped.columns) == ["Name", "units"]
     with caplog.at_level("WARNING"):
         tall = explode_list_field(
             df, field="units", inherit=["filename", "Name"], index="unit_id"
