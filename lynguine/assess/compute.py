@@ -390,6 +390,19 @@ class Compute():
         self._input_memo: dict[tuple, str] = {}
 
         self.setup_logger()
+        self._publish_access_namespace()
+
+    def _publish_access_namespace(self) -> None:
+        """Refresh vongole's access namespace when vongole is installed (CIP-0021).
+
+        Best-effort: access-only installs without vongole skip quietly.
+        """
+        try:
+            from vongole.registry import set_access_namespace
+        except ImportError:
+            return
+        names = [entry["name"] for entry in self._compute_functions_list()]
+        set_access_namespace(names)
 
     def setup_logger(self):
         """
