@@ -81,5 +81,5 @@ Nested catalog example:
      root: sourceRoot
 
 To present directory rows as one wide data point instead of a multi-row
-table, wrap the directory source in ``wide_flatten``. See the README
-``wide_flatten`` section.
+table, wrap the directory source in ``wide_flatten``. See
+:doc:`wide_flatten` and the README ``wide_flatten`` section.

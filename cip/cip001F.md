@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-12-06"
 id: "001F"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 status: "Closed"
-compressed: false
+compressed: true
 related_requirements: ["0002", "0005", "0006"]
 related_cips: ["0007", "0011"]
 tags:
@@ -292,3 +292,5 @@ Docs updated in `docs/compute_framework.md`. Awaiting validation before Close.
 - [CIP-0007](./cip0007.md) — lynguine / vongole split
 - `lynguine/assess/compute.py` — positional multi-output (~401–495), `refresh` skip
 - `lynguine/assess/data.py` — `_set_value_with_coercion` (write path only)
+
+**2026-12-07 (Compressed):** Distilled into `docs/compute_framework.md` — Named multi-output, arg_types, input memo. `compressed: true`.

@@ -16,60 +16,67 @@ The compute framework consists of the following key components:
 4. **Three-Phase Processing**: Interface keys `precompute` / `compute` /
    `postcompute` dispatched by `run_pipeline` / `run_all` (CIP-0011)
 
-### Live vs target stack
+### Live stack (Phase 5 end state)
 
 | | |
 |---|---|
-| **Live (Phase 4)** | `lynguine.Compute` → **`vongole.Compute`** → `referia.Compute` |
-| **End state (Phase 5)** | Same chain; referia YAML-callable surface ≡ vongole registry ∪ lynguine access |
+| **YAML surface** | lynguine **access** ∪ **vongole-admitted** free functions only |
+| **Engine** | `lynguine.Compute` binds a registry by composition (CIP-0021) |
+| **referia** | App shell; default `compute_profile="restricted"` (CIP-001E / referia CIP-0028) |
 
-Lynguine keeps the compute **engine** and thin **access** compute. As of the
-current lynguine registry those access names are: `render_liquid`, `today`,
-`document_segment`, `split_paragraph_units`, `audit_extract_anonymisation`,
-`extract_references`, `extract_form_fields`, `extract_paper_frontmatter`
-(plus planned access rebuckets listed in
-[cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/seed-inventory.md)).
+Lynguine keeps the compute **engine** and thin **access** compute. Access
+names include: `render_liquid`, `today`, `document_segment`,
+`split_paragraph_units`, `audit_extract_anonymisation`, `extract_references`,
+`extract_form_fields`, `extract_paper_frontmatter`.
 
-**vongole** admits pure assessment seeds (`add`, `word_count`, `max`, …) with
-L0+L1 evidence ([verification model](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/verification.md)).
-**referia** still registers review-domain / study orchestrators in parallel
-(intermediate surface (1)); those must be re-admitted or dropped before
-end state (2).
-
+**vongole** admits assessment seeds (`add`, `word_count`, `max`,
+`llm_extract_phrases`, `segment_dialogue_units`, reconstruction runners, …)
+with L0+L1 evidence
+([verification model](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/verification.md)).
 Do not treat doc examples that name `add` as proof that lynguine registers
-arithmetic — those names resolve via vongole once referia inherits it.
+arithmetic — those names resolve via vongole.
 
 **Three-phase keys** (`precompute` / `compute` / `postcompute`) are stored on
 `Compute` and dispatched by `run_pipeline` (focused index) or `run_all`
 (every index; omit `interface` for the full pipeline). `Compute.run` is
 **single-phase**: pass exactly one of those keys. Access `finalize_data`
 stays thin — assess-only features (`column_args`, `subseries_args`, phase
-keys under `input:`) raise. See
-[CIP-0011](https://github.com/lawrennd/lynguine/blob/main/cip/cip0011.md).
+keys under `input:`) raise (CIP-0011).
 
-**Release note:** configs that already declared top-level `postcompute` /
-`precompute` and previously saw a silent no-op now run those phases when
-you call `run_pipeline` / `run_all(data)` (or `run_all(..., pre=, post=)`).
+Configs that declare top-level `postcompute` / `precompute` run those phases
+when you call `run_pipeline` / `run_all(data)` (or
+`run_all(..., pre=, post=)`).
 
-**Restricted profile** (access ∪ vongole-admitted only) is defined in
-[cip/cip0007/restricted-referia.md](https://github.com/lawrennd/lynguine/blob/main/cip/cip0007/restricted-referia.md).
-It is the harness environment and the eventual sole assessment mode; production
-defaults stay unrestricted until Phase 5.
-
-### Inheritance
+### Composition (CIP-0021)
 
 ```
-lynguine.assess.compute.Compute          # engine + access registry
-    ↑
-    └── vongole.assess.compute.Compute   # verified assessment registry (live)
-            ↑
-            └── referia.assess.compute.Compute   # review-domain + studies (live)
+vongole registry (components, Spec, Evidence)
+        ▲
+        │ package dependency / DI
+lynguine.Compute(registry=…, policy=…)  →  referia.Compute (app shell)
+        │
+        ▼
+lynguine store / access / CustomDataFrame
 ```
 
-### Calling admitted names from YAML / DODS
+Access names register into vongole’s **access namespace** so shadowing is a
+registry rule. Interim: `vongole[engine]` may still ship a thin
+`vongole.Compute` subclass; the durable contract is lynguine engine +
+composed registry.
 
-Stages compose registered names the same way as before. Seed names that moved
-to vongole keep their YAML `function:` strings:
+### Restricted YAML and A / B / stay-C (CIP-001E, CIP-0020)
+
+Under restricted mode, only access ∪ vongole-admitted names resolve; anything
+else fails closed. When a study Address button was dropped from YAML, restore
+it by one of:
+
+| Destination | Rule |
+|-------------|------|
+| **A — Access collapse** | Call the lynguine access name; drop dual wrappers |
+| **B — Re-admit (C→B)** | Free function + L0/L1 in vongole; never `self._…` |
+| **Stay C** | Python / notebook / study `scripts/` only (e.g. sequence / multiverse drivers) |
+
+Example admitted YAML:
 
 ```yaml
 compute:
@@ -86,13 +93,10 @@ compute:
       threshold: 10
 ```
 
-Under `compute_profile: restricted`, only lynguine access ∪ vongole-admitted
-names resolve; referia review-domain names fail closed. DODS studies that need
-review-domain `run_*` stay on the unrestricted (default) profile until those
-orchestrators are re-expressed as YAML compositions or re-admitted.
-
-**lamd**: N/A for Phase 4 — no assessment-compute consumer identified beyond
-referia / DODS.
+**Explode on reload:** an output store may keep `explode:` in the interface
+after a prior Save materialised the tall table. If the list field is already
+absent, lynguine soft-skips explode on read (CIP-0020) so stages such as
+DODS `01_chunk` reload without error.
 
 ## Compute Specification Format
 
@@ -528,9 +532,9 @@ assess session.
 
 ## Complete Example
 
-Assessment-oriented sketch using **referia** registry names (`word_count`,
-`sum`, …). These are not in lynguine’s live access registry; long-term home is
-**vongole** (CIP-0007). Honest three-phase dispatch is tracked in CIP-0011.
+Assessment-oriented sketch using **vongole-admitted** names (`word_count`,
+`sum`, …). These are not in lynguine’s access registry; they resolve through
+the composed vongole registry under restricted mode (CIP-0007 / CIP-001E).
 
 ```yaml
 # Configuration file example (referia today / vongole target)

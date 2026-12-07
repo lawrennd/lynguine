@@ -37,8 +37,18 @@ compression:
 notes: |
   Closed CIP destinations used in the 2026-10-24 compression pass:
 
-  - CIP-0001 → Sphinx contributing/testing and the docs/ tree
-  - CIP-0003 → docs/getting_started/column_management.rst (mapping timing)
-  - CIP-0005 → docs/security/
-  - CIP-000E → docs/getting_started/stacking.rst and column_management.rst
-  - CIP-000F → docs/getting_started/directory_sources.rst
+    - CIP-0001 → Sphinx contributing/testing and the docs/ tree
+    - CIP-0003 → docs/getting_started/column_management.rst (mapping timing)
+    - CIP-0005 → docs/security/
+    - CIP-000E → docs/getting_started/stacking.rst and column_management.rst
+    - CIP-000F → docs/getting_started/directory_sources.rst
+
+  Closed CIP destinations used in the 2026-12-07 compression pass:
+
+    - CIP-0010 → docs/getting_started/wide_flatten.rst
+    - CIP-0011 → docs/compute_framework.md (three-phase dispatch)
+    - CIP-001D → docs/getting_started/store_loading.rst
+    - CIP-001E → docs/compute_framework.md (Phase 5 restricted surface)
+    - CIP-001F → docs/compute_framework.md (multi-output / memo / coercion)
+    - CIP-0020 → docs/compute_framework.md (A/B/stay-C + explode soft-skip)
+    - CIP-0021 → docs/compute_framework.md (registry composition)

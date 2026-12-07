@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-11-28"
 id: "001D"
-last_updated: "2026-12-05"
+last_updated: "2026-12-07"
 status: "Closed"
-compressed: false
+compressed: true
 related_requirements: []
 related_cips: ["0015"]
 tags:
@@ -264,3 +264,5 @@ proportion to the data a stage uses."
 - CIP-0015: Declared store encodings: gzip YAML, then parquet
 - dods-ai-dialogue CIP-0001 and backlog task `2026-11-28_profile-stage-loads`
   (profiling data)
+
+**2026-12-07 (Compressed):** Distilled into `docs/getting_started/store_loading.rst` — CSafeLoader and parquet select_columns projection. `compressed: true`.
