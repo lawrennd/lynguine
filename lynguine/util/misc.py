@@ -386,19 +386,56 @@ def prompt_stdin(prompt : str) -> bool:
             print("\nUnexpected end of input. Please try again.")
 
             
+# MathJax delimiters that Markdown would otherwise treat as escapes
+# (``\(`` → ``(``, ``\[`` → ``[``). Protect before conversion; restore after.
+_MATH_PLACEHOLDER = "<!--LYNGUINE-MATH-{i}-->"
+_MATH_PATTERNS = (
+    re.compile(r"\$\$.+?\$\$", re.DOTALL),
+    re.compile(r"\\\[.+?\\\]", re.DOTALL),
+    re.compile(r"\\\(.+?\\\)", re.DOTALL),
+    # Inline $...$ (no newlines); skip empty / doubled (already handled).
+    re.compile(r"(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)", re.DOTALL),
+)
+
+
+def _protect_mathjax_delimiters(text: str) -> tuple[str, list[str]]:
+    """Replace MathJax spans with HTML comments Markdown will leave alone."""
+    chunks: list[str] = []
+
+    def _stash(match: re.Match[str]) -> str:
+        chunks.append(match.group(0))
+        return _MATH_PLACEHOLDER.format(i=len(chunks) - 1)
+
+    out = text
+    for pattern in _MATH_PATTERNS:
+        out = pattern.sub(_stash, out)
+    return out, chunks
+
+
+def _restore_mathjax_delimiters(text: str, chunks: list[str]) -> str:
+    for i, chunk in enumerate(chunks):
+        text = text.replace(_MATH_PLACEHOLDER.format(i=i), chunk)
+    return text
+
+
 def markdown2html(text):
     """
     Convert markdown to HTML.
 
     GitHub-style pipe tables are enabled via Python-Markdown's ``tables``
-    extension.
+    extension. MathJax delimiters (``$...$``, ``$$...$$``, ``\\(...\\)``,
+    ``\\[...\\]``) are protected so Markdown does not strip the backslashes.
 
     :param text: The markdown text to be converted.
     :type text: str
     :return: The HTML.
     :rtype: str
     """
-    return markdown.markdown(text, extensions=["tables"])
+    if text is None:
+        return markdown.markdown("", extensions=["tables"])
+    protected, chunks = _protect_mathjax_delimiters(str(text))
+    html = markdown.markdown(protected, extensions=["tables"])
+    return _restore_mathjax_delimiters(html, chunks)
 
 def html2markdown(text, **args):
     """

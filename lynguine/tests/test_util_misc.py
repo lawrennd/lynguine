@@ -37,6 +37,21 @@ def test_markdown2html_pipe_table():
     assert "<td>community, say-no</td>" in html
     assert "<p>" not in html
 
+
+def test_markdown2html_preserves_mathjax_delimiters():
+    """Markdown must not strip MathJax ``\\(`` / ``\\[`` / ``$`` fences."""
+    paren = markdown2html(r"Rate \(R \le C\), and not \(R > C\).")
+    assert r"\(R \le C\)" in paren
+    assert r"\(R > C\)" in paren
+    assert "(R \\le C)" not in paren
+
+    dollar = markdown2html(r"Landauer: $k_B T \ln 2$")
+    assert r"$k_B T \ln 2$" in dollar
+
+    display = markdown2html(r"Show \[\psi(\theta)\] and $$\eta = \nabla\psi$$.")
+    assert r"\[\psi(\theta)\]" in display
+    assert r"$$\eta = \nabla\psi$$" in display
+
 def test_html2markdown():
     assert html2markdown("<h1>Test</h1>") == "Test\n====\n\n"
 
