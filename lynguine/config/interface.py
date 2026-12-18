@@ -934,8 +934,12 @@ c        Expand the environment variables in the configuration.
         :param raise_error_if_not_found: Whether to raise an error if the file is not found or empty,
                                         defaults to True. If False, an empty interface will be created.
         :type raise_error_if_not_found: bool
-        :param allowed_roots: Directories the config file must sit under. Omit to use
-            ``directory``. Pass ``None`` to opt out of confinement.
+        :param allowed_roots: Directories the config file, and the data paths it
+            configures (``input``, ``constants`` and so on), must sit under. Omit to use
+            ``directory``. Pass ``None`` to opt out of confinement. To read data from a
+            shared directory outside ``directory`` (for example a common ``constants``
+            directory), the caller lists that directory here explicitly; YAML cannot
+            enlarge the jail. ``inherit.directory`` is added automatically.
         :param unbounded_paths: If True, do not confine the config path (explicit opt-out).
         :type unbounded_paths: bool
         :return: A new Interface instance loaded from the specified file.
