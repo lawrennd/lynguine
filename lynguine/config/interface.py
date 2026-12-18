@@ -578,30 +578,22 @@ class Interface(_HConfig):
                 
                 log.debug(f"Appending contents of parent constants to constants.")
                 # stack the constants horizontally.
-                if self._parent["constants"]["type"] == "hstack" and self._data["constants"]["type"] == "hstack":
-                    return {
-                        "type" : "hstack",
-                        "specifications" : self._parent["constants"]["specifications"] + self._data["constants"]["specifications"]
-                    }
-                elif self._parent["constants"]["type"] == "hstack":
-                    return {
-                        "type" : "hstack",
-                        "specifications" : self._parent["constants"]["specifications"] + [self._data["constants"]]
-                    }
-                elif self._data["constants"]["type"] == "hstack":
-                    return {
-                        "type" : "hstack",
-                        "specifications" : [self._parent["constants"]] + self._data["constants"]["specifications"]
-                    }
-                else:
-                    return {
-                        "type" : "hstack",
-                        "specifications" : [
-                            self._parent["constants"],
-                            self._data["constants"],
-                        ]
-                    }
-                
+                parent_constants = self._parent["constants"]
+                child_constants = self._data["constants"]
+                merged = {"type" : "hstack"}
+                # Carry the index through (as for input) so the stacked frame
+                # can be finalised. Parent takes precedence, then child.
+                for source in (parent_constants, child_constants):
+                    if "index" in source:
+                        merged["index"] = source["index"]
+                        break
+                merged["specifications"] = (
+                    parent_constants["specifications"] if parent_constants["type"] == "hstack" else [parent_constants]
+                ) + (
+                    child_constants["specifications"] if child_constants["type"] == "hstack" else [child_constants]
+                )
+                return merged
+
             if key in self._data:
                 # Check if key is also in parent and is listed as an append key.
                 if key in self._parent and key in self._data["inherit"]["append"]:
@@ -851,7 +843,7 @@ c        Expand the environment variables in the configuration.
                 }
 
             if "mapping" in self._parent._data["constants"]:
-                self._parent._data["cosntants"]["mapping"].update(mapping)
+                self._parent._data["constants"]["mapping"].update(mapping)
             else:
                 self._parent._data["constants"]["mapping"] = mapping
 
@@ -942,8 +934,12 @@ c        Expand the environment variables in the configuration.
         :param raise_error_if_not_found: Whether to raise an error if the file is not found or empty,
                                         defaults to True. If False, an empty interface will be created.
         :type raise_error_if_not_found: bool
-        :param allowed_roots: Directories the config file must sit under. Omit to use
-            ``directory``. Pass ``None`` to opt out of confinement.
+        :param allowed_roots: Directories the config file, and the data paths it
+            configures (``input``, ``constants`` and so on), must sit under. Omit to use
+            ``directory``. Pass ``None`` to opt out of confinement. To read data from a
+            shared directory outside ``directory`` (for example a common ``constants``
+            directory), the caller lists that directory here explicitly; YAML cannot
+            enlarge the jail. ``inherit.directory`` is added automatically.
         :param unbounded_paths: If True, do not confine the config path (explicit opt-out).
         :type unbounded_paths: bool
         :return: A new Interface instance loaded from the specified file.

@@ -427,3 +427,66 @@ def test_from_file_unbounded_opt_out(tmp_path):
     assert interface["ok"] is True
     assert interface.unbounded_paths is True
     
+
+
+_constants_spec = """constants:
+  type: hstack
+  index: criterion
+  specifications:
+  - type: local
+    index: criterion
+    data:
+    - criterion: a
+"""
+
+_constants_flat_spec = """constants:
+  type: local
+  index: criterion
+  data:
+  - criterion: b
+"""
+
+
+def _load_child_with_parent(monkeypatch, parent_body, child_body):
+    child = "inherit:\n  directory: .\n  filename: parent.yml\n" + child_body
+    mock_yaml_open(monkeypatch, {
+        "./child.yml": child,
+        "./parent.yml": parent_body,
+    })
+    return Interface.from_file(user_file="child.yml", directory=".")
+
+
+def test_inherited_constants_carry_parent_index(monkeypatch):
+    """Child and parent both declaring constants must keep the index."""
+    interface = _load_child_with_parent(
+        monkeypatch, _constants_spec, _constants_spec
+    )
+    merged = interface["constants"]
+    assert merged["type"] == "hstack"
+    assert merged["index"] == "criterion"
+    assert len(merged["specifications"]) == 2
+
+
+@pytest.mark.parametrize(
+    "parent_body,child_body,expected_specs",
+    [
+        (_constants_flat_spec, _constants_flat_spec, 2),
+        (_constants_spec, _constants_flat_spec, 2),
+        (_constants_flat_spec, _constants_spec, 2),
+    ],
+)
+def test_inherited_constants_index_hstack_and_flat(
+    monkeypatch, parent_body, child_body, expected_specs
+):
+    interface = _load_child_with_parent(monkeypatch, parent_body, child_body)
+    merged = interface["constants"]
+    assert merged["type"] == "hstack"
+    assert merged["index"] == "criterion"
+    assert len(merged["specifications"]) == expected_specs
+
+
+def test_inherited_constants_without_index_adds_none(monkeypatch):
+    """No index anywhere: the merge must not invent one."""
+    body = "constants:\n  type: local\n  data:\n  - x: 1\n"
+    interface = _load_child_with_parent(monkeypatch, body, body)
+    assert "index" not in interface["constants"]
