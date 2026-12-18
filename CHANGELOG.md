@@ -36,6 +36,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Inherited `constants` merged from parent and child now carry `index`
+  (parent first, then child), as `input` does, so chains that repeat the same
+  constants load instead of raising `Missing index field`. The parent-parameters
+  inheritance path no longer misspells `constants` when updating its mapping.
 - `markdown2html` (and Liquid `markdownify`) enable Python-Markdown's
   `tables` extension so GitHub-style pipe tables render as HTML.
 

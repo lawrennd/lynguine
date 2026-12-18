@@ -1,7 +1,7 @@
 ---
 id: "2026-12-18_inherited-constants-hstack-missing-index"
 title: "Inherited constants merge into an hstack with no index; shared constants dirs hit the path jail"
-status: "Proposed"
+status: "In Progress"
 priority: "Medium"
 created: "2026-12-18"
 last_updated: "2026-12-18"
@@ -42,9 +42,9 @@ inherit it.
 
 ## Acceptance Criteria
 
-- [ ] Merged constants hstack carries the parent `index` (or identical duplicate
+- [x] Merged constants hstack carries the parent `index` (or identical duplicate
       constants specs are de-duplicated)
-- [ ] Test: child and parent both declaring the same constants loads without error
+- [x] Test: child and parent both declaring the same constants loads without error
 - [ ] Decide explicitly how shared constants directories are allowed (e.g. an
       explicit, documented allowed-root entry) rather than silently relaxing the jail
 
@@ -52,3 +52,8 @@ inherit it.
 
 ### 2026-12-18
 Task created after the cst-aiml-uto longlisting review failed to load.
+
+Part 1 implemented (index carried through merged constants; tests in
+`test_config_interface.py`; fixed `cosntants` typo in the parent-parameters path).
+Part 2 (shared constants directories vs the CIP-000A jail) remains open and needs a
+design decision on an explicit allowed-root entry.

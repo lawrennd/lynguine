@@ -578,30 +578,22 @@ class Interface(_HConfig):
                 
                 log.debug(f"Appending contents of parent constants to constants.")
                 # stack the constants horizontally.
-                if self._parent["constants"]["type"] == "hstack" and self._data["constants"]["type"] == "hstack":
-                    return {
-                        "type" : "hstack",
-                        "specifications" : self._parent["constants"]["specifications"] + self._data["constants"]["specifications"]
-                    }
-                elif self._parent["constants"]["type"] == "hstack":
-                    return {
-                        "type" : "hstack",
-                        "specifications" : self._parent["constants"]["specifications"] + [self._data["constants"]]
-                    }
-                elif self._data["constants"]["type"] == "hstack":
-                    return {
-                        "type" : "hstack",
-                        "specifications" : [self._parent["constants"]] + self._data["constants"]["specifications"]
-                    }
-                else:
-                    return {
-                        "type" : "hstack",
-                        "specifications" : [
-                            self._parent["constants"],
-                            self._data["constants"],
-                        ]
-                    }
-                
+                parent_constants = self._parent["constants"]
+                child_constants = self._data["constants"]
+                merged = {"type" : "hstack"}
+                # Carry the index through (as for input) so the stacked frame
+                # can be finalised. Parent takes precedence, then child.
+                for source in (parent_constants, child_constants):
+                    if "index" in source:
+                        merged["index"] = source["index"]
+                        break
+                merged["specifications"] = (
+                    parent_constants["specifications"] if parent_constants["type"] == "hstack" else [parent_constants]
+                ) + (
+                    child_constants["specifications"] if child_constants["type"] == "hstack" else [child_constants]
+                )
+                return merged
+
             if key in self._data:
                 # Check if key is also in parent and is listed as an append key.
                 if key in self._parent and key in self._data["inherit"]["append"]:
@@ -851,7 +843,7 @@ c        Expand the environment variables in the configuration.
                 }
 
             if "mapping" in self._parent._data["constants"]:
-                self._parent._data["cosntants"]["mapping"].update(mapping)
+                self._parent._data["constants"]["mapping"].update(mapping)
             else:
                 self._parent._data["constants"]["mapping"] = mapping
 
