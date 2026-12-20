@@ -1757,7 +1757,14 @@ class DataObject:
         output_details = self.interface.get("output")
         if not isinstance(output_details, dict) or "explode" not in output_details:
             return frame
-        spec = output_details["explode"]
+        return self._explode_for_pack(
+            frame,
+            output_details["explode"],
+            index=access.io._store_index_name(output_details),
+        )
+
+    def _explode_for_pack(self, frame, spec, index=None):
+        """Explode *frame* with *spec* into the tall rows a pack reads."""
         if not isinstance(spec, dict) or "field" not in spec:
             raise ValueError('explode must be a mapping with "field".')
         if frame is None or (isinstance(frame, pd.DataFrame) and frame.empty):
@@ -1774,7 +1781,7 @@ class DataObject:
             work,
             field=field,
             inherit=spec.get("inherit"),
-            index=access.io._store_index_name(output_details) or spec.get("index"),
+            index=index or spec.get("index"),
         )
         return self._merge_output_columns(tall)
 
@@ -1817,11 +1824,15 @@ class DataObject:
     def _write_pack_store(self) -> bool:
         """Write CIP-0014 pack store from the tall source frame.
 
-        ``source`` selects a loaded partition. When omitted, explode the
-        chunk-grain table using ``output.explode`` so phrase/embedding
-        columns exist, then pack. Empty tall frames write empty arrays.
-        With ``drop_incomplete``, Save after extract (no embeddings yet)
-        keeps an existing pack rather than aborting or wiping it.
+        ``source`` selects a loaded partition. A pack-level ``explode``
+        (same shape as ``output.explode``, with ``index`` naming the tall
+        row id) explodes the parent-grain join of every row-aligned
+        partition, so the output store can stay at parent grain and keep
+        list fields such as embedded phrases. Otherwise explode the
+        chunk-grain table using ``output.explode``. Empty tall frames write
+        empty arrays. With ``drop_incomplete``, Save after extract (no
+        embeddings yet) keeps an existing pack rather than aborting or
+        wiping it.
         """
         details = self._pack_details()
         if details is None:
@@ -1831,8 +1842,13 @@ class DataObject:
             raise ValueError(
                 'Top-level pack store must include a nested pack: mapping (columns, ...).'
             )
+        explode_spec = details.pop("explode", None)
         source_key = details.get("source")
-        if source_key is not None:
+        if source_key is not None and explode_spec is not None:
+            raise ValueError('pack store takes "source" or "explode", not both.')
+        if explode_spec is not None:
+            frame = self._explode_for_pack(self._parent_grain_frame(), explode_spec)
+        elif source_key is not None:
             if source_key not in self._d:
                 raise ValueError(
                     f'pack source "{source_key}" is not loaded '

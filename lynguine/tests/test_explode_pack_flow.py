@@ -1022,3 +1022,117 @@ def test_pack_has_complete_rows_guard_branches():
         pd.DataFrame({"embedding": [None]}), spec
     ) is False
     assert cdf._pack_has_complete_rows(phrases, {"columns": None}) is True
+
+
+def _unit_grain_pack_cdf(tmp_path, extraction_phrases):
+    """Unit-grain output holding phrase lists; the pack declares the explode."""
+    cdf = CustomDataFrame(
+        pd.DataFrame(
+            {"filename": ["a.pdf", "b.pdf"]},
+            index=pd.Index(["u0", "u1"], name="unit_id"),
+        ),
+        colspecs={"input": ["filename"]},
+    )
+    cdf._d["output"] = pd.DataFrame(
+        {"extraction_phrases": extraction_phrases},
+        index=pd.Index(["u0", "u1"], name="unit_id"),
+    )
+    cdf.interface = {
+        "base_directory": str(tmp_path),
+        "output": {
+            "type": "parquet",
+            "filename": "embeds.parquet",
+            "directory": str(tmp_path),
+            "index": "unit_id",
+        },
+        "pack": {
+            "type": "yaml",
+            "filename": "records.yml",
+            "directory": str(tmp_path),
+            "index": "Name",
+            "explode": {
+                "field": "extraction_phrases",
+                "inherit": ["unit_id", "filename"],
+                "index": "phrase_id",
+            },
+            "pack": {
+                "drop_incomplete": True,
+                "columns": {
+                    "phrases": "phrase",
+                    "embeddings": "embedding",
+                    "unit_ids": "unit_id",
+                    "phrase_ids": "phrase_id",
+                },
+                "index_value": "corpus",
+            },
+        },
+    }
+    return cdf
+
+
+def test_pack_explode_reads_unit_grain_output(tmp_path):
+    """A pack-level explode packs phrase lists kept on a parent-grain output."""
+    cdf = _unit_grain_pack_cdf(
+        tmp_path,
+        [
+            [
+                {"phrase_id": "u0:concern:0", "phrase": "one", "embedding": [0.1]},
+                {"phrase_id": "u0:benefit:0", "phrase": "two", "embedding": None},
+            ],
+            [{"phrase_id": "u1:concern:0", "phrase": "three", "embedding": [0.3]}],
+        ],
+    )
+    assert cdf._write_pack_store() is True
+    written = yaml.safe_load((tmp_path / "records.yml").read_text(encoding="utf-8"))
+    assert written[0]["phrases"] == ["one", "three"]
+    assert written[0]["unit_ids"] == ["u0", "u1"]
+    assert written[0]["phrase_ids"] == ["u0:concern:0", "u1:concern:0"]
+    assert "explode" in cdf.interface["pack"]
+
+
+def test_pack_explode_keeps_existing_pack_when_nothing_embedded(tmp_path):
+    cdf = _unit_grain_pack_cdf(
+        tmp_path,
+        [[{"phrase_id": "u0:concern:0", "phrase": "one"}], []],
+    )
+    existing = tmp_path / "records.yml"
+    existing.write_text("- Name: corpus\n  phrases: [kept]\n", encoding="utf-8")
+    assert cdf._write_pack_store() is True
+    assert "kept" in existing.read_text(encoding="utf-8")
+
+
+def test_pack_explode_and_source_are_exclusive(tmp_path):
+    cdf = _unit_grain_pack_cdf(tmp_path, [[], []])
+    cdf.interface["pack"]["source"] = "output"
+    with pytest.raises(ValueError, match="not both"):
+        cdf._write_pack_store()
+
+
+def test_parquet_round_trips_embedded_phrase_dicts(tmp_path):
+    """Vectors nested in phrase dicts read back as Python lists, not ndarrays."""
+    from lynguine.access import io
+
+    details = {
+        "type": "parquet",
+        "filename": "embeds.parquet",
+        "directory": str(tmp_path),
+        "index": "unit_id",
+    }
+    frame = pd.DataFrame(
+        {
+            "extraction_phrases": [
+                [{"phrase_id": "u0:concern:0", "phrase": "one", "embedding": [0.5, 0.25]}],
+                [],
+            ]
+        },
+        index=pd.Index(["u0", "u1"], name="unit_id"),
+    )
+    io.write_data(frame, details)
+    back = io.read_data(details)
+    back = back[0] if isinstance(back, tuple) else back
+    phrases = back["extraction_phrases"].tolist()
+    assert phrases[1] == []
+    item = phrases[0][0]
+    assert type(item["embedding"]) is list
+    assert item["embedding"] == [0.5, 0.25]
+    assert all(type(x) is float for x in item["embedding"])
