@@ -367,27 +367,32 @@ class Compute():
         *,
         load_seed_components: bool = True,
         minimum_evidence: str = "L1",
+        candidate_paths=None,
+        project_root=None,
     ):
         """Initialize the compute object.
 
         Creates a new Compute object with the specified interface, setting up
         computation operations, liquid environment, and logger.
 
-        CIP-0021: ``compute_profile`` ``restricted`` / ``unrestricted`` composes
-        the vongole registry onto this engine (no ``vongole.Compute`` subclass
-        required). ``access`` keeps lynguine access names only.
+        CIP-0021 / CIP-0025: ``compute_profile`` ``restricted`` / ``unrestricted``
+        composes the vongole registry onto this engine; ``development`` further
+        composes operator-loaded candidates from ``candidate_paths`` confined
+        to ``project_root``. ``access`` keeps lynguine access names only.
 
         :param interface: The interface to be used for computation operations.
         :type interface: lynguine.config.interface.Interface or dict
         :param compute_profile: Optional override; else read from interface.
         :param load_seed_components: Load vongole seeds when composing registry.
         :param minimum_evidence: Minimum vongole evidence level for admissions.
+        :param candidate_paths: Operator-supplied candidate paths (development only).
+        :param project_root: Project root confining ``candidate_paths``.
         :return: None
         """
         from .select import (
-            PROFILE_RESTRICTED,
-            PROFILE_UNRESTRICTED,
+            PROFILE_DEVELOPMENT,
             VALID_PROFILES,
+            _REGISTRY_PROFILES,
             profile_from_interface,
         )
 
@@ -397,16 +402,27 @@ class Compute():
                 f"Unknown compute_profile {profile!r}; "
                 f"expected one of {sorted(VALID_PROFILES)}"
             )
+        if candidate_paths is not None and profile != PROFILE_DEVELOPMENT:
+            raise ValueError(
+                "candidate_paths is only valid when compute_profile='development'"
+            )
         self._compute_profile = profile
         self._minimum_evidence = minimum_evidence
-        self._compose_registry = profile in (
-            PROFILE_RESTRICTED,
-            PROFILE_UNRESTRICTED,
-        )
+        self._compose_registry = profile in _REGISTRY_PROFILES
+        if not hasattr(self, "_candidates_used"):
+            self._candidates_used: list[str] = []
+
+        self.setup_logger()
+        self._publish_access_namespace()
+
         if self._compose_registry and load_seed_components:
             from vongole.seeds import load_seeds
 
             load_seeds()
+        if profile == PROFILE_DEVELOPMENT and candidate_paths is not None:
+            from vongole.candidates import load_candidate_paths
+
+            load_candidate_paths(candidate_paths, project_root=project_root)
 
         self._computes = {}
         for comptype in ["precompute", "compute", "postcompute"]:
@@ -427,12 +443,17 @@ class Compute():
         # ``(index, function_name, field_tuple)`` → digest string.
         self._input_memo: dict[tuple, str] = {}
 
-        self.setup_logger()
-        self._publish_access_namespace()
+    def _record_candidate_used(self, name: str) -> None:
+        if name not in self._candidates_used:
+            self._candidates_used.append(name)
+
+    def candidates_used(self) -> list[str]:
+        """Return candidate names resolved during this engine's lifetime (CIP-0025)."""
+        return list(self._candidates_used)
 
     @property
     def compute_profile(self) -> str:
-        """Active compute profile (``access`` / ``restricted`` / ``unrestricted``)."""
+        """Active compute profile (``access`` / ``restricted`` / ``unrestricted`` / ``development``)."""
         return self._compute_profile
 
     def _publish_access_namespace(self) -> None:
@@ -459,6 +480,23 @@ class Compute():
             f"(lynguine access ∪ vongole-admitted only; "
             f"registry_size={len(get_registry())})"
         )
+
+    def _lookup_error_for_missing(self, function: str, exc: ValueError) -> ValueError:
+        from .select import PROFILE_DEVELOPMENT, PROFILE_RESTRICTED
+
+        profile = getattr(self, "_compute_profile", "access")
+        if profile != PROFILE_DEVELOPMENT:
+            try:
+                from vongole.candidates import candidate_not_admitted_error
+            except ImportError:
+                candidate_not_admitted_error = None  # type: ignore[assignment]
+            if candidate_not_admitted_error is not None:
+                cand_err = candidate_not_admitted_error(str(function), profile)
+                if cand_err is not None:
+                    return cand_err
+        if profile == PROFILE_RESTRICTED:
+            return self._restricted_lookup_error(function, exc)
+        return exc
 
     def setup_logger(self):
         """
@@ -514,8 +552,9 @@ class Compute():
     def resolve_arg_types(self, fname: str) -> Mapping[str, str] | None:
         """Return declared argument types for ``fname``, or ``None``.
 
-        When composing the vongole registry (CIP-0021), read ``Spec.inputs``
-        for admitted names. Otherwise return ``None`` so no coercion runs
+        When composing the vongole registry (CIP-0021 / CIP-0025), read
+        ``Spec.inputs`` for admitted names and, under ``development``,
+        registered candidates. Otherwise return ``None`` so no coercion runs
         unless the YAML entry supplies ``arg_types`` (CIP-001F Capability 3).
         """
         if not getattr(self, "_compose_registry", False):
@@ -523,9 +562,19 @@ class Compute():
         from vongole.registry import get_registry
 
         entry = get_registry().get(fname)
-        if entry is None:
-            return None
-        return dict(entry.spec.inputs)
+        if entry is not None:
+            return dict(entry.spec.inputs)
+        from .select import PROFILE_DEVELOPMENT
+
+        if getattr(self, "_compute_profile", None) == PROFILE_DEVELOPMENT:
+            try:
+                from vongole.candidates import get_candidates
+            except ImportError:
+                return None
+            cand = get_candidates().get(fname)
+            if cand is not None:
+                return dict(cand.spec.inputs)
+        return None
 
     def prep(self, settings : dict, data : "CustomDataFrame" or pd.DataFrame) -> dict:
         """
@@ -590,14 +639,12 @@ class Compute():
                 found_function = True
                 break
         if not found_function:
-            from .select import PROFILE_RESTRICTED, missing_component_hint
+            from .select import missing_component_hint
 
             errmsg = missing_component_hint(function)
             self.logger.error(errmsg)
             exc = ValueError(errmsg)
-            if getattr(self, "_compute_profile", None) == PROFILE_RESTRICTED:
-                raise self._restricted_lookup_error(function, exc) from exc
-            raise exc
+            raise self._lookup_error_for_missing(function, exc) from exc
         if arg_types is not None and not isinstance(arg_types, Mapping):
             raise ValueError(
                 f"arg_types must be a mapping of argument name to type string, "
@@ -633,12 +680,10 @@ class Compute():
         """
         list_function = next((f for f in self._compute_functions_list() if f["name"] == function), None)
         if not list_function:
-            from .select import PROFILE_RESTRICTED, missing_component_hint
+            from .select import missing_component_hint
 
             exc = ValueError(missing_component_hint(function))
-            if getattr(self, "_compute_profile", None) == PROFILE_RESTRICTED:
-                raise self._restricted_lookup_error(function, exc) from exc
-            raise exc
+            raise self._lookup_error_for_missing(function, exc) from exc
 
 
         def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None):
@@ -756,6 +801,27 @@ class Compute():
             )
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
+            from .select import PROFILE_DEVELOPMENT
+
+            if getattr(self, "_compute_profile", None) == PROFILE_DEVELOPMENT:
+                try:
+                    from vongole.candidates import (
+                        development_resolution_scope,
+                        get_candidates,
+                    )
+                except ImportError:
+                    development_resolution_scope = None  # type: ignore[assignment]
+                    get_candidates = None  # type: ignore[assignment]
+                if (
+                    development_resolution_scope is not None
+                    and get_candidates is not None
+                ):
+                    if list_function["name"] in get_candidates():
+                        self._record_candidate_used(list_function["name"])
+                    with development_resolution_scope(self._record_candidate_used):
+                        if "context" in list_function and list_function["context"]:
+                            return list_function["function"](self, **kwargs)
+                        return list_function["function"](**kwargs)
             if "context" in list_function and list_function["context"]:# if the compute context is required
                 return list_function["function"](self, **kwargs)
             return list_function["function"](**kwargs)
@@ -1237,7 +1303,8 @@ class Compute():
         List of available compute functions.
 
         Access profile: lynguine access names only. Restricted / unrestricted
-        (CIP-0021): access names plus vongole-admitted components.
+        (CIP-0021): access names plus vongole-admitted components. Development
+        (CIP-0025): also includes operator-loaded vongole candidates.
 
         :return: List of available compute functions.
         :rtype: list[dict]
@@ -1250,7 +1317,22 @@ class Compute():
         admitted = admitted_compute_entries(
             minimum_level=getattr(self, "_minimum_evidence", "L1")
         )
-        return list(base) + admitted
+        combined = list(base) + admitted
+        from .select import PROFILE_DEVELOPMENT
+
+        if getattr(self, "_compute_profile", None) == PROFILE_DEVELOPMENT:
+            try:
+                from vongole.candidates import candidate_compute_entries
+            except ImportError:
+                candidate_compute_entries = None  # type: ignore[assignment]
+            if candidate_compute_entries is not None:
+                seen = {entry["name"] for entry in combined}
+                for entry in candidate_compute_entries(
+                    on_invoke=self._record_candidate_used
+                ):
+                    if entry["name"] not in seen:
+                        combined.append(entry)
+        return combined
     
     def filter(self, data : "CustomDataFrame", interface : Interface) -> None:
         """
@@ -1317,7 +1399,14 @@ class Compute():
 
         
     @classmethod
-    def from_flow(cls, interface, compute_profile: str | None = None):
+    def from_flow(
+        cls,
+        interface,
+        compute_profile: str | None = None,
+        *,
+        candidate_paths=None,
+        project_root=None,
+    ):
         """
         Create a Compute instance from an interface.
 
@@ -1326,12 +1415,21 @@ class Compute():
 
         :param interface: The interface to create the Compute from.
         :type interface: lynguine.config.interface.Interface or dict
-        :param compute_profile: Optional profile override (CIP-0021).
+        :param compute_profile: Optional profile override (CIP-0021 / CIP-0025).
+        :param candidate_paths: Operator-supplied candidate paths (development only).
+        :param project_root: Project root confining ``candidate_paths``.
         :return: A new Compute instance.
         :rtype: Compute
         """
         if not isinstance(interface, (dict, Interface)):
             raise ValueError("Interface must be a dictionary or of type Interface.")
+        if candidate_paths is not None or project_root is not None:
+            return cls(
+                interface,
+                compute_profile=compute_profile,
+                candidate_paths=candidate_paths,
+                project_root=project_root,
+            )
         return cls(interface, compute_profile=compute_profile)
        
     # Render a string output
