@@ -67,6 +67,13 @@ class TestCoerceHelpers:
         assert _coerce_compute_arg("flag", "yes", "bool") is True
         assert _coerce_compute_arg("flag", "OFF", "bool") is False
 
+    def test_numpy_bool_passes_through_as_bool(self):
+        """A bool column yields numpy.bool_; it must coerce, not raise."""
+        assert _coerce_compute_arg("flag", np.bool_(True), "bool") is True
+        assert _coerce_compute_arg("flag", np.bool_(False), "boolean") is False
+        assert _coerce_compute_arg("n", np.bool_(True), "int") == 1
+        assert _coerce_compute_arg("x", np.bool_(False), "float") == 0.0
+
     def test_str_from_int(self):
         assert _coerce_compute_arg("label", 3, "str") == "3"
 
