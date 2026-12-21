@@ -128,6 +128,12 @@ def test_pdf_outline_ranges_missing_value(panel_pdf):
     assert pdf_outline_ranges("123.pdf", missing=0, **kwargs) == 0
 
 
+def test_pdf_outline_ranges_absent_file_is_none(panel_pdf):
+    kwargs = dict(root=str(panel_pdf), sections=PANEL_SECTIONS, missing=0)
+    assert pdf_outline_ranges("456.pdf", section="cv", **kwargs) is None
+    assert pdf_outline_ranges("456.pdf", **kwargs) is None
+
+
 def test_pdf_outline_ranges_errors(panel_pdf):
     kwargs = dict(root=str(panel_pdf), sections=PANEL_SECTIONS)
     with pytest.raises(ValueError):

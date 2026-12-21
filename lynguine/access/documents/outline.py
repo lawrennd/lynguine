@@ -150,6 +150,10 @@ def pdf_outline_ranges(
     "no such section", so a ``refresh: false`` compute stores a value
     rather than retrying an empty field.
 
+    A PDF that does not exist yet returns ``None`` (not ``missing``), so a
+    ``refresh: false`` field stays empty and is filled once the file is
+    downloaded.
+
     YAML sketch::
 
         - field: CVFirstPage
@@ -175,6 +179,8 @@ def pdf_outline_ranges(
         path = str(
             resolve_under_roots(path, [str(Path(root).expanduser().resolve())])
         )
+    if not Path(path).is_file():
+        return None
 
     fitz = _import_fitz()
     doc = fitz.open(path)
