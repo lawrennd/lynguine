@@ -1470,6 +1470,9 @@ def yaml_prep(data):
         return writedata
 
     for key, item in writedata.items():
+        # numpy parses strings as dtype specs, so "08…" (e.g. a sha256) raises.
+        if isinstance(item, (str, bytes)):
+            continue
         if pd.api.types.is_datetime64_dtype(item) or type(item) is pd.Timestamp:
             writedata[key] = item.strftime("%Y-%m-%d %H:%M:%S.%f")
     return writedata

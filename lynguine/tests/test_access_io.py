@@ -721,6 +721,27 @@ def test_write_yaml_file_multiline_strings(tmp_path):
     assert '世界' in content
     assert '🌍' in content
 
+def test_yaml_prep_leading_zero_hex_string_survives():
+    """Strings such as sha256 digests starting with "08" must not be parsed as dtypes.
+
+    Under pandas 3, ``is_datetime64_dtype("08f3…")`` raises SyntaxError.
+    """
+    sha = "08f3a9" + "0" * 58
+    when = pd.Timestamp("2026-12-21 09:30:00")
+    out = io_module.yaml_prep({"sha256": sha, "code": "08", "when": when})
+    assert out["sha256"] == sha
+    assert out["code"] == "08"
+    assert out["when"] == "2026-12-21 09:30:00.000000"
+
+
+def test_write_yaml_file_leading_zero_hex_string(tmp_path):
+    """write_yaml_file round-trips a sha256 that starts with "08"."""
+    test_file = tmp_path / "sha.yaml"
+    sha = "08f3a9" + "0" * 58
+    io_module.write_yaml_file({"sha256": sha}, str(test_file))
+    with open(test_file) as f:
+        assert yaml.safe_load(f)["sha256"] == sha
+
 # test for write_yaml_file with special characters
 def test_write_yaml_file_special_characters(tmp_path):
     """Test that special characters are handled correctly."""
