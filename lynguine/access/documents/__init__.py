@@ -38,6 +38,7 @@ from .segment import (
     segment_pdf_frame,
     units_to_frame,
 )
+from .outline import outline_ranges, pdf_outline_ranges
 from .strategies.pmlr_references_v1 import ReferencesRegionNotFoundError
 from .strategy import (
     ensure_builtin_strategies,
@@ -73,6 +74,8 @@ __all__ = [
     "get_strategy",
     "is_toc_like",
     "list_strategies",
+    "outline_ranges",
+    "pdf_outline_ranges",
     "rank_strategies",
     "read_docx",
     "read_markdown",

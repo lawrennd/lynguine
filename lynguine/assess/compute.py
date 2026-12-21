@@ -29,6 +29,7 @@ from ..access.documents.segment import (
     extract_paper_frontmatter,
     extract_references,
 )
+from ..access.documents.outline import pdf_outline_ranges
 
 cntxt = Context(name="lynguine")
 
@@ -1214,6 +1215,16 @@ class Compute():
                 "docstr": (
                     "Extract a single structured form_fields record from a PDF "
                     "(CIP-0013 YAML strategies / form_fields engine)."
+                ),
+            },
+            {
+                "name": "pdf_outline_ranges",
+                "function": pdf_outline_ranges,
+                "context": False,
+                "default_args": {"bound": "first"},
+                "docstr": (
+                    "Section page ranges from a PDF's bookmarks; with "
+                    "section/bound returns one page number for soft-fill."
                 ),
             },
             {
