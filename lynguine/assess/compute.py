@@ -189,6 +189,9 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
             f"{type(value).__name__}."
         )
 
+    if declared == "any":
+        return value
+
     if declared in {"bool", "boolean"}:
         # numpy.bool_ is what a bool column yields; its type name prints as "bool".
         if isinstance(value, (bool, np.bool_)):
@@ -239,6 +242,8 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
             )
         if isinstance(value, Sequence):
             return value
+        if isinstance(value, np.ndarray) and value.ndim >= 1:
+            return value.tolist()
         raise ValueError(
             f"Argument {name!r} declared as sequence must already be a Sequence "
             f"(got {type(value).__name__}); JSON string parsing is not enabled."
