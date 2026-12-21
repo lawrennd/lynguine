@@ -7,7 +7,7 @@ status: "Analysed"
 created: "2026-12-21"
 last_updated: "2026-12-21"
 incident_date: "2026-12-21"
-spawned_cips: []
+spawned_cips: ["0023"]
 spawned_backlog:
   - "2026-12-21_yaml-prep-string-parsed-as-dtype"
 spawned_requirements: []
@@ -36,7 +36,7 @@ existed only in memory, so the Save was lost until restarted. lynguine pins
 its installed lynguine metadata predates the pin, so pip never enforced it.
 Mitigation: skip `str`/`bytes` values in `yaml_prep`, with regression tests
 that fail without the fix under pandas 3. The environment realignment is left
-as an owner decision.
+to CIP-0023 (support pandas 3, relax the pin).
 
 ## Severity
 
@@ -146,12 +146,11 @@ declared pandas range, exposing that assumption.
       Neil D. Lawrence —
       `backlog/bugs/2026-12-21_yaml-prep-string-parsed-as-dtype.md`
 
-### Environment (owner decision, no task file)
+### CIPs
 
-- [ ] Realign `py311` with the pin (`pip install -e .` from lynguine, which
-      would move pandas back to 2.x) or decide to support pandas 3 and relax
-      the pin under a CIP. Referia does not pin pandas, so check it first.
-      — owner: Neil D. Lawrence
+- [ ] Support pandas 3 and relax the pin rather than realign `py311` to
+      pandas 2 (decided 2026-12-21) — owner: Neil D. Lawrence —
+      `cip/cip0023.md` (Accepted)
 
 ### Validation tripwires
 
