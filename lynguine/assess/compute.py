@@ -123,9 +123,9 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
         return value
 
     if declared in {"int", "integer"}:
-        if isinstance(value, bool):
+        if isinstance(value, (bool, np.bool_)):
             return int(value)
-        if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+        if isinstance(value, (int, np.integer)):
             return int(value)
         if isinstance(value, (float, np.floating)):
             if not np.isfinite(value) or float(value) != int(value):
@@ -158,7 +158,7 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
         )
 
     if declared in {"float", "number"}:
-        if isinstance(value, bool):
+        if isinstance(value, (bool, np.bool_)):
             return float(value)
         if isinstance(value, (int, float, np.integer, np.floating)):
             f = float(value)
@@ -190,8 +190,9 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
         )
 
     if declared in {"bool", "boolean"}:
-        if isinstance(value, bool):
-            return value
+        # numpy.bool_ is what a bool column yields; its type name prints as "bool".
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
         if isinstance(value, (int, np.integer)) and value in (0, 1):
             return bool(value)
         if isinstance(value, str):
