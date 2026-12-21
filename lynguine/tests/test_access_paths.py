@@ -446,3 +446,44 @@ def test_http_handlers_do_not_call_from_file_or_unbounded_session():
         text = (root / name).read_text()
         assert "Interface.from_file" not in text
         assert "create_session_unbounded" not in text
+
+
+def _shared_constants_layout(tmp_path):
+    review = tmp_path / "review"
+    shared = tmp_path / "shared"
+    review.mkdir()
+    shared.mkdir()
+    (review / "people.yml").write_text("- crsid: abc\n  name: Ada\n")
+    (shared / "criteria.yml").write_text("- criterion: a\n  weight: 1\n")
+    (review / "_lynguine.yml").write_text(
+        "input:\n  type: yaml\n  filename: people.yml\n  directory: .\n  index: crsid\n"
+        "constants:\n  type: yaml\n  filename: criteria.yml\n"
+        f"  directory: {shared}\n  index: criterion\n"
+    )
+    return review, shared
+
+
+def test_shared_constants_directory_outside_jail_is_rejected_by_default(tmp_path):
+    """A constants directory outside the review tree is not silently allowed."""
+    from lynguine.assess.data import CustomDataFrame
+    from lynguine.config.interface import Interface
+
+    review, _ = _shared_constants_layout(tmp_path)
+    interface = Interface.from_file(user_file="_lynguine.yml", directory=str(review))
+    with pytest.raises(PathEscapeError):
+        CustomDataFrame.from_flow(interface)
+
+
+def test_shared_constants_directory_allowed_by_caller_roots(tmp_path):
+    """The caller grants the shared root explicitly (backlog 2026-12-18 part 2)."""
+    from lynguine.assess.data import CustomDataFrame
+    from lynguine.config.interface import Interface
+
+    review, shared = _shared_constants_layout(tmp_path)
+    interface = Interface.from_file(
+        user_file="_lynguine.yml",
+        directory=str(review),
+        allowed_roots=[str(review), str(shared)],
+    )
+    cdf = CustomDataFrame.from_flow(interface)
+    assert "constants" in cdf._d
