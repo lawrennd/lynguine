@@ -268,7 +268,7 @@ The name is from linguine pasta: data-oriented architecture as streams of data. 
 
 ## Credentials (optional)
 
-Local YAML, CSV, and BibTeX flows do not need this. If you load Google Sheets or another authenticated source, a configuration value can be `${credential:KEY}` instead of a secret in YAML. Shipped backends are environment variables (`LYNGUINE_CRED_*`) and an encrypted file unlocked by `LYNGUINE_MASTER_KEY`. There is no cloud-vault backend; OS keychain storage is not implemented.
+Local YAML, CSV, and BibTeX flows do not need this. If you load Google Sheets or another authenticated source, a configuration value can be `${credential:KEY}` instead of a secret in YAML. Shipped backends are environment variables (`LYNGUINE_CRED_*`) and encrypted files under `~/.lynguine/credentials/`. Unlock the files with `LYNGUINE_MASTER_KEY` or the OS keyring (`lynguine-cred master set`, extra `lynguine[keychain]`). There is no cloud-vault backend.
 
 Setup: [credentials user guide](docs/security/USER_GUIDE.md). Design: [CIP-0005](cip/cip0005.md).
 

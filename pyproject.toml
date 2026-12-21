@@ -65,6 +65,11 @@ parquet = [
     # pyarrow 19+ (26 current) requires NumPy 2.0.
     "pyarrow>=19.0.0,<27",
 ]
+# CIP-0026 master key in the OS credential store. Install: pip install 'lynguine[keychain]'
+# or: uv sync --extra keychain
+keychain = [
+    "keyring>=25.0.0",
+]
 # CIP-0021: vongole is a core dependency. ``[assess]`` remains as a no-op /
 # migration alias so existing ``pip install 'lynguine[assess]'`` installs still
 # succeed. Prefer plain ``pip install lynguine`` for new installs.
@@ -77,6 +82,7 @@ Homepage = "https://github.com/lawrennd/lynguine"
 
 [project.scripts]
 ndlconvert = "lynguine.ndlconvert:main"
+lynguine-cred = "lynguine.security.cli:main"
 
 [dependency-groups]
 dev = [

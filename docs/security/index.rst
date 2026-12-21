@@ -7,9 +7,9 @@ Shipped backends
 ----------------
 
 * **Environment variables** — ``LYNGUINE_CRED_<KEY>`` (JSON). Fits CI and one-off shells.
-* **Encrypted files** — Fernet/AES-256 under ``~/.lynguine/credentials/``, unlocked with ``LYNGUINE_MASTER_KEY``. Needs the ``cryptography`` extra.
+* **Encrypted files** — Fernet/AES-256 under ``~/.lynguine/credentials/``. Unlock with ``LYNGUINE_MASTER_KEY`` or the OS keyring (``lynguine-cred master set``, extra ``lynguine[keychain]``).
 
-There is no cloud-vault provider. OS keychain storage is not implemented (backlog ``2025-12-22_os-keychain-master-key-storage``).
+There is no cloud-vault provider. The OS keyring holds only the master key. Named secrets stay in lynguine files. IMAP and Docs readers are not this CLI.
 
 Minimal example
 ---------------

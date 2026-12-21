@@ -28,6 +28,25 @@ try:
 except ImportError:
     CRYPTO_AVAILABLE = False
 
+# Optional OS credential store for the master key (CIP-0026).
+# Named extra is `keychain`; the library is `keyring`.
+try:
+    import keyring
+    KEYRING_AVAILABLE = True
+except ImportError:
+    keyring = None
+    KEYRING_AVAILABLE = False
+
+DEFAULT_KEYRING_SERVICE = "lynguine"
+DEFAULT_KEYRING_ACCOUNT = "master_key"
+MASTER_KEY_UNLOCK_HELP = (
+    "Unlock encrypted credential storage with one of: "
+    "(1) pass master_key= to EncryptedFileCredentialProvider, "
+    "(2) set the LYNGUINE_MASTER_KEY environment variable, "
+    "(3) store the master key in the OS keyring "
+    "(`lynguine-cred master set`, requires `pip install 'lynguine[keychain]'`)."
+)
+
 
 class CredentialError(Exception):
     """Base exception for credential-related errors."""
@@ -47,6 +66,119 @@ class CredentialValidationError(CredentialError):
 class CredentialEncryptionError(CredentialError):
     """Raised when credential encryption/decryption fails."""
     pass
+
+
+def _keyring_service() -> str:
+    """Return the keyring service name (env override or default)."""
+    return os.environ.get("LYNGUINE_KEYRING_SERVICE") or DEFAULT_KEYRING_SERVICE
+
+
+def _keyring_account() -> str:
+    """Return the keyring account name (env override or default)."""
+    return os.environ.get("LYNGUINE_KEYRING_ACCOUNT") or DEFAULT_KEYRING_ACCOUNT
+
+
+def _require_keyring() -> None:
+    """Raise if the optional keyring extra is not installed."""
+    if not KEYRING_AVAILABLE or keyring is None:
+        raise CredentialError(
+            "The keyring package is not installed. "
+            "Install with: pip install 'lynguine[keychain]'"
+        )
+
+
+def _resolve_master_key(master_key: Optional[str] = None) -> Optional[str]:
+    """
+    Resolve the encrypted-file master key. First hit wins:
+
+    1. Explicit ``master_key=`` argument
+    2. ``LYNGUINE_MASTER_KEY`` environment variable
+    3. OS keyring via the ``keyring`` library, when importable
+
+    Never logs the key. Returns None if nothing yields a key. Does not prompt.
+    """
+    logger = get_secure_logger(f"{__name__}._resolve_master_key")
+
+    if master_key:
+        logger.debug("master key: argument hit")
+        return master_key
+
+    env_key = os.environ.get("LYNGUINE_MASTER_KEY")
+    if env_key:
+        logger.debug("master key: env hit")
+        return env_key
+
+    if KEYRING_AVAILABLE and keyring is not None:
+        try:
+            stored = keyring.get_password(_keyring_service(), _keyring_account())
+            if stored:
+                logger.debug("master key: keyring hit")
+                return stored
+        except Exception as exc:
+            logger.debug(f"master key: keyring lookup failed: {exc}")
+
+    logger.debug("master key: missing")
+    return None
+
+
+def set_keyring_master_key(password: str) -> None:
+    """
+    Store the master key in the OS keyring.
+
+    :param password: Master key to store
+    :type password: str
+    :raises CredentialError: If keyring is missing, the key is empty, or the store fails
+    """
+    _require_keyring()
+    if not password:
+        raise CredentialError("Master key must not be empty.")
+    try:
+        keyring.set_password(_keyring_service(), _keyring_account(), password)
+    except Exception as exc:
+        raise CredentialError(
+            f"Failed to store the master key in the OS keyring: {exc}"
+        ) from exc
+    _reset_global_manager()
+
+
+def delete_keyring_master_key() -> None:
+    """
+    Delete the master key from the OS keyring.
+
+    :raises CredentialError: If keyring is missing, nothing is stored, or delete fails
+    """
+    _require_keyring()
+    try:
+        keyring.delete_password(_keyring_service(), _keyring_account())
+    except Exception as exc:
+        if type(exc).__name__ == "PasswordDeleteError":
+            raise CredentialError(
+                "No master key is stored in the OS keyring."
+            ) from exc
+        raise CredentialError(
+            f"Failed to delete the master key from the OS keyring: {exc}"
+        ) from exc
+    _reset_global_manager()
+
+
+def keyring_master_key_present() -> bool:
+    """
+    Return True if the OS keyring holds a master key.
+
+    Never returns the key. Raises if keyring is not installed.
+
+    :return: Whether a master key is stored
+    :rtype: bool
+    :raises CredentialError: If keyring is missing or the lookup fails
+    """
+    _require_keyring()
+    try:
+        stored = keyring.get_password(_keyring_service(), _keyring_account())
+    except Exception as exc:
+        raise CredentialError(
+            f"Failed to query the OS keyring: {exc}"
+        ) from exc
+    return bool(stored)
 
 
 class CredentialProvider(abc.ABC):
@@ -272,11 +404,13 @@ class EncryptedFileCredentialProvider(CredentialProvider):
         
         :param storage_path: Path to store encrypted credential files
         :type storage_path: str
-        :param master_key: Master key/password for encryption
+        :param master_key: Master key/password for encryption. If omitted,
+            resolve from ``LYNGUINE_MASTER_KEY`` then the OS keyring.
         :type master_key: str
         :param name: Optional name for this provider instance
         :type name: str
         :raises CredentialEncryptionError: If cryptography is not available
+            or no master key can be resolved
         """
         super().__init__(name)
         
@@ -296,12 +430,12 @@ class EncryptedFileCredentialProvider(CredentialProvider):
         self.storage_path = Path(storage_path)
         self.storage_path.mkdir(parents=True, exist_ok=True, mode=0o700)
         
-        # Set up encryption
-        self.master_key = master_key or os.environ.get("LYNGUINE_MASTER_KEY")
+        # Set up encryption. Chain: argument, then env, then OS keyring.
+        self.master_key = _resolve_master_key(master_key)
         if not self.master_key:
             raise CredentialEncryptionError(
                 "Master key required for encrypted file storage. "
-                "Set LYNGUINE_MASTER_KEY environment variable or pass master_key parameter."
+                + MASTER_KEY_UNLOCK_HELP
             )
         
         self._fernet = None
@@ -675,6 +809,10 @@ class CredentialManager:
     ) -> None:
         """
         Store a credential using a specific provider.
+
+        Without ``provider_name``, persist to ``EncryptedFileCredentialProvider``.
+        That does not write process-only environment variables. Pass
+        ``provider_name`` to target the environment provider explicitly.
         
         :param key: The credential key/identifier
         :type key: str
@@ -685,7 +823,7 @@ class CredentialManager:
         :param credential_type: Optional credential type for validation
         :type credential_type: str
         :raises CredentialValidationError: If validation fails
-        :raises CredentialError: If storage fails
+        :raises CredentialError: If storage fails or encrypted files are not attached
         """
         # Validate if type specified
         if credential_type and not self._validate_credential_type(value, credential_type):
@@ -693,16 +831,15 @@ class CredentialManager:
                 f"Credential validation failed for type: {credential_type}"
             )
         
-        # Find provider
+        # Find provider. Default writes go to encrypted files, not env.
         if provider_name:
             provider = self._find_provider(provider_name)
             if not provider:
                 raise CredentialError(f"Provider not found: {provider_name}")
         else:
-            # Use first provider
             if not self.providers:
                 raise CredentialError("No credential providers available")
-            provider = self.providers[0]
+            provider = self._encrypted_write_provider()
         
         # Store credential
         provider.set_credential(key, value, **kwargs)
@@ -772,6 +909,24 @@ class CredentialManager:
                     )
             return list(all_keys)
     
+    def _encrypted_write_provider(self) -> CredentialProvider:
+        """
+        Return the encrypted-file provider used for default writes.
+
+        :return: The attached EncryptedFileCredentialProvider
+        :rtype: CredentialProvider
+        :raises CredentialError: If encrypted file storage is not attached
+        """
+        for provider in self.providers:
+            if isinstance(provider, EncryptedFileCredentialProvider):
+                return provider
+        raise CredentialError(
+            "Cannot persist credentials because encrypted file storage is not attached. "
+            + MASTER_KEY_UNLOCK_HELP
+            + " To write a process-only environment variable, pass "
+            "provider_name='EnvironmentCredentialProvider'."
+        )
+
     def _find_provider(self, name: str) -> Optional[CredentialProvider]:
         """
         Find a provider by name.
@@ -809,7 +964,13 @@ class CredentialManager:
         
         validator = self._validators[credential_type]
         try:
-            return validator(credential)
+            if validator(credential):
+                return True
+            # Callers (and the CLI) pass the inner payload. Validators
+            # registered for google_oauth / gspread_pandas expect {value: ...}.
+            if isinstance(credential, dict) and "value" not in credential:
+                return bool(validator({"value": credential}))
+            return False
         except Exception as e:
             self.logger.error(
                 f"Validator for type {credential_type} raised exception: {e}"
@@ -820,6 +981,13 @@ class CredentialManager:
 # Global credential manager instance
 _global_manager: Optional[CredentialManager] = None
 _global_manager_lock = threading.Lock()
+
+
+def _reset_global_manager() -> None:
+    """Drop the cached default manager so the next call re-resolves providers."""
+    global _global_manager
+    with _global_manager_lock:
+        _global_manager = None
 
 
 def get_credential_manager() -> CredentialManager:
@@ -870,17 +1038,17 @@ def _create_default_manager() -> CredentialManager:
     except Exception as e:
         logger.warning(f"Failed to create environment provider: {e}")
     
-    # Add encrypted file provider if available
+    # Add encrypted file provider if a master key is available
     if CRYPTO_AVAILABLE:
         try:
-            # Only create if master key is available
-            if os.environ.get("LYNGUINE_MASTER_KEY"):
-                file_provider = EncryptedFileCredentialProvider()
+            master_key = _resolve_master_key()
+            if master_key:
+                file_provider = EncryptedFileCredentialProvider(master_key=master_key)
                 providers.append(file_provider)
                 logger.debug("Added encrypted file credential provider")
             else:
                 logger.debug(
-                    "Skipping encrypted file provider (no LYNGUINE_MASTER_KEY)"
+                    "Skipping encrypted file provider (master key: missing)"
                 )
         except Exception as e:
             logger.warning(f"Failed to create encrypted file provider: {e}")
@@ -970,6 +1138,9 @@ def set_credential(
 ) -> None:
     """
     Set a credential using the global credential manager.
+
+    Persists to encrypted files when a master key is available. Does not
+    write process-only environment variables.
     
     :param key: The credential key/identifier
     :type key: str

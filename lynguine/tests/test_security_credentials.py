@@ -30,6 +30,11 @@ from lynguine.security.credentials import (
     get_credential_manager,
     set_credential_manager,
     CRYPTO_AVAILABLE,
+    _resolve_master_key,
+    _create_default_manager,
+    set_keyring_master_key,
+    delete_keyring_master_key,
+    keyring_master_key_present,
 )
 
 from lynguine.security.access_control import (
@@ -160,8 +165,12 @@ class TestEncryptedFileCredentialProvider:
             assert provider.storage_path == Path(tmpdir)
             assert provider.master_key == "test-master-key-123"
     
-    def test_initialization_without_master_key(self):
+    def test_initialization_without_master_key(self, monkeypatch):
         """Test that initialization fails without master key."""
+        monkeypatch.delenv("LYNGUINE_MASTER_KEY", raising=False)
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
         with tempfile.TemporaryDirectory() as tmpdir:
             with pytest.raises(CredentialEncryptionError):
                 EncryptedFileCredentialProvider(storage_path=tmpdir)
@@ -352,7 +361,11 @@ class TestCredentialManager:
         provider = EnvironmentCredentialProvider(prefix="TEST_SET")
         manager = CredentialManager(providers=[provider])
         
-        manager.set_credential("new_key", {"value": "new_value"})
+        manager.set_credential(
+            "new_key",
+            {"value": "new_value"},
+            provider_name=provider.name,
+        )
         
         # Verify it was set
         result = manager.get_credential("new_key")
@@ -366,7 +379,11 @@ class TestCredentialManager:
         provider = EnvironmentCredentialProvider(prefix="TEST_DEL")
         manager = CredentialManager(providers=[provider])
         
-        manager.set_credential("temp", {"value": "temp"})
+        manager.set_credential(
+            "temp",
+            {"value": "temp"},
+            provider_name=provider.name,
+        )
         manager.delete_credential("temp")
         
         with pytest.raises(CredentialNotFoundError):
@@ -378,7 +395,11 @@ class TestCredentialManager:
         manager = CredentialManager(providers=[provider], enable_cache=True)
         
         # Set credential
-        manager.set_credential("cached", {"value": "val"})
+        manager.set_credential(
+            "cached",
+            {"value": "val"},
+            provider_name=provider.name,
+        )
         
         # First get - should cache
         result1 = manager.get_credential("cached")
@@ -735,7 +756,11 @@ class TestIntegration:
                 "client_id": "test-client",
                 "client_secret": "test-secret"
             }
-            manager.set_credential("oauth_cred", test_cred)
+            manager.set_credential(
+                "oauth_cred",
+                test_cred,
+                provider_name=env_provider.name,
+            )
             
             # 5. Authorize and retrieve
             controller.authorize_access(
@@ -784,6 +809,250 @@ class TestIntegration:
             with open(cred_files[0], 'rb') as f:
                 content = f.read()
                 assert b"BEGIN PRIVATE KEY" not in content  # Encrypted
+
+
+class TestResolveMasterKey:
+    """Master-key chain: argument, then env, then keyring."""
+
+    def test_argument_wins(self, monkeypatch):
+        monkeypatch.setenv("LYNGUINE_MASTER_KEY", "from-env")
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = "from-keyring"
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        assert _resolve_master_key("from-arg") == "from-arg"
+        mock_keyring.get_password.assert_not_called()
+
+    def test_env_wins_over_keyring(self, monkeypatch):
+        monkeypatch.setenv("LYNGUINE_MASTER_KEY", "from-env")
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = "from-keyring"
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        assert _resolve_master_key() == "from-env"
+        mock_keyring.get_password.assert_not_called()
+
+    def test_keyring_hit(self, monkeypatch):
+        monkeypatch.delenv("LYNGUINE_MASTER_KEY", raising=False)
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = "from-keyring"
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        assert _resolve_master_key() == "from-keyring"
+        mock_keyring.get_password.assert_called_once_with("lynguine", "master_key")
+
+    def test_keyring_service_account_override(self, monkeypatch):
+        monkeypatch.delenv("LYNGUINE_MASTER_KEY", raising=False)
+        monkeypatch.setenv("LYNGUINE_KEYRING_SERVICE", "myapp")
+        monkeypatch.setenv("LYNGUINE_KEYRING_ACCOUNT", "mk")
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = "overridden"
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        assert _resolve_master_key() == "overridden"
+        mock_keyring.get_password.assert_called_once_with("myapp", "mk")
+
+    def test_missing(self, monkeypatch):
+        monkeypatch.delenv("LYNGUINE_MASTER_KEY", raising=False)
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
+        assert _resolve_master_key() is None
+
+    def test_missing_keyring_still_allows_env(self, monkeypatch):
+        monkeypatch.setenv("LYNGUINE_MASTER_KEY", "from-env")
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", None)
+        assert _resolve_master_key() == "from-env"
+
+    def test_does_not_log_the_key(self, monkeypatch):
+        monkeypatch.setenv("LYNGUINE_MASTER_KEY", "super-secret-master")
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
+        mock_log = MagicMock()
+        monkeypatch.setattr(
+            "lynguine.security.credentials.get_secure_logger",
+            lambda name: mock_log,
+        )
+        assert _resolve_master_key() == "super-secret-master"
+        messages = [str(call.args[0]) for call in mock_log.debug.call_args_list]
+        joined = " ".join(messages)
+        assert "super-secret-master" not in joined
+        assert "env hit" in joined
+
+
+@pytest.mark.skipif(not CRYPTO_AVAILABLE, reason="Cryptography library not available")
+class TestDefaultManagerMasterKeyChain:
+    """Default manager attaches encrypted files when the chain hits."""
+
+    def test_attaches_when_env_set(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("LYNGUINE_MASTER_KEY", "env-master")
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
+        manager = _create_default_manager()
+        assert any(
+            isinstance(p, EncryptedFileCredentialProvider)
+            for p in manager.providers
+        )
+
+    def test_attaches_when_keyring_hits(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.delenv("LYNGUINE_MASTER_KEY", raising=False)
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = "keyring-master"
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        manager = _create_default_manager()
+        assert any(
+            isinstance(p, EncryptedFileCredentialProvider)
+            for p in manager.providers
+        )
+
+    def test_skips_when_chain_misses(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.delenv("LYNGUINE_MASTER_KEY", raising=False)
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
+        manager = _create_default_manager()
+        assert not any(
+            isinstance(p, EncryptedFileCredentialProvider)
+            for p in manager.providers
+        )
+
+
+@pytest.mark.skipif(not CRYPTO_AVAILABLE, reason="Cryptography library not available")
+class TestSetCredentialPersist:
+    """Default writes persist to encrypted files, not the process environment."""
+
+    def test_persists_to_encrypted_file(self, tmp_path, monkeypatch):
+        env = EnvironmentCredentialProvider(prefix="TEST_PERSIST_CIP0026")
+        enc = EncryptedFileCredentialProvider(
+            storage_path=str(tmp_path),
+            master_key="persist-master",
+        )
+        manager = CredentialManager(providers=[env, enc], enable_cache=False)
+        manager.set_credential("api", {"token": "secret-token"})
+
+        assert env.get_credential("api") is None
+        assert "TEST_PERSIST_CIP0026_API" not in os.environ
+
+        enc2 = EncryptedFileCredentialProvider(
+            storage_path=str(tmp_path),
+            master_key="persist-master",
+        )
+        manager2 = CredentialManager(providers=[env, enc2], enable_cache=False)
+        retrieved = manager2.get_credential("api")
+        assert retrieved["value"] == {"token": "secret-token"}
+
+    def test_raises_without_master_key(self):
+        env = EnvironmentCredentialProvider(prefix="TEST_PERSIST_NOENC")
+        manager = CredentialManager(providers=[env])
+        with pytest.raises(CredentialError, match="LYNGUINE_MASTER_KEY"):
+            manager.set_credential("k", {"v": 1})
+        assert env.get_credential("k") is None
+        assert "TEST_PERSIST_NOENC_K" not in os.environ
+
+    def test_explicit_env_write_still_works(self):
+        env = EnvironmentCredentialProvider(prefix="TEST_EXPLICIT_ENV")
+        manager = CredentialManager(providers=[env])
+        manager.set_credential(
+            "k",
+            {"v": 1},
+            provider_name=env.name,
+        )
+        assert manager.get_credential("k") == {"v": 1}
+        manager.delete_credential("k")
+
+    def test_google_oauth_type_accepts_inner_payload(self, tmp_path):
+        enc = EncryptedFileCredentialProvider(
+            storage_path=str(tmp_path),
+            master_key="oauth-master",
+        )
+        manager = CredentialManager(providers=[enc], enable_cache=False)
+        manager.register_validator(
+            "google_oauth",
+            lambda credential: (
+                isinstance(credential.get("value"), dict)
+                and "client_id" in credential["value"]
+                and "client_secret" in credential["value"]
+            ),
+        )
+        manager.set_credential(
+            "google_sheets_oauth",
+            {"client_id": "id", "client_secret": "secret"},
+            credential_type="google_oauth",
+        )
+        retrieved = manager.get_credential(
+            "google_sheets_oauth", credential_type="google_oauth"
+        )
+        assert retrieved["value"]["client_id"] == "id"
+
+
+class TestKeyringMasterKeyApi:
+    """Public keyring helpers; mocked backend, no real OS store."""
+
+    def test_set_and_status(self, monkeypatch):
+        store = {}
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.side_effect = (
+            lambda service, account: store.get((service, account))
+        )
+        mock_keyring.set_password.side_effect = (
+            lambda service, account, password: store.__setitem__(
+                (service, account), password
+            )
+        )
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        set_keyring_master_key("laptop-key")
+        assert keyring_master_key_present() is True
+        mock_keyring.set_password.assert_called_once_with(
+            "lynguine", "master_key", "laptop-key"
+        )
+
+    def test_missing_keyring_raises(self, monkeypatch):
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", False
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", None)
+        with pytest.raises(CredentialError, match="lynguine\\[keychain\\]"):
+            set_keyring_master_key("x")
+
+    def test_delete(self, monkeypatch):
+        store = {("lynguine", "master_key"): "laptop-key"}
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.side_effect = (
+            lambda service, account: store.get((service, account))
+        )
+        mock_keyring.delete_password.side_effect = (
+            lambda service, account: store.pop((service, account), None)
+        )
+        monkeypatch.setattr(
+            "lynguine.security.credentials.KEYRING_AVAILABLE", True
+        )
+        monkeypatch.setattr("lynguine.security.credentials.keyring", mock_keyring)
+        delete_keyring_master_key()
+        mock_keyring.delete_password.assert_called_once_with(
+            "lynguine", "master_key"
+        )
 
 
 if __name__ == "__main__":

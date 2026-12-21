@@ -7,19 +7,24 @@ Enterprise-grade secure credential management, access control, and auditing for 
 ### Installation
 
 ```bash
-# Basic installation (environment variables only)
+# Basic installation
 pip install lynguine
 
-# Full installation (with encrypted storage)
-pip install lynguine cryptography
+# OS keyring for the master key (CIP-0026)
+pip install 'lynguine[keychain]'
 ```
 
 ### Basic Usage
 
+```bash
+lynguine-cred master set
+lynguine-cred set my_api_key --file cred.json
+```
+
 ```python
 from lynguine.security import set_credential, get_credential
 
-# Store a credential
+# Store a credential (encrypted file once a master key is available)
 set_credential("my_api_key", {"value": "secret-key-123"})
 
 # Retrieve a credential

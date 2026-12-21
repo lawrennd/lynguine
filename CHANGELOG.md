@@ -9,6 +9,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **OS keyring for the master key, persistent credential writes, and `lynguine-cred`** ([CIP-0026](cip/cip0026.md)). Optional extra `lynguine[keychain]` (`keyring` library). The master key resolves as constructor argument, then `LYNGUINE_MASTER_KEY`, then the OS credential store. Named secrets stay in `~/.lynguine/credentials/`. Console script `lynguine-cred` (also `python -m lynguine.security`) sets the master key and named credentials without a REPL.
 - **Pluggable tabular IO types** ([CIP-0019](cip/cip0019.md)).
   `register_io_type` lets packages outside lynguine implement `type:` for
   live stores. Interface `plugins:` imports those modules before
@@ -33,6 +34,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Packed Recollective chatbot turns** ([CIP-0013](cip/cip0013.md)).
   `docx_chatbot.v1` splits a single paragraph that contains newline-separated
   bot/participant turns, and skips private-comment blocks.
+
+### Changed
+
+- **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
 
 ### Fixed
 
