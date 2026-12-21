@@ -95,6 +95,18 @@ class TestCoerceHelpers:
             _coerce_compute_arg("items", "abc", "sequence")
         assert _coerce_compute_arg("items", [1, 2], "sequence") == [1, 2]
 
+    def test_bool_from_numpy_bool(self):
+        assert _coerce_compute_arg("flag", np.bool_(True), "bool") is True
+
+    def test_sequence_from_ndarray(self):
+        assert _coerce_compute_arg("items", np.array(["a", "b"]), "sequence") == ["a", "b"]
+        with pytest.raises(ValueError):
+            _coerce_compute_arg("items", np.array(3), "sequence")
+
+    def test_any_passthrough(self):
+        value = object()
+        assert _coerce_compute_arg("x", value, "any") is value
+
     def test_unknown_type(self):
         with pytest.raises(ValueError, match="Unknown arg type"):
             _coerce_compute_arg("x", 1, "widget")
