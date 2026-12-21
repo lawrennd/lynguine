@@ -28,6 +28,11 @@ from .credentials import (
     get_credential,
     set_credential,
     
+    # Master key (OS keyring)
+    set_keyring_master_key,
+    delete_keyring_master_key,
+    keyring_master_key_present,
+    
     # Exceptions
     CredentialError,
     CredentialNotFoundError,
@@ -37,8 +42,9 @@ from .credentials import (
     # Cache
     CredentialCache,
     
-    # Availability flag
+    # Availability flags
     CRYPTO_AVAILABLE,
+    KEYRING_AVAILABLE,
 )
 
 # Access control and auditing
@@ -103,12 +109,16 @@ __all__ = [
     'set_credential_manager',
     'get_credential',
     'set_credential',
+    'set_keyring_master_key',
+    'delete_keyring_master_key',
+    'keyring_master_key_present',
     'CredentialError',
     'CredentialNotFoundError',
     'CredentialValidationError',
     'CredentialEncryptionError',
     'CredentialCache',
     'CRYPTO_AVAILABLE',
+    'KEYRING_AVAILABLE',
     
     # Access control
     'AccessLevel',

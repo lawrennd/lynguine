@@ -2,7 +2,7 @@
 
 Optional lookup of named secrets for authenticated sources (usually Google Sheets). Skip this if you only read local files.
 
-Shipped backends: environment variables (`LYNGUINE_CRED_*`) and encrypted files (`LYNGUINE_MASTER_KEY`). Cloud vaults and OS keychain storage are not implemented.
+Shipped backends: environment variables (`LYNGUINE_CRED_*`) and encrypted files under `~/.lynguine/credentials/`. Unlock the files with `LYNGUINE_MASTER_KEY` or the OS keyring (`lynguine-cred master set`, extra `lynguine[keychain]`). The OS store holds only the master key. Named secrets stay in lynguine files. Cloud vaults are not implemented. IMAP and Docs readers are not this setup.
 
 > Start with [Quick Start](#quick-start-5-minutes) if you need `${credential:KEY}` in a flow.
 
@@ -12,19 +12,20 @@ Shipped backends: environment variables (`LYNGUINE_CRED_*`) and encrypted files 
 
 1. [Quick Start (5 Minutes)](#quick-start-5-minutes)
 2. [Installation & Setup](#installation--setup)
-3. [Basic Usage](#basic-usage)
+3. [Laptop setup (OS keyring and CLI)](#laptop-setup-os-keyring-and-cli)
+4. [Basic Usage](#basic-usage)
    - [Environment Variables](#using-environment-variables)
    - [Encrypted Files](#using-encrypted-files)
    - [Getting Credentials](#getting-credentials-in-code)
-4. [Common Scenarios](#common-scenarios)
+5. [Common Scenarios](#common-scenarios)
    - [Google Sheets Setup](#scenario-1-google-sheets-credentials)
    - [CI/CD Integration](#scenario-2-cicd-pipelines)
    - [Production Deployment](#scenario-3-production-deployment)
-5. [Migration Guide](#migration-guide)
-6. [Advanced Features](#advanced-features)
-7. [Troubleshooting](#troubleshooting)
-8. [Security Best Practices](#security-best-practices)
-9. [API Reference](#api-reference)
+6. [Migration Guide](#migration-guide)
+7. [Advanced Features](#advanced-features)
+8. [Troubleshooting](#troubleshooting)
+9. [Security Best Practices](#security-best-practices)
+10. [API Reference](#api-reference)
 
 ---
 
@@ -62,6 +63,8 @@ data = lyn.access.io.read_gsheet({
 
 That's it! Your credentials are now managed securely. 🎉
 
+On a laptop, prefer encrypted files and `lynguine-cred` instead of putting secrets in the shell environment. See [Laptop setup](#laptop-setup-os-keyring-and-cli).
+
 **Want more?** Continue reading for production-grade encryption, access control, and best practices.
 
 ---
@@ -74,15 +77,14 @@ Lynguine's secure credential management works out of the box with no additional 
 
 ### Optional: Encrypted Storage
 
-For production environments with encrypted file storage:
+Encrypted files use the `cryptography` library (already a lynguine dependency). To keep the master key out of the process environment on a laptop, install the keyring extra:
 
 ```bash
-# Install cryptography library
-pip install cryptography
-
-# Or if using conda
-conda install cryptography
+pip install 'lynguine[keychain]'
+# or: uv sync --extra keychain
 ```
+
+The extra name is `keychain`. The library is `keyring`. That package selects macOS Keychain, Windows Credential Manager, or GNOME Secret Service. Lynguine does not special-case those backends.
 
 ### Verify Installation
 
@@ -92,6 +94,38 @@ from lynguine.security import get_credential_manager
 manager = get_credential_manager()
 print(f"Credential manager ready with {len(manager.providers)} provider(s)")
 ```
+
+---
+
+## Laptop setup (OS keyring and CLI)
+
+Store Google OAuth or API-key dicts on a machine without putting `LYNGUINE_MASTER_KEY` in the process environment, and without a Python REPL.
+
+```bash
+pip install 'lynguine[keychain]'
+lynguine-cred master set
+lynguine-cred set google_sheets_oauth --file oauth.json
+```
+
+`master set` prompts twice and writes the master key to the OS credential store (service `lynguine`, account `master_key`). Named credentials are encrypted files under `~/.lynguine/credentials/`. They are not Keychain items.
+
+In `_lynguine.yml`:
+
+```yaml
+google_oauth: ${credential:google_sheets_oauth}
+```
+
+Useful commands:
+
+```bash
+lynguine-cred master status     # present / absent; never prints the key
+lynguine-cred list
+lynguine-cred get google_sheets_oauth
+lynguine-cred get google_sheets_oauth --show   # opt-in; prints JSON
+lynguine-cred delete google_sheets_oauth
+```
+
+The same CLI is `python -m lynguine.security`. Headless CI can skip the extra and set `LYNGUINE_MASTER_KEY` or `LYNGUINE_CRED_*` instead. IMAP, Gmail, and Docs *readers* are plugins that consume stored keys; they are not commands on this CLI.
 
 ---
 
@@ -151,15 +185,28 @@ Encrypted files provide persistent, secure credential storage:
 
 #### Initial Setup
 
-```bash
-# 1. Set a master key (store this securely - you'll need it!)
-export LYNGUINE_MASTER_KEY="your-very-secure-master-password"
+Preferred on a laptop (OS keyring holds only the master key):
 
-# 2. Credentials will be stored in ~/.lynguine/credentials/ by default
-# The directory will be created automatically with secure permissions
+```bash
+pip install 'lynguine[keychain]'
+lynguine-cred master set
 ```
 
+CI and headless hosts can keep using an explicit environment override:
+
+```bash
+export LYNGUINE_MASTER_KEY="your-very-secure-master-password"
+```
+
+Credentials are stored in `~/.lynguine/credentials/` by default. The directory is created with secure permissions.
+
 #### Storing Credentials
+
+```bash
+lynguine-cred set google_sheets_oauth --file oauth.json
+```
+
+Or from Python, once a master key is available (constructor argument, `LYNGUINE_MASTER_KEY`, or the OS keyring):
 
 ```python
 from lynguine.security import set_credential
@@ -174,6 +221,8 @@ google_creds = {
 set_credential("google_sheets_oauth", google_creds)
 print("✓ Credentials encrypted and stored!")
 ```
+
+`set_credential` without `provider_name` writes an encrypted file. It does not store a process-only environment variable. Pass `provider_name='EnvironmentCredentialProvider'` for that.
 
 #### Using Encrypted Credentials
 
@@ -778,11 +827,12 @@ manager = CredentialManager(providers=[db_provider])
 3. **Set the credential:**
    ```bash
    export LYNGUINE_CRED_XXXX='{"key":"value"}'
+   lynguine-cred set XXXX --file cred.json   # persists; needs a master key
    ```
    Or:
    ```python
    from lynguine.security import set_credential
-   set_credential("XXXX", {"key": "value"})
+   set_credential("XXXX", {"key": "value"})  # encrypted file; not process env
    ```
 
 ---
@@ -1161,7 +1211,7 @@ client_id = creds["value"]["client_id"]
 
 #### `set_credential(key, value, provider_name=None)`
 
-Store a credential.
+Store a credential. Without `provider_name`, persist to encrypted files. That requires a master key (constructor argument, `LYNGUINE_MASTER_KEY`, or OS keyring). It does not write `LYNGUINE_CRED_*`. Pass `provider_name='EnvironmentCredentialProvider'` for a process-only env write.
 
 **Parameters:**
 - `key` (str): Credential key/identifier

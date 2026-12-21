@@ -2,7 +2,7 @@
 id: "REQ-0004"
 title: "Secure Credential Management"
 created: "2026-01-03"
-last_updated: "2026-08-19"
+last_updated: "2026-10-30"
 status: "In Progress"
 priority: "High"
 owner: "lawrennd"
@@ -45,6 +45,8 @@ The system must securely store, access, and manage sensitive credentials (API ke
 - [x] Access control with RBAC policies
 - [x] Comprehensive audit logging
 - [ ] Automatic credential sanitization in logs and errors (gap: CodeQL 2026-08-13; CIP-000B)
+- [x] Users can unlock encrypted storage without putting the master key in the process environment (OS keyring via CIP-0026)
+- [x] Users can store and list named credentials from a CLI without a Python REPL (CIP-0026)
 - [x] Migration tools for legacy credentials
 - [x] Backward compatibility maintained
 - [x] Security best practices followed (OWASP, NIST)
@@ -95,10 +97,13 @@ The system must securely store, access, and manage sensitive credentials (API ke
 ## Related
 
 - CIP: [CIP-0005](../cip/cip0005.md) (Closed)
-- CIP: [CIP-000B](../cip/cip000B.md) (Proposed) — remaining log/audit sanitization
+- CIP: [CIP-000B](../cip/cip000B.md) (In Progress) — remaining log/audit sanitization
+- CIP: [CIP-0026](../cip/cip0026.md) (Implemented) — OS keyring for the master key, persistent writes, CLI
 - Backlog Items:
   - `2025-12-03_document-secure-credential-usage.md` (Completed)
-  - `2025-12-22_os-keychain-master-key-storage.md` (High Priority - future enhancement)
+  - `2025-12-22_os-keychain-master-key-storage.md` (High — promoted under CIP-0026)
+  - `2026-10-30_persist-set-credential-encrypted-files.md` (High — CIP-0026)
+  - `2026-10-30_credentials-cli.md` (High — CIP-0026)
   - `2025-12-22_migrate-dotenv-credentials.md` (Medium Priority - user task)
 
 ## Implementation Status
@@ -109,6 +114,12 @@ The system must securely store, access, and manage sensitive credentials (API ke
 - [ ] Validated
 
 ## Progress Updates
+
+### 2026-10-30
+
+CIP-0026 drafted for the remaining usability gap: unlock encrypted files via OS keyring (not env-only), persist `set_credential` to those files, and a `lynguine-cred` CLI. Log sanitization remains CIP-000B.
+
+CIP-0026 implemented: `lynguine[keychain]` extra, `_resolve_master_key`, persistent `set_credential`, `lynguine-cred`. Log sanitization remains CIP-000B.
 
 ### 2026-08-19
 
