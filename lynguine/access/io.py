@@ -368,6 +368,8 @@ def _cell_from_arrow(value):
         return value.tolist()
     if isinstance(value, (list, tuple)):
         return [_cell_from_arrow(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _cell_from_arrow(item) for key, item in value.items()}
     if isinstance(value, (np.floating, float)):
         return float(value)
     if isinstance(value, (np.integer,)):
