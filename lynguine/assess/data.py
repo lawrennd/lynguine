@@ -1280,25 +1280,37 @@ class DataObject:
         compute=None,
         compute_cls=None,
         compute_profile=None,
+        *,
+        candidate_paths=None,
+        project_root=None,
     ) -> Compute:
         """
         Resolve a Compute engine from an instance, config, or interface.
 
-        CIP-0007 / CIP-0021: callers may pass an existing engine or
+        CIP-0007 / CIP-0021 / CIP-0025: callers may pass an existing engine or
         ``compute_cls``. Otherwise ``resolve_compute_cls`` returns the
         lynguine engine and ``compute_profile`` / ``interface["compute_profile"]``
         is applied in ``Compute.__init__`` (registry composition for
-        ``restricted`` / ``unrestricted``).
+        ``restricted`` / ``unrestricted``, plus operator ``candidate_paths`` for
+        ``development``).
 
         :param interface: Interface object used when constructing from config.
         :type interface: lynguine.config.interface.Interface or dict.
         :param compute: Existing Compute, or a dict/Interface compute config.
         :param compute_cls: Optional Compute subclass for construction.
         :param compute_profile: Optional profile override (``access``,
-            ``restricted``, ``unrestricted``).
+            ``restricted``, ``unrestricted``, ``development``).
+        :param candidate_paths: Operator-supplied candidate paths (development only).
+        :param project_root: Project root confining ``candidate_paths``.
         :return: A compute object.
         """
         from .select import resolve_compute_cls
+
+        extra_kwargs: dict[str, Any] = {}
+        if candidate_paths is not None:
+            extra_kwargs["candidate_paths"] = candidate_paths
+        if project_root is not None:
+            extra_kwargs["project_root"] = project_root
 
         if compute is not None:
             if isinstance(compute, Compute):
@@ -1310,7 +1322,9 @@ class DataObject:
                     compute_profile=compute_profile,
                 )
                 return resolved.from_flow(
-                    compute, compute_profile=compute_profile
+                    compute,
+                    compute_profile=compute_profile,
+                    **extra_kwargs,
                 )
             raise ValueError(
                 "compute must be a Compute instance, dict, or Interface."
@@ -1322,7 +1336,11 @@ class DataObject:
             compute_cls=compute_cls,
             compute_profile=compute_profile,
         )
-        return resolved.from_flow(interface, compute_profile=compute_profile)
+        return resolved.from_flow(
+            interface,
+            compute_profile=compute_profile,
+            **extra_kwargs,
+        )
 
     @classmethod
     def from_flow(
@@ -1331,6 +1349,9 @@ class DataObject:
         compute=None,
         compute_cls=None,
         compute_profile=None,
+        *,
+        candidate_paths=None,
+        project_root=None,
     ):
         """
         Construct a CustomDataFrame from a interface object.
@@ -1340,6 +1361,8 @@ class DataObject:
         :param compute: Optional Compute instance or compute config (CIP-0007 DI).
         :param compute_cls: Optional Compute subclass when building from interface.
         :param compute_profile: Optional profile override (CIP-0007 Phase 3).
+        :param candidate_paths: Operator-supplied candidate paths (CIP-0025).
+        :param project_root: Project root confining ``candidate_paths``.
         :return: A CustomDataFrame object.
         """
 
@@ -1362,6 +1385,8 @@ class DataObject:
             compute=compute,
             compute_cls=compute_cls,
             compute_profile=compute_profile,
+            candidate_paths=candidate_paths,
+            project_root=project_root,
         )
         cdf = cls({}, compute=compute, interface=interface)
 
