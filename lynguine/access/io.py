@@ -285,6 +285,113 @@ def _list_column_arrow_types(df, details, pa) -> dict:
     return types
 
 
+_INT32_MAX = 2**31 - 1
+
+
+def _float32_block(cell):
+    """Numeric cell as a float32 ndarray, or None if it needs the slow path.
+
+    The slow path (``_cell_as_nested_list``) turns NaN elements into nulls
+    and keeps whatever Python scalars it is given, so anything that is not a
+    plain numeric block without NaN is left to it.
+    """
+    try:
+        block = np.asarray(cell)
+    except ValueError:  # ragged nest: numpy >= 1.24 refuses
+        return None
+    if block.dtype.kind not in "fiu":
+        return None
+    block = block.astype(np.float32, copy=False)
+    if np.isnan(block).any():
+        return None
+    return block
+
+
+def _offsets_array(lengths, null_mask, pa):
+    """Int32 Arrow offsets for ``lengths``; masked cells become null lists."""
+    offsets = np.zeros(len(lengths) + 1, dtype=np.int64)
+    np.cumsum(lengths, out=offsets[1:])
+    if offsets[-1] > _INT32_MAX:
+        return None
+    mask = None
+    if null_mask.any():
+        mask = np.append(null_mask, False)
+    return pa.array(offsets.astype(np.int32), mask=mask)
+
+
+def _numeric_list_column_to_arrow(values, depth, pa):
+    """``list<float32>`` (depth 1) or ``list<list<float32>>`` (depth 2) column.
+
+    Built from numpy buffers rather than per-element Python conversion.
+    Returns None when any cell does not qualify, so the caller can fall back
+    to the general conversion with identical results.
+    """
+    n = len(values)
+    null_mask = np.zeros(n, dtype=bool)
+    cell_lengths = np.zeros(n, dtype=np.int64)
+    flats = []
+    row_lengths = []  # depth 2 only: one array per cell
+    for i, cell in enumerate(values):
+        if _is_missing_cell(cell):
+            null_mask[i] = True
+            continue
+        if not isinstance(cell, (list, tuple, np.ndarray)):
+            return None
+        if len(cell) == 0:
+            continue
+        block = _float32_block(cell)
+        if block is None and depth == 2:
+            rows = [_float32_block(row) for row in cell]
+            if any(r is None or r.ndim != 1 for r in rows):
+                return None
+            cell_lengths[i] = len(rows)
+            row_lengths.append(np.fromiter((len(r) for r in rows), dtype=np.int64))
+            flats.append(np.concatenate(rows))
+            continue
+        if block is None or block.ndim != depth:
+            return None
+        cell_lengths[i] = block.shape[0]
+        flats.append(block.reshape(-1))
+        if depth == 2:
+            row_lengths.append(np.full(block.shape[0], block.shape[1], dtype=np.int64))
+    flat = np.concatenate(flats) if flats else np.empty(0, dtype=np.float32)
+    child = pa.array(flat, type=pa.float32())
+    if depth == 2:
+        lengths = (
+            np.concatenate(row_lengths) if row_lengths else np.empty(0, dtype=np.int64)
+        )
+        offsets = _offsets_array(lengths, np.zeros(len(lengths), dtype=bool), pa)
+        if offsets is None:
+            return None
+        child = pa.ListArray.from_arrays(offsets, child)
+    offsets = _offsets_array(cell_lengths, null_mask, pa)
+    if offsets is None:
+        return None
+    return pa.ListArray.from_arrays(offsets, child)
+
+
+def _list_type_depth(arrow_type, pa):
+    """1 or 2 for float32 list / list-of-list types, else 0."""
+    if not pa.types.is_list(arrow_type):
+        return 0
+    inner = arrow_type.value_type
+    if pa.types.is_float32(inner):
+        return 1
+    if pa.types.is_list(inner) and pa.types.is_float32(inner.value_type):
+        return 2
+    return 0
+
+
+def _numeric_list_array(values, arrow_type, pa):
+    """Fast-path numeric list column, falling back to the general conversion."""
+    depth = _list_type_depth(arrow_type, pa)
+    if depth:
+        fast = _numeric_list_column_to_arrow(values, depth, pa)
+        if fast is not None:
+            return fast
+    return pa.array([_cell_as_nested_list(v) for v in values], type=arrow_type)
+
+
 def _dataframe_to_arrow_table(df, details, pa):
     """Build a pyarrow Table with list<float32> embedding columns."""
     frame = _as_pandas(df).copy()
@@ -298,10 +405,7 @@ def _dataframe_to_arrow_table(df, details, pa):
         names.append(str(col))
         if col in list_types:
             arrays.append(
-                pa.array(
-                    [_cell_as_nested_list(v) for v in frame[col].tolist()],
-                    type=list_types[col],
-                )
+                _numeric_list_array(frame[col].tolist(), list_types[col], pa)
             )
         else:
             arrays.append(_object_column_to_arrow(frame[col], pa))
@@ -2232,7 +2336,29 @@ def write_parquet(df, details):
     compression = _parquet_compression(details)
     log.debug(f'Writing parquet file "{filename}" with compression "{compression}"')
     table = _dataframe_to_arrow_table(df, details, pa)
-    pq.write_table(table, filename, compression=compression)
+    pq.write_table(
+        table, filename, compression=compression, **_parquet_write_options(table, pa)
+    )
+
+
+def _parquet_write_options(table, pa) -> dict:
+    """Skip dictionary encoding and statistics on float vector columns.
+
+    Embedding values are almost all distinct, so the writer builds a huge
+    dictionary, abandons it, and only then writes plain pages (about 12x
+    slower on a 4000 x 3072 block; the 36,765 x 3072 corpus pack went from
+    about 590 MB to 450 MB). Column
+    statistics on lists of floats are never used by the readers here.
+    """
+    vectors = {
+        field.name
+        for field in table.schema
+        if _list_type_depth(field.type, pa)
+    }
+    if not vectors:
+        return {}
+    others = [name for name in table.column_names if name not in vectors]
+    return {"use_dictionary": others, "write_statistics": others}
 
 
 if GSPREAD_AVAILABLE:
