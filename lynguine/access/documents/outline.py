@@ -154,7 +154,9 @@ def pdf_outline_ranges(
     With ``fields`` (a mapping of output column to ``"section.bound"``,
     e.g. ``{CVFirstPage: cv.first}``) returns a flat ``{column: page}``
     dict, so one compute with a list ``field`` fills every range column.
-    ``section`` and ``bound`` are ignored in this form.
+    ``section`` and ``bound`` are ignored in this form. A ``present`` bound
+    (``{GatesRefPresent: gatesRef.present}``) gives ``True``/``False`` for
+    whether the section was found; ``missing`` does not apply to it.
 
     A PDF that does not exist yet returns ``None`` (not ``missing``), so a
     ``refresh: false`` field stays empty and is filled once the file is
@@ -180,10 +182,10 @@ def pdf_outline_ranges(
     if fields is not None:
         for column, spec in fields.items():
             sec, _, bnd = str(spec).rpartition(".")
-            if not sec or bnd not in ("first", "last"):
+            if not sec or bnd not in ("first", "last", "present"):
                 raise ValueError(
-                    f"fields[{column!r}] must be 'section.first' or "
-                    f"'section.last' (got {spec!r})"
+                    f"fields[{column!r}] must be 'section.first', "
+                    f"'section.last' or 'section.present' (got {spec!r})"
                 )
             targets[column] = (sec, bnd)
     elif bound not in ("first", "last"):
@@ -214,6 +216,8 @@ def pdf_outline_ranges(
     def pick(sec: str, bnd: str) -> Any:
         if sec not in ranges or sec == UNMATCHED_KEY:
             raise ValueError(f"Unknown section {sec!r}")
+        if bnd == "present":
+            return ranges[sec]["first"] is not None
         value = ranges[sec][bnd]
         return missing if value is None else value
 
