@@ -1,4 +1,8 @@
-"""Tests for form_fields engine + cam_panel_application.v1 YAML strategy."""
+"""Tests for form_fields engine, user strategy files and ``patterns``.
+
+The panel layout strategy is a test fixture (``panel_application.fixture.v1``),
+not a packaged built-in.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ from lynguine.access.documents import (
     get_strategy,
     list_strategies,
     read_pdf,
+    register_strategy_file,
     segment_document,
     segment_pdf,
 )
@@ -39,6 +44,7 @@ from lynguine.access.documents.strategies.loader import (
     StrategySpec,
     YamlStrategy,
     load_strategy_yaml,
+    packaged_strategy_yaml_paths,
     parse_strategy_yaml,
 )
 from lynguine.assess.compute import Compute
@@ -49,14 +55,35 @@ from lynguine.tests.fixtures.documents.builders import (
 )
 
 
+PANEL_ID = "panel_application.fixture.v1"
+PANEL_YML = (
+    Path(__file__).resolve().parent
+    / "fixtures"
+    / "documents"
+    / "strategies"
+    / "panel_application.fixture.v1.yml"
+)
+
+
 @pytest.fixture(autouse=True)
 def _builtin_strategies():
+    from lynguine.access.documents import strategy as strategy_mod
+
     ensure_builtin_strategies()
+    register_strategy_file(PANEL_YML)
+    saved = dict(strategy_mod._REGISTRY)
+    yield
+    strategy_mod._REGISTRY.clear()
+    strategy_mod._REGISTRY.update(saved)
+
+
+def test_cam_panel_not_packaged():
+    assert "cam_panel_application.v1" not in [p.stem for p in packaged_strategy_yaml_paths()]
 
 
 def test_cam_panel_yaml_strategy_registered():
-    assert "cam_panel_application.v1" in list_strategies(aspect="form_fields")
-    strat = get_strategy("cam_panel_application.v1")
+    assert PANEL_ID in list_strategies(aspect="form_fields")
+    strat = get_strategy(PANEL_ID)
     assert strat.engine == "form_fields"
     assert "form_fields" in strat.aspects
 
@@ -92,14 +119,14 @@ def test_segment_cam_panel_header_and_contact(tmp_path):
 
     units = segment_pdf(
         str(pdf),
-        strategy="cam_panel_application.v1",
+        strategy=PANEL_ID,
         aspect="form_fields",
         allowed_roots=[str(tmp_path)],
     )
     assert len(units) == 1
     u = units[0]
     assert u.aspect == "form_fields"
-    assert u.segment_strategy == "cam_panel_application.v1"
+    assert u.segment_strategy == PANEL_ID
     assert u.extras["segment_engine"] == "form_fields"
     assert u.extras["family"] == "Smith"
     assert u.extras["given"] == "Jane Ann"
@@ -123,11 +150,11 @@ def test_extract_form_fields_helper(tmp_path):
     make_cam_panel_application(pdf)
     fields = extract_form_fields(
         str(pdf),
-        strategy="cam_panel_application.v1",
+        strategy=PANEL_ID,
         root=str(tmp_path),
     )
     assert fields["email"] == "jane.ann.smith@example.com"
-    assert fields["segment_strategy"] == "cam_panel_application.v1"
+    assert fields["segment_strategy"] == PANEL_ID
     assert fields["segment_engine"] == "form_fields"
     assert fields["usn"] == "90000002"
 
@@ -137,25 +164,86 @@ def test_recogniser_auto_picks_cam_panel(tmp_path):
     make_cam_panel_application(pdf)
     doc = read_pdf(str(pdf), allowed_roots=[str(tmp_path)])
     choice = choose_strategy(doc, aspect="form_fields", strategy="auto")
-    assert choice.strategy_id == "cam_panel_application.v1"
+    assert choice.strategy_id == PANEL_ID
     assert choice.score > 0
     assert "page0" in choice.rationale
 
     units = segment_document(doc, strategy="auto", aspect="form_fields")
-    assert units[0].segment_strategy == "cam_panel_application.v1"
+    assert units[0].segment_strategy == PANEL_ID
+
+
+def test_extract_form_fields_strategy_file_and_patterns(tmp_path, monkeypatch):
+    pdf = tmp_path / "panel.pdf"
+    make_cam_panel_application(pdf)
+    local = tmp_path / "forms" / "local_panel.v1.yml"
+    local.parent.mkdir()
+    local.write_text(
+        PANEL_YML.read_text(encoding="utf-8").replace(PANEL_ID, "local_panel.v1"),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    fields = extract_form_fields(
+        "panel.pdf",
+        strategy="forms/local_panel.v1.yml",
+        root=".",
+        patterns={
+            "usn_again": r"USN:\s*(\d+)",
+            "has_course": r"in Synthetic Computing",
+            "missing": r"No such text \(([^)]*)\)",
+            "all_emails": {"pattern": r"[\w.]+@example\.com", "all": True},
+            "smith": {"pattern": r"^smith", "ignore_case": True},
+        },
+    )
+    assert fields["segment_strategy"] == "local_panel.v1"
+    assert fields["usn"] == "90000002"
+    assert fields["usn_again"] == "90000002"
+    assert fields["has_course"] == "in Synthetic Computing"
+    assert fields["missing"] is None
+    assert "jane.ann.smith@example.com" in fields["all_emails"]
+    assert fields["smith"].lower() == "smith"
+
+
+def test_patterns_errors(tmp_path):
+    pdf = tmp_path / "panel.pdf"
+    make_cam_panel_application(pdf)
+    with pytest.raises(DocumentSegmentError, match="built-in field names: usn"):
+        extract_form_fields(
+            str(pdf), strategy=PANEL_ID, root=str(tmp_path), patterns={"usn": "USN"}
+        )
+    with pytest.raises(DocumentSegmentError, match="not a valid regex"):
+        extract_form_fields(
+            str(pdf), strategy=PANEL_ID, root=str(tmp_path), patterns={"x": "("}
+        )
+    with pytest.raises(DocumentSegmentError, match="'pattern' key"):
+        extract_form_fields(
+            str(pdf), strategy=PANEL_ID, root=str(tmp_path), patterns={"x": {"all": True}}
+        )
+    with pytest.raises(DocumentSegmentError, match="must map field names"):
+        extract_form_fields(
+            str(pdf), strategy=PANEL_ID, root=str(tmp_path), patterns=["x"]
+        )
+
+
+def test_strategy_file_missing_and_reload(tmp_path):
+    with pytest.raises(DocumentSegmentError, match="not found"):
+        register_strategy_file(tmp_path / "nope.yml")
+    local = tmp_path / "reload.v1.yml"
+    local.write_text(PANEL_YML.read_text(encoding="utf-8").replace(PANEL_ID, "reload.v1"))
+    assert register_strategy_file(local) == "reload.v1"
+    assert register_strategy_file(local) == "reload.v1"
+    import os
+
+    st = local.stat()
+    local.write_text(local.read_text().replace("reload.v1", "reload.v2"))
+    os.utime(local, (st.st_atime, st.st_mtime + 10))
+    assert register_strategy_file(local) == "reload.v2"
 
 
 def test_packaged_yaml_roundtrip_loads():
-    yml = (
-        Path(__file__).resolve().parents[1]
-        / "access"
-        / "documents"
-        / "strategies"
-        / "cam_panel_application.v1.yml"
-    )
+    yml = PANEL_YML
     assert yml.is_file()
     data = yaml.safe_load(yml.read_text(encoding="utf-8"))
-    assert data["id"] == "cam_panel_application.v1"
+    assert data["id"] == PANEL_ID
     strat = load_strategy_yaml(yml)
     assert strat.id == data["id"]
     assert strat.engine == "form_fields"
@@ -389,14 +477,14 @@ def test_yaml_recogniser_partial_miss_and_wrong_aspect():
         "text_layer": "present",
     }
     partial = _yaml_recogniser_boost(
-        "cam_panel_application.v1", "form_fields", feats
+        PANEL_ID, "form_fields", feats
     )
     assert partial is not None
     assert partial.score > 0
     assert "partial" in partial.rationale
 
     miss = _yaml_recogniser_boost(
-        "cam_panel_application.v1",
+        PANEL_ID,
         "form_fields",
         {"page0_text": "unrelated", "reader": "pdf", "text_layer": "present"},
     )
@@ -405,7 +493,7 @@ def test_yaml_recogniser_partial_miss_and_wrong_aspect():
     assert "no boost" in miss.rationale or "missing" in miss.rationale
 
     wrong = _yaml_recogniser_boost(
-        "cam_panel_application.v1", "body_chunks", feats
+        PANEL_ID, "body_chunks", feats
     )
     assert wrong is not None
     assert wrong.score == 0
@@ -471,7 +559,7 @@ def test_extract_form_fields_empty_on_sparse(tmp_path):
     make_scan_like(pdf)
     fields = extract_form_fields(
         str(pdf),
-        strategy="cam_panel_application.v1",
+        strategy=PANEL_ID,
         root=str(tmp_path),
         on_sparse_text="empty",
     )
@@ -482,7 +570,7 @@ def test_extract_form_fields_flat_extras_unwrap():
     flat_unit = {
         "unit_id": "x::form0",
         "text": "Smith",
-        "segment_strategy": "cam_panel_application.v1",
+        "segment_strategy": PANEL_ID,
         "aspect": "form_fields",
         "chunk_index": 0,
         "word_count": 1,
@@ -499,10 +587,10 @@ def test_extract_form_fields_flat_extras_unwrap():
         "lynguine.access.documents.segment.document_segment",
         return_value=[flat_unit],
     ):
-        fields = extract_form_fields("x.pdf", strategy="cam_panel_application.v1")
+        fields = extract_form_fields("x.pdf", strategy=PANEL_ID)
     assert fields["family"] == "Smith"
     assert fields["email"] == "flat@example.com"
-    assert fields["segment_strategy"] == "cam_panel_application.v1"
+    assert fields["segment_strategy"] == PANEL_ID
     assert fields["segment_engine"] == "form_fields"
     assert fields["recogniser_score"] == 0.9
     assert fields["recogniser_rationale"] == "test"
@@ -528,7 +616,7 @@ def test_form_fields_engine_empty_document():
     units = get_engine("form_fields").run(
         doc,
         {},
-        strategy_id="cam_panel_application.v1",
+        strategy_id=PANEL_ID,
         aspects=("form_fields",),
     )
     assert len(units) == 1

@@ -45,6 +45,7 @@ from .strategy import (
     get_strategy,
     list_strategies,
     register_strategy,
+    register_strategy_file,
     resolve_strategy_id,
 )
 from .unit import Unit
@@ -82,6 +83,7 @@ __all__ = [
     "read_pdf",
     "redact_pdf",
     "register_strategy",
+    "register_strategy_file",
     "resolve_chrome_filter_flags",
     "resolve_strategy_id",
     "ReferencesRegionNotFoundError",

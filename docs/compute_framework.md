@@ -430,9 +430,17 @@ compute:
     row_args:
       path: applicationPdf
     args:
-      strategy: cam_panel_application.v1
+      strategy: ../forms/my_application_form.v1.yml   # local strategy file
       root: ../files
+      patterns:                                   # optional extra regex fields
+        scheme: 'Scheme \(([^)]*)\)'              # first capture group, else None
 ```
+
+`strategy` may be `auto`, a registered id, or a path to a strategy YAML file
+(resolved against the working directory, i.e. the review directory during a
+referia load). Corpus-specific form strategies live with the application, not
+in lynguine. `patterns` adds one field per named regex over the full text;
+names may not reuse built-in field names.
 
 | Situation | What happens (`refresh: false`) |
 |-----------|----------------------------------|

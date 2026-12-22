@@ -9,6 +9,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Strategy files and `patterns` for `form_fields`** ([CIP-0013](cip/cip0013.md)). `strategy:` accepts a path to a strategy YAML file, which is loaded and registered under its `id`. The `form_fields` engine takes `patterns:` (field name → regex) for extra fields, set in the strategy file or as a compute arg.
+
+### Removed
+
+- **`cam_panel_application.v1` is no longer a packaged strategy.** Applications keep their own form strategy file and pass its path as `strategy:`.
+
 - **OS keyring for the master key, persistent credential writes, and `lynguine-cred`** ([CIP-0026](cip/cip0026.md)). Optional extra `lynguine[keychain]` (`keyring` library). The master key resolves as constructor argument, then `LYNGUINE_MASTER_KEY`, then the OS credential store. Named secrets stay in `~/.lynguine/credentials/`. Console script `lynguine-cred` (also `python -m lynguine.security`) sets the master key and named credentials without a REPL.
 - **Pluggable tabular IO types** ([CIP-0019](cip/cip0019.md)).
   `register_io_type` lets packages outside lynguine implement `type:` for
