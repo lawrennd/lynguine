@@ -231,7 +231,7 @@ class DataObject:
         
         self.at = self._AtAccessor(self)
         self.iloc = self._IlocAccessor(self)
-        self.loc = self._locAccessor(self)
+        self.loc = self._LocAccessor(self)
         self._mapping_cache = {}
         log.debug(f"lynguine.assess.data.DataObject initialiser called.")
 

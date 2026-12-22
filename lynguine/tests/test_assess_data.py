@@ -1348,3 +1348,19 @@ def test_to_pandas_only_overlapping_columns_aligns_index():
     assert "score" in out.columns
     assert out.loc["a", "givenName"] == "Ada"
     assert pd.isna(out.loc["b", "score"])
+
+
+def test_bare_data_object_initialises_accessors():
+    """Bare DataObject instantiates _AtAccessor, _IlocAccessor, and _LocAccessor."""
+    obj = lynguine.assess.data.DataObject()
+    assert isinstance(obj.at, lynguine.assess.data.DataObject._AtAccessor)
+    assert isinstance(obj.iloc, lynguine.assess.data.DataObject._IlocAccessor)
+    assert isinstance(obj.loc, lynguine.assess.data.DataObject._LocAccessor)
+    assert obj._mapping_cache == {}
+
+    for accessor in (obj.at, obj.iloc, obj.loc):
+        with pytest.raises(NotImplementedError):
+            _ = accessor["a"]
+        with pytest.raises(NotImplementedError):
+            accessor["a"] = 1
+
