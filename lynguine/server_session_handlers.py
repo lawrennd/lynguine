@@ -303,7 +303,5 @@ def handle_session_operation(handler, session_manager, path: str, request_data: 
         handler.send_error_response(e, 404)
     except Exception as e:
         log.error(f"Error in session operation '{operation}': {e}")
-        import traceback
-        traceback.print_exc()
         handler.send_error_response(e, 500)
 

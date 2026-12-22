@@ -1,7 +1,7 @@
 ---
 id: "2026-12-22_review-stage1-bug-and-hygiene-fixes"
 title: "Fix DataObject._locAccessor typo, retire code-tests.py, and redact HTTP server tracebacks by default"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2026-12-22"
 last_updated: "2026-12-22"
@@ -30,13 +30,13 @@ Three concrete issues identified during external code review:
 
 ## Acceptance Criteria
 
-- [ ] `DataObject.__init__` instantiates `self._LocAccessor(self)` without raising `AttributeError`
-- [ ] Unit tests instantiate bare `DataObject` and verify `.at`, `.iloc`, and `.loc` exist and raise `NotImplementedError` on indexing
-- [ ] `code-tests.py` is removed from the repository
-- [ ] `LynguineHandler.send_error_response` omits `'traceback'` from HTTP JSON responses by default and logs sanitized tracebacks server-side via `SecureExceptionHandler`
-- [ ] `run_server(..., debug=True)` and `--debug` opt in to returning sanitized tracebacks in HTTP error responses for local debugging
-- [ ] `lynguine/server_session_handlers.py` no longer calls `traceback.print_exc()` directly
-- [ ] Unit tests cover both default (redacted) and `debug=True` server error payloads
+- [x] `DataObject.__init__` instantiates `self._LocAccessor(self)` without raising `AttributeError`
+- [x] Unit tests instantiate bare `DataObject` and verify `.at`, `.iloc`, and `.loc` exist and raise `NotImplementedError` on indexing
+- [x] `code-tests.py` is removed from the repository
+- [x] `LynguineHandler.send_error_response` omits `'traceback'` from HTTP JSON responses by default and logs sanitized tracebacks server-side via `SecureExceptionHandler`
+- [x] `run_server(..., debug=True)` and `--debug` opt in to returning sanitized tracebacks in HTTP error responses for local debugging
+- [x] `lynguine/server_session_handlers.py` no longer calls `traceback.print_exc()` directly
+- [x] Unit tests cover both default (redacted) and `debug=True` server error payloads
 
 ## Implementation Notes
 
@@ -54,3 +54,7 @@ Three concrete issues identified during external code review:
 ### 2026-12-22
 
 Task created with `In Progress` status on branch `fix/review-stage1-bugs-and-hygiene`.
+
+### 2026-12-22 (completed)
+
+Fixed `DataObject._LocAccessor` initialisation, removed `code-tests.py`, and updated `LynguineHandler.send_error_response` to sanitize error payloads, log sanitized tracebacks server-side, and omit `traceback` from HTTP responses unless `debug=True` / `--debug` is set. Added unit tests in `test_assess_data.py` and `test_server_http_confinement.py` (all 129 tests passing).

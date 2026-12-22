@@ -156,3 +156,45 @@ def test_handle_talk_field_missing_md_uses_sanitized_list(mocker):
     )
     assert result["value"] == "Fallback"
     from_cwd.assert_called_once_with(user_file=["ok.yml"], directory=".")
+
+
+def test_send_error_response_omits_traceback_by_default(mocker):
+    """Default error responses do not expose Python tracebacks to HTTP clients."""
+    handler = object.__new__(LynguineHandler)
+    send = mocker.patch.object(handler, "send_json_response")
+    log_err = mocker.patch("lynguine.server.log.error")
+
+    try:
+        raise ValueError("api_key=sk_secret_value_12345678901234567890")
+    except ValueError as err:
+        handler.send_error_response(err, 500)
+
+    send.assert_called_once()
+    payload, status = send.call_args[0]
+    assert status == 500
+    assert payload["status"] == "error"
+    assert payload["error_type"] == "ValueError"
+    assert "traceback" not in payload
+    assert "sk_secret_value_12345678901234567890" not in payload["error_message"]
+    log_err.assert_called_once()
+    assert "sk_secret_value_12345678901234567890" not in log_err.call_args[0][0]
+
+
+def test_send_error_response_includes_sanitized_traceback_when_debug_enabled(mocker):
+    """When server.debug is True, sanitized tracebacks are included for local troubleshooting."""
+    handler = object.__new__(LynguineHandler)
+    handler.server = type("DummyServer", (), {"debug": True})()
+    send = mocker.patch.object(handler, "send_json_response")
+    mocker.patch("lynguine.server.log.error")
+
+    try:
+        raise RuntimeError("api_key=sk_secret_value_12345678901234567890")
+    except RuntimeError as err:
+        handler.send_error_response(err, 500)
+
+    payload, status = send.call_args[0]
+    assert status == 500
+    assert "traceback" in payload
+    assert "RuntimeError" in payload["traceback"]
+    assert "sk_secret_value_12345678901234567890" not in payload["traceback"]
+
