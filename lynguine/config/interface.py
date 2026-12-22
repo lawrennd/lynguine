@@ -474,6 +474,16 @@ class Interface(_HConfig):
         "omit_nested_keys",
     )
 
+    _NON_INHERITED_WRITABLE_KEYS = (
+        "pack",
+        "cache",
+        "series_cache",
+        "parameter_cache",
+        "global_cache",
+        "writedata",
+        "writeseries",
+    )
+
     def _bind_data_directories(self, inherit_directory):
         """Resolve relative inherited data directories against inherit.directory.
 
@@ -537,7 +547,10 @@ class Interface(_HConfig):
                     return self._data["input"]
                 elif "input" not in self._data:
                     return self._parent["input"]
-                
+
+                self._validate_child_input_grain(
+                    self._parent["input"], self._data["input"]
+                )
                 log.debug(f"Appending contents of parent input to input.")
                 # stack the input horizontally.
                 mapping = {}
@@ -833,6 +846,55 @@ c        Expand the environment variables in the configuration.
         cls._merge_mapping_columns(out, mapping, columns)
         return out
 
+    @classmethod
+    def _validate_child_input_grain(cls, parent_input, child_input):
+        """Raise ValueError when a child input stacks onto a mismatched parent grain."""
+        if not isinstance(parent_input, dict) or not isinstance(child_input, dict):
+            return
+        parent_idx = cls._effective_spec_index(parent_input)
+        parent_singleton = "select" in parent_input
+        if child_input.get("type") == "hstack":
+            child_idx = cls._effective_spec_index(child_input)
+            specs = child_input.get("specifications") or []
+            all_foreign = bool(specs) and all(
+                isinstance(s, dict) and s.get("on", "index") != "index"
+                for s in specs
+            )
+            if (
+                not all_foreign
+                and parent_idx is not None
+                and child_idx is not None
+                and child_idx != parent_idx
+            ):
+                raise ValueError(
+                    f"Child interface 'input' grain (index={child_idx!r}) does not "
+                    f"match inherited parent 'input' grain (index={parent_idx!r}). "
+                    "Add 'input' to 'inherit.ignore' to replace parent input, use "
+                    "'inherit.along', or set 'on: <foreign_key>' on child 'input'."
+                )
+            return
+        if child_input.get("on", "index") != "index":
+            return
+        child_idx = cls._effective_spec_index(child_input)
+        child_singleton = "select" in child_input
+        idx_mismatch = (
+            parent_idx is not None
+            and child_idx is not None
+            and child_idx != parent_idx
+        )
+        singleton_mismatch = parent_singleton != child_singleton and (
+            parent_idx is not None or child_idx is not None
+        )
+        if idx_mismatch or singleton_mismatch:
+            raise ValueError(
+                f"Child interface 'input' grain (index={child_idx!r}"
+                f"{', select' if child_singleton else ''}) does not match inherited "
+                f"parent 'input' grain (index={parent_idx!r}"
+                f"{', select' if parent_singleton else ''}). Add 'input' to "
+                "'inherit.ignore' to replace parent input, use 'inherit.along', "
+                "or set 'on: <foreign_key>' on child 'input'."
+            )
+
     def _process_parent(self):
         """
         Process the parent interface to establish inheritance relationships.
@@ -881,6 +943,24 @@ c        Expand the environment variables in the configuration.
         )
 
         delete_from_parent = [k for k in ignore_keys if k in self._parent]
+        if not self._parent._writable:
+            for writable_key in self._NON_INHERITED_WRITABLE_KEYS:
+                if writable_key not in delete_from_parent:
+                    delete_from_parent.append(writable_key)
+            append_keys = set(self._data["inherit"].get("append") or [])
+            raw_reuse = self._data["inherit"].get("reuse")
+            reuse_keys = (
+                {raw_reuse}
+                if isinstance(raw_reuse, str)
+                else set(raw_reuse or [])
+            )
+            if (
+                (along is not None or "output" in ignore_keys)
+                and "compute" not in (append_keys | reuse_keys)
+                and "compute" not in delete_from_parent
+            ):
+                delete_from_parent.append("compute")
+
         composed_input = copy.deepcopy(parent_input)
         extra_constants_specs = []
         include_parent_series = True
@@ -972,6 +1052,7 @@ c        Expand the environment variables in the configuration.
             in_mapping, in_columns = self._extract_mapping_columns(right_spec)
             right_spec["on"] = fk
             right_spec["how"] = "left"
+            right_spec["validate"] = along.get("validate", "many_to_one")
             if "normalize" in along and along["normalize"] is not None:
                 right_spec["normalize"] = along["normalize"]
 
@@ -1092,6 +1173,11 @@ c        Expand the environment variables in the configuration.
 
         for key in delete_from_parent:
             self._detach_key_from_chain(self._parent, key)
+
+        if "input" in self._data and "input" in self._parent:
+            self._validate_child_input_grain(
+                self._parent["input"], self._data["input"]
+            )
 
     def _extract_review_write_fields(self, data=None):
         """
