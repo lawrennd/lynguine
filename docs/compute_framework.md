@@ -1573,6 +1573,37 @@ class MyCompute(Compute):
 7. **Performance**: Consider caching for expensive operations
 8. **Composability**: Design functions to work well with others in chains
 
+### Singleton Output Reduction and Cache Checkpoints
+
+Stages that aggregate tall `input` columns via `column_args` into corpus-level artefacts can declare `select:` alongside an explicit `index:` on `output` (or `cache`) without packing the tall table into a single wide row first (CIP-0028):
+
+```yaml
+inherit:
+  directory: .
+  filename: 02_embed.md
+
+output:
+  type: parquet
+  directory: .
+  filename: codebook.parquet
+  index: Name
+  select: corpus
+  columns:
+    - concern_centroids
+    - benefit_centroids
+
+compute:
+  - function: fit_codebook
+    field: [concern_centroids, benefit_centroids]
+    column_args:
+      embeddings: embedding
+      kinds: kind
+```
+
+`CustomDataFrame.from_flow` represents the `select:` store in memory as a `pd.Series` over its declared `columns` and writes a single row indexed by `(index, select)` on `save_flows()`. Downstream stages either consume the one-row artefact alone via `inherit: { ..., along: output }` or keep the tall `input` grain and broadcast the singleton artefact into `constants` via `inherit: { ..., along: input }`.
+
+For intermediate checkpoints during long batch runs, `CustomDataFrame.save_cache_flows()` persists only `cache` partitions and leaves `output`, `parameters`, `also_materialize`, and `pack` untouched on disk.
+
 ## See Also
 
 - [CustomDataFrame](modules/lynguine.assess)

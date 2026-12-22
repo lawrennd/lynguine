@@ -1,7 +1,7 @@
 ---
 id: "2026-12-22_cip0028-singleton-output-and-cache-flush"
 title: "CIP-0028 Phases 2–3: singleton output reduction (select) and save_cache_flows"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-22"
 last_updated: "2026-12-22"
@@ -27,11 +27,11 @@ Support singleton `output` (and `cache`) stores declared with explicit `index` a
 
 ## Acceptance Criteria
 
-- [ ] `output` (or `cache`) declaring `select: <row_key>` requires an explicit `index:` (`REQ-000C`), raising `ValueError` if `index` is absent.
-- [ ] `from_flow` initialises missing singleton stores (and missing `types["parameters"]` stores) as a `pd.Series` indexed by `columns` with `name=select` rather than allocating a DataFrame over `cdf.index`.
-- [ ] Existing singleton `output` files load the selected row as a `pd.Series`, support scalar `get_value` / `set_value` independent of `self._index` on a tall `input` frame, and round-trip cleanly through `save_flows()` via `_parameter_series_for_write` (parquet and YAML).
-- [ ] `CustomDataFrame.save_cache_flows()` persists only `types["cache"]` partitions and leaves `output`, `parameters`, `also_materialize`, and `pack` untouched.
-- [ ] End-to-end flow tests and documentation cover `inherit.along`, singleton `output`, and `save_cache_flows()`.
+- [x] `output` (or `cache`) declaring `select: <row_key>` requires an explicit `index:` (`REQ-000C`), raising `ValueError` if `index` is absent.
+- [x] `from_flow` initialises missing singleton stores (and missing `types["parameters"]` stores) as a `pd.Series` indexed by `columns` with `name=select` rather than allocating a DataFrame over `cdf.index`.
+- [x] Existing singleton `output` files load the selected row as a `pd.Series`, support scalar `get_value` / `set_value` independent of `self._index` on a tall `input` frame, and round-trip cleanly through `save_flows()` via `_parameter_series_for_write` (parquet and YAML).
+- [x] `CustomDataFrame.save_cache_flows()` persists only `types["cache"]` partitions and leaves `output`, `parameters`, `also_materialize`, and `pack` untouched.
+- [x] End-to-end flow tests and documentation cover `inherit.along`, singleton `output`, and `save_cache_flows()`.
 
 ## Implementation Notes
 
@@ -48,3 +48,4 @@ Support singleton `output` (and `cache`) stores declared with explicit `index` a
 ### 2026-12-22
 
 Task created upon acceptance of CIP-0028; status set to Ready.
+Implemented in `lynguine/assess/data.py` with flow tests in `lynguine/tests/test_singleton_output_reduce.py` and documentation in `docs/getting_started/stacking.rst` and `docs/compute_framework.md`; status set to Completed.

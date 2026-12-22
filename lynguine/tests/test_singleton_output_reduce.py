@@ -1,0 +1,298 @@
+"""Tests for CIP-0028 singleton ``output`` reduction (``select:``) and ``save_cache_flows``."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+
+from lynguine.assess.compute import Compute
+from lynguine.assess.data import CustomDataFrame
+from lynguine.config.interface import Interface
+
+
+def _write_yaml(path: Path, payload) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        yaml.safe_dump(payload, handle, sort_keys=False)
+
+
+def _load_iface(tmp_path: Path, filename: str) -> Interface:
+    return Interface.from_file(
+        user_file=filename,
+        directory=str(tmp_path),
+        allowed_roots=[str(tmp_path)],
+    )
+
+
+class _ReduceCompute(Compute):
+    def _compute_functions_list(self):
+        base = super()._compute_functions_list()
+        base.append(
+            {
+                "name": "toy_cluster_summary",
+                "function": self._toy_cluster_summary,
+                "default_args": {},
+                "docstr": "Summarise tall phrase columns into corpus-level outputs.",
+            }
+        )
+        return base
+
+    @staticmethod
+    def _toy_cluster_summary(embeddings, phrases, kinds, k=2):
+        mat = np.vstack([np.asarray(v, dtype=np.float32) for v in embeddings])
+        centroids = [
+            mat[: len(mat) // 2].mean(axis=0).astype(np.float32).tolist(),
+            mat[len(mat) // 2 :].mean(axis=0).astype(np.float32).tolist(),
+        ]
+        n_phrases = int(len(list(phrases)) + int(k) * 0)
+        counts = {
+            "concern": int(sum(1 for x in kinds if x == "concern")),
+            "benefit": int(sum(1 for x in kinds if x == "benefit")),
+            "k": int(k),
+            "n_phrases": len(list(phrases)),
+        }
+        return centroids, n_phrases, counts
+
+
+def test_singleton_output_requires_explicit_index(tmp_path: Path):
+    _write_yaml(
+        tmp_path / "phrases.yml",
+        [{"phrase_id": "p1", "phrase": "hello"}],
+    )
+    _write_yaml(
+        tmp_path / "bad_reduce.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "phrases.yml", "index": "phrase_id"},
+            "output": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "codebook.parquet",
+                "select": "corpus",
+                "columns": ["summary"],
+            },
+        },
+    )
+
+    iface = _load_iface(tmp_path, "bad_reduce.yml")
+    with pytest.raises(ValueError, match="index"):
+        CustomDataFrame.from_flow(iface)
+
+
+def test_tall_input_reduces_to_singleton_parquet_and_composes_downstream(tmp_path: Path):
+    tall = pd.DataFrame(
+        [
+            {
+                "phrase_id": f"p{i}",
+                "phrase": f"phrase {i}",
+                "kind": "concern" if i % 2 == 0 else "benefit",
+                "embedding": np.array([float(i), float(i + 1), 0.5], dtype=np.float32),
+            }
+            for i in range(12)
+        ]
+    ).set_index("phrase_id")
+    tall.to_parquet(tmp_path / "embeds.parquet")
+
+    _write_yaml(
+        tmp_path / "params.yml",
+        [{"index": "pub-dialogue-v1", "n_vq": 4}],
+    )
+    _write_yaml(
+        tmp_path / "02_embed.yml",
+        {
+            "input": {"type": "parquet", "directory": ".", "filename": "embeds.parquet", "index": "phrase_id"},
+        },
+    )
+    _write_yaml(
+        tmp_path / "03_cluster.yml",
+        {
+            "inherit": {"directory": ".", "filename": "02_embed.yml"},
+            "parameters": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "params.yml",
+                "index": "index",
+                "select": "pub-dialogue-v1",
+            },
+            "output": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "codebook.parquet",
+                "index": "Name",
+                "select": "corpus",
+                "columns": ["centroids", "n_phrases", "cluster_counts"],
+            },
+            "compute": [
+                {
+                    "function": "toy_cluster_summary",
+                    "field": ["centroids", "n_phrases", "cluster_counts"],
+                    "refresh": True,
+                    "column_args": {
+                        "embeddings": "embedding",
+                        "phrases": "phrase",
+                        "kinds": "kind",
+                    },
+                    "row_args": {"k": "n_vq"},
+                }
+            ],
+        },
+    )
+
+    cluster_iface = _load_iface(tmp_path, "03_cluster.yml")
+    cdf = CustomDataFrame.from_flow(cluster_iface, compute_cls=_ReduceCompute)
+    assert len(cdf.index) == 12
+    assert list(cdf.index[:3]) == ["p0", "p1", "p2"]
+
+    # Run column_args reduction while focused on an arbitrary tall row.
+    cdf.set_index("p5")
+    cdf.compute.run(cdf, cluster_iface)
+
+    assert cdf.get_value_column("n_phrases") == 12
+    assert cdf.get_value_column("cluster_counts") == {
+        "concern": 6,
+        "benefit": 6,
+        "k": 4,
+        "n_phrases": 12,
+    }
+    assert len(cdf.get_value_column("centroids")) == 2
+    assert len(cdf.get_value_column("centroids")[0]) == 3
+
+    cdf.save_flows()
+
+    # On-disk codebook.parquet has exactly 1 row indexed by Name == "corpus".
+    saved = pd.read_parquet(tmp_path / "codebook.parquet")
+    assert len(saved) == 1
+    assert saved.index.name == "Name" or "Name" in saved.columns
+
+    # Reloading 03_cluster restores singleton output values across all tall rows.
+    reloaded = CustomDataFrame.from_flow(cluster_iface, compute_cls=_ReduceCompute)
+    reloaded.set_index("p0")
+    assert int(reloaded.get_value_column("n_phrases")) == 12
+    assert len(reloaded.get_value_column("centroids")) == 2
+    assert json.loads(reloaded.get_value_column("cluster_counts"))["n_phrases"] == 12
+
+    # Inheriting 03_cluster without `along` raises because output is singleton vs tall input.
+    _write_yaml(
+        tmp_path / "04_bad.yml",
+        {"inherit": {"directory": ".", "filename": "03_cluster.yml"}},
+    )
+    with pytest.raises(ValueError, match="along"):
+        _load_iface(tmp_path, "04_bad.yml")
+
+    # 04_grain: `along: output` loads only the 1-row codebook (even if embeds.parquet is deleted!).
+    _write_yaml(
+        tmp_path / "04_grain.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "03_cluster.yml",
+                "along": "output",
+            },
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "taxonomy.yml",
+                "index": "Name",
+                "columns": ["lens_note"],
+            },
+        },
+    )
+    embeds_backup = tmp_path / "embeds.parquet.bak"
+    (tmp_path / "embeds.parquet").rename(embeds_backup)
+    try:
+        grain_iface = _load_iface(tmp_path, "04_grain.yml")
+        grain_cdf = CustomDataFrame.from_flow(grain_iface)
+        assert list(grain_cdf.index) == ["corpus"]
+        grain_cdf.set_index("corpus")
+        assert int(grain_cdf.get_value_column("n_phrases")) == 12
+        assert len(grain_cdf.get_value_column("centroids")) == 2
+    finally:
+        embeds_backup.rename(tmp_path / "embeds.parquet")
+
+    # 06_distance: `along: input` keeps the 12 phrase rows and broadcasts codebook as constants.
+    _write_yaml(
+        tmp_path / "06_distance.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "03_cluster.yml",
+                "along": "input",
+            },
+            "output": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "distances.parquet",
+                "index": "Name",
+                "select": "corpus",
+                "columns": ["jsd"],
+            },
+        },
+    )
+    dist_iface = _load_iface(tmp_path, "06_distance.yml")
+    dist_cdf = CustomDataFrame.from_flow(dist_iface)
+    assert len(dist_cdf.index) == 12
+    dist_cdf.set_index("p9")
+    assert dist_cdf.get_value_column("phrase") == "phrase 9"
+    assert int(dist_cdf.get_value_column("n_vq")) == 4
+    assert int(dist_cdf.get_value_column("n_phrases")) == 12
+    assert len(dist_cdf.get_value_column("centroids")) == 2
+    assert not dist_cdf.ismutable("centroids")
+
+
+def test_save_cache_flows_writes_only_cache(tmp_path: Path):
+    _write_yaml(
+        tmp_path / "units.yml",
+        [{"unit_id": "u1", "text": "alpha"}, {"unit_id": "u2", "text": "beta"}],
+    )
+    _write_yaml(
+        tmp_path / "params.yml",
+        [{"index": "default", "temperature": 0.0}],
+    )
+    _write_yaml(
+        tmp_path / "flow.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "units.yml", "index": "unit_id"},
+            "parameters": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "params.yml",
+                "index": "index",
+                "select": "default",
+            },
+            "cache": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "cache.yml",
+                "index": "unit_id",
+                "columns": ["_draft"],
+            },
+            "output": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "out.parquet",
+                "index": "unit_id",
+                "columns": ["final"],
+            },
+        },
+    )
+
+    iface = _load_iface(tmp_path, "flow.yml")
+    cdf = CustomDataFrame.from_flow(iface)
+    params_mtime_before = (tmp_path / "params.yml").stat().st_mtime_ns
+
+    cdf.set_index("u1")
+    cdf.set_value_column("draft-one", "_draft")
+    cdf.set_value_column("final-one", "final")
+    cdf.save_cache_flows()
+
+    assert (tmp_path / "cache.yml").exists()
+    assert not (tmp_path / "out.parquet").exists()
+    assert (tmp_path / "params.yml").stat().st_mtime_ns == params_mtime_before
+
+    # Full save_flows still writes output afterwards.
+    cdf.save_flows()
+    assert (tmp_path / "out.parquet").exists()

@@ -2821,10 +2821,11 @@ def read_hstack(details):
             final_df = df
         else:
             if specs['on'] == 'index':
-                # Make the column specifided in the specs "index" field the index of the frame.
-                if "index" in specs:
+                # Make the column specified in the specs "index" field the index of the frame
+                # when it is not already the DataFrame index (e.g. parquet stores index metadata).
+                if "index" in specs and specs['index'] in df.columns:
                     df.set_index(specs['index'], inplace=True)
-                if "index" in details:
+                if "index" in details and details['index'] in final_df.columns:
                     final_df.set_index(details['index'], inplace=True)
                 df = _drop_join_suffix_collisions(
                     final_df, df, specs['lsuffix'], specs['rsuffix']
@@ -2851,6 +2852,27 @@ def read_hstack(details):
                     final_df.reset_index(drop=True, inplace=True)
                 
             else:
+                # Foreign-key merge (CIP-0028): pd.merge resets the left index, so
+                # materialise details['index'] or join keys currently stored on index.
+                if (
+                    "index" in details
+                    and details['index'] not in final_df.columns
+                    and final_df.index.name == details['index']
+                ):
+                    final_df = final_df.reset_index()
+                if (
+                    specs['on'] not in final_df.columns
+                    and final_df.index.name == specs['on']
+                ):
+                    final_df = final_df.reset_index()
+                elif specs['on'] in final_df.columns and final_df.index.name == specs['on']:
+                    final_df = final_df.copy()
+                    final_df.index.name = None
+                if specs['on'] not in df.columns and df.index.name == specs['on']:
+                    df = df.reset_index()
+                elif specs['on'] in df.columns and df.index.name == specs['on']:
+                    df = df.copy()
+                    df.index.name = None
                 right = _drop_merge_suffix_collisions(
                     final_df, df, specs['on'], specs['lsuffix'], specs['rsuffix']
                 )

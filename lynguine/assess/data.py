@@ -330,12 +330,26 @@ class DataObject:
         if column is None:
             return None
         typ = self._col_source(column)
-        if typ not in self._d or column not in self._d[typ].columns:
+        if typ not in self._d:
             log.warning(
                 f'No column "{column}" available in store type "{typ}" for get_column_values.'
             )
             return None
-        return self._d[typ][column]
+        store = self._d[typ]
+        if isinstance(store, pd.Series):
+            if column not in store.index:
+                log.warning(
+                    f'No column "{column}" available in singleton store type "{typ}" for get_column_values.'
+                )
+                return None
+            val = store[column]
+            return pd.Series([val] * len(self.index), index=self.index, name=column, dtype=object)
+        if column not in store.columns:
+            log.warning(
+                f'No column "{column}" available in store type "{typ}" for get_column_values.'
+            )
+            return None
+        return store[column]
         
     def get_index(self) -> int:
         """
@@ -582,6 +596,14 @@ class DataObject:
                 return True
         return False
         
+    def _is_singleton_store(self, typ) -> bool:
+        """Return True if ``typ`` is backed by a rowless/singleton ``pd.Series``."""
+        if typ in self.types["parameters"]:
+            return True
+        if typ in self._d and isinstance(self._d[typ], pd.Series):
+            return True
+        return False
+
     def _col_source(self, column):
         """
         Return the source of a column.
@@ -589,7 +611,7 @@ class DataObject:
         :param column: The column to check.
         """
         for typ, data in self._d.items():
-            if typ in self.types["parameters"]:
+            if self._is_singleton_store(typ):
                 if column in data.index:
                     return typ
             elif column in data.columns:
@@ -761,16 +783,27 @@ class DataObject:
         index = self.get_index()
         
         if not self.isseries(col):
-            self.at[index, col] = value
-            if col not in self._column_name_map and is_valid_var(col):
-                self.update_name_column_map(name=col, column=col)
-            # Keep the sub-DataFrame in sync with the main DataFrame.
-            # `self.at` writes to pandas' internal blocks but not to
-            # `self._d[typ]` (a separate object created by _distribute_data).
-            # Without this, save_flows reads stale values from self._d.
             typ = self._col_source(col)
-            if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
-                self._d[typ].at[index, col] = value
+            if typ is not None and typ in self._d and isinstance(self._d[typ], pd.Series):
+                if not self.ismutable(col):
+                    raise KeyError(
+                        f"Column \"{col}\" is immutable and cannot be modified."
+                    )
+                updated = self._d[typ].copy().astype(object)
+                updated.at[col] = value
+                self._d[typ] = updated
+                if col not in self._column_name_map and is_valid_var(col):
+                    self.update_name_column_map(name=col, column=col)
+            else:
+                self.at[index, col] = value
+                if col not in self._column_name_map and is_valid_var(col):
+                    self.update_name_column_map(name=col, column=col)
+                # Keep the sub-DataFrame in sync with the main DataFrame.
+                # `self.at` writes to pandas' internal blocks but not to
+                # `self._d[typ]` (a separate object created by _distribute_data).
+                # Without this, save_flows reads stale values from self._d.
+                if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
+                    self._d[typ].at[index, col] = value
         else:
             if self._selector is None:
                 raise ValueError("A set_value() attempted when selector not set for a series column.")
@@ -841,9 +874,12 @@ class DataObject:
 
         df = self._d[typ]
 
-        # Don't allow adding a row if the type is parameters
-        if typ in self.types["parameters"]:
-            errmsg = "Cannot add row to parameters type. Use set_value() to modify parameters."
+        # Don't allow adding a row if the type is a singleton/parameters store
+        if self._is_singleton_store(typ):
+            if typ in self.types["parameters"]:
+                errmsg = "Cannot add row to parameters type. Use set_value() to modify parameters."
+            else:
+                errmsg = "Cannot add row to singleton store type. Use set_value() to modify."
             log.error(errmsg)
             raise ValueError(errmsg)
 
@@ -1473,6 +1509,13 @@ class DataObject:
                     _materialise_remote(read_item, interface)
                 if key not in cls.types["input"]: # allow creation of non-inputs if they don't exist
                     if isinstance(item, dict):
+                        if "select" in item and key not in cls.types["parameters"]:
+                            idx_spec = item.get("index")
+                            if not isinstance(idx_spec, str) or not idx_spec.strip():
+                                raise ValueError(
+                                    f"Singleton store '{key}' declaring 'select' must also "
+                                    "declare an explicit non-empty string 'index' column name."
+                                )
                         if access.io.data_exists(item):
                             newdf = cdf._finalize_df(*access.io.read_data(item))
                         else:
@@ -1484,43 +1527,132 @@ class DataObject:
                                     columns = interface.get_cache_columns()
                                 elif key in cls.types["output"]:
                                     columns = interface.get_output_columns()
+                                elif key in cls.types["parameters"]:
+                                    columns = []
                                 else:
                                     raise ValueError(
                                         f"Unrecognised key type \"{key}\". Valid data types are \"{', '.join(cls.valid_data_types())}\"."
                                     )
-                            newdf = pd.DataFrame(index=cdf.index, columns=columns)
-                            # Creating from cdf.index can leave index.name None
-                            # (e.g. empty RangeIndex); name it from the flow
-                            # config so save_flows does not write column "0".
-                            if newdf.index.name is None and "index" in item:
-                                idx = item["index"]
-                                newdf.index.name = (
-                                    idx["name"] if isinstance(idx, dict) else idx
+                            if key in cls.types["parameters"] or "select" in item:
+                                newdf = pd.Series(
+                                    {col: None for col in columns},
+                                    dtype=object,
+                                    name=item.get("select", key),
                                 )
+                            else:
+                                newdf = pd.DataFrame(index=cdf.index, columns=columns)
+                                # Creating from cdf.index can leave index.name None
+                                # (e.g. empty RangeIndex); name it from the flow
+                                # config so save_flows does not write column "0".
+                                if newdf.index.name is None and "index" in item:
+                                    idx = item["index"]
+                                    newdf.index.name = (
+                                        idx["name"] if isinstance(idx, dict) else idx
+                                    )
                             
                     else:
                         raise ValueError(
                             f"Item data descriptions must be in the form of a dictionary unless they are of type \"input\", when a list is valid and implies an \"hstack\" type is needed. The type of item you have provided for the key \"{key}\" is \"{type(item)}\"."
                         )
                 else:
-                    newdf = cdf._finalize_df(
-                        *access.io.read_data(read_item), strict_columns=False
-                    )
+                    if (
+                        key in cls.types["parameters"]
+                        and isinstance(read_item, dict)
+                        and read_item.get("type") == "hstack"
+                        and isinstance(read_item.get("specifications"), list)
+                        and any(
+                            isinstance(s, dict) and "select" in s
+                            for s in read_item["specifications"]
+                        )
+                    ):
+                        merged_vals = {}
+                        for sub_spec in read_item["specifications"]:
+                            if not isinstance(sub_spec, dict):
+                                continue
+                            sub_copy = dict(sub_spec)
+                            if (
+                                "base_directory" not in sub_copy
+                                and "base_directory" in read_item
+                            ):
+                                sub_copy["base_directory"] = read_item["base_directory"]
+                            _stamp_path_roots(sub_copy, interface)
+                            sub_df = cdf._finalize_df(
+                                *access.io.read_data(sub_copy), strict_columns=False
+                            )
+                            if isinstance(sub_df, pd.DataFrame):
+                                if "select" in sub_copy and sub_copy["select"] in sub_df.index:
+                                    sel_row = sub_df.loc[sub_copy["select"]]
+                                    sub_ds = (
+                                        sel_row.iloc[-1]
+                                        if isinstance(sel_row, pd.DataFrame)
+                                        else sel_row
+                                    )
+                                elif len(sub_df) == 1:
+                                    sub_ds = sub_df.iloc[0]
+                                else:
+                                    continue
+                            elif isinstance(sub_df, pd.Series):
+                                sub_ds = sub_df
+                            else:
+                                continue
+                            for col_name, col_val in sub_ds.items():
+                                if col_name not in merged_vals:
+                                    merged_vals[col_name] = col_val
+                        if "mapping" in read_item and isinstance(read_item["mapping"], dict):
+                            for mname, mcol in read_item["mapping"].items():
+                                cdf.update_name_column_map(column=mcol, name=mname)
+                        newdf = pd.Series(merged_vals, dtype=object, name=key)
+                    else:
+                        newdf = cdf._finalize_df(
+                            *access.io.read_data(read_item), strict_columns=False
+                        )
 
-                if key in cls.types["parameters"]:
-                    log.debug(f"Adding parameter type with key \"{key}\".")
-                    # If select is listed choose only the row of the data frame.
-                    if "select" in item:
-                        # Select the data from the dataframe.
-                        log.debug(f"Selecting item with index \"{item['select']}\" for the parameter type \"{key}\".")
-                        newds = newdf.loc[item["select"]]
-                        newdf = newds
-                    elif isinstance(newdf, pd.DataFrame) and len(newdf) == 1:
-                        # Convert single-row DataFrame to Series for parameters
-                        log.debug(f"Converting single-row DataFrame to Series for parameter type \"{key}\".")
-                        newdf = newdf.iloc[0] 
+                is_singleton_spec = key in cls.types["parameters"] or (
+                    key not in cls.types["input"]
+                    and isinstance(item, dict)
+                    and "select" in item
+                )
+                if is_singleton_spec:
+                    log.debug(f"Adding singleton/parameter type with key \"{key}\".")
+                    if isinstance(newdf, pd.DataFrame):
+                        if isinstance(item, dict) and "select" in item:
+                            sel_key = item["select"]
+                            log.debug(
+                                f"Selecting item with index \"{sel_key}\" for singleton type \"{key}\"."
+                            )
+                            if sel_key in newdf.index:
+                                selected = newdf.loc[sel_key]
+                                newds = (
+                                    selected.iloc[-1]
+                                    if isinstance(selected, pd.DataFrame)
+                                    else selected
+                                )
+                                newdf = newds.copy().astype(object)
+                                newdf.name = sel_key
+                            else:
+                                cols = list(newdf.columns)
+                                newdf = pd.Series(
+                                    {col: None for col in cols},
+                                    dtype=object,
+                                    name=sel_key,
+                                )
+                        elif len(newdf) == 1:
+                            log.debug(
+                                f"Converting single-row DataFrame to Series for parameter type \"{key}\"."
+                            )
+                            newdf = newdf.iloc[0]
+                    if (
+                        isinstance(newdf, pd.Series)
+                        and isinstance(item, dict)
+                        and "columns" in item
+                    ):
+                        missing_cols = [c for c in item["columns"] if c not in newdf.index]
+                        if missing_cols:
+                            newdf = newdf.copy().astype(object)
+                            for col in missing_cols:
+                                newdf.at[col] = None
 
-                if key not in cls.types["series"] and key not in cls.types["parameters"]:
+                if key not in cls.types["series"] and not isinstance(newdf, pd.Series):
                     # Remove duplicates in newdf index
                     if not newdf.index.is_unique:
                         # Extract the names of duplicate rows.
@@ -1975,17 +2107,17 @@ class DataObject:
         )
         access.io.write_data(write_df, details)
 
-    def save_flows(self):
-        """
-        Save output, cache, and parameter stores, then the pack store.
-        """
+    def _save_flow_types(
+        self,
+        candidate_types,
+        *,
+        write_pack: bool = True,
+        write_also_materialize: bool = True,
+    ):
+        """Persist the selected non-input flow partitions to their configured stores."""
         write_types = []
         seen = set()
-        for typ in (
-            list(self.types["output"])
-            + list(self.types["cache"])
-            + list(self.types["parameters"])
-        ):
+        for typ in candidate_types:
             if typ in seen:
                 continue
             seen.add(typ)
@@ -2001,7 +2133,7 @@ class DataObject:
                 continue
             if isinstance(details, dict):
                 details = dict(details)
-            if typ in self.types["parameters"] and isinstance(df, pd.Series):
+            if isinstance(df, pd.Series):
                 write_df = self._parameter_series_for_write(df, details)
                 details["keep_nulls"] = True
             else:
@@ -2013,11 +2145,34 @@ class DataObject:
             if isinstance(details, dict) and "also_materialize" in details:
                 also_spec = details.pop("also_materialize")
             access.io.write_data(write_df, details)
-            if also_spec is not None:
+            if write_also_materialize and also_spec is not None:
                 parent = dict(details)
                 parent["also_materialize"] = also_spec
                 self._write_also_materialize(parent)
-        self._write_pack_store()
+        if write_pack:
+            self._write_pack_store()
+
+    def save_flows(self):
+        """
+        Save output, cache, and parameter stores, then the pack store.
+        """
+        self._save_flow_types(
+            list(self.types["output"])
+            + list(self.types["cache"])
+            + list(self.types["parameters"]),
+            write_pack=True,
+            write_also_materialize=True,
+        )
+
+    def save_cache_flows(self):
+        """
+        Save only cache partitions without writing output, parameters, or pack stores.
+        """
+        self._save_flow_types(
+            list(self.types["cache"]),
+            write_pack=False,
+            write_also_materialize=False,
+        )
     
     def sort_values(self, *args, inplace=False, **kwargs):
         """
@@ -2374,7 +2529,7 @@ class DataObject:
         """
         all_dtypes = {}
         for df_name, df in self._d.items():
-            if df_name in self.types["parameters"]:
+            if self._is_singleton_store(df_name):
                 # the data should be a series
                 for col in df.index:
                     all_dtypes[col] = df.dtype
@@ -2427,7 +2582,7 @@ class DataObject:
         """
         columns = []
         for typ, data in self._d.items():
-            if typ in self.types["parameters"]:
+            if self._is_singleton_store(typ):
                 columns += list(data.index)
             else:
                 columns += list(data.columns)
@@ -2441,19 +2596,18 @@ class DataObject:
         :return: Index object containing the row labels.
         """
 
-        # Take index from first entry in _d that is not a "parameters" entry
+        # Take index from first entry in _d that is not a singleton/"parameters" entry
         # Note that if first entry is a "series" entry, then index will likely be duplicated
-        parameters = False
         for typ, data in self._d.items():
-            if typ in self.types["input"] and typ not in self.types["parameters"]:
+            if typ in self.types["input"] and not self._is_singleton_store(typ):
                 return data.index
 
         for typ, data in self._d.items():
-            if typ in self.types["output"] and typ not in self.types["parameters"] and typ not in self.types["series"]:
+            if typ in self.types["output"] and not self._is_singleton_store(typ) and typ not in self.types["series"]:
                 return data.index
 
         for typ, data in self._d.items():
-            if typ in self.types["cache"] and typ not in self.types["parameters"] and typ not in self.types["series"]:
+            if typ in self.types["cache"] and not self._is_singleton_store(typ) and typ not in self.types["series"]:
                 return data.index
 
         for typ, data in self._d.items():
@@ -3388,8 +3542,8 @@ class CustomDataFrame(DataObject):
                 typ = self._data_object.coltype(col_label)
                 data = self._data_object._d[typ] 
                 log.debug(f"Column \"{col_label}\" is of type \"{typ}\".")
-                if typ in self._data_object.types["parameters"]:
-                    log.debug(f"Column \"{col_label}\" is of type \"{typ}\". Returning global value.")
+                if self._data_object._is_singleton_store(typ):
+                    log.debug(f"Column \"{col_label}\" is of singleton type \"{typ}\". Returning global value.")
                     return data.at[col_label]
                 else:
                     # Is row already present in relevant _d
@@ -3443,6 +3597,11 @@ class CustomDataFrame(DataObject):
                         f"Cannot modify individual elements in 'parameters' type data."
                     )
                 data = self._data_object._d[typ]
+                if isinstance(data, pd.Series):
+                    updated = data.copy().astype(object)
+                    updated.at[col_label] = value
+                    self._data_object._d[typ] = updated
+                    return
                 if isinstance(data, pd.DataFrame) and col_label not in data.columns:
                     data[col_label] = None
                 if isinstance(data, pd.DataFrame) and row_label not in data.index:
@@ -3528,8 +3687,8 @@ class CustomDataFrame(DataObject):
                 if not isinstance(col_key, (list, tuple, slice, pd.Index)):
                     col_key = [col_key]
 
-                # Handle "parameters" data
-                if typ in self._data_object.types["parameters"]:
+                # Handle singleton / "parameters" data
+                if self._data_object._is_singleton_store(typ):
                     selected_cols = (
                         [col for col in col_key if col in data.index]
                         if isinstance(col_key, (list, tuple, pd.Index))
@@ -3620,8 +3779,9 @@ class CustomDataFrame(DataObject):
                 if len(rel_col) == 0:
                     continue
 
-                if typ in self._data_object.types["parameters"]:
-                    # Ensure that provided values for 'parameters' are identical across all rows
+                if self._data_object._is_singleton_store(typ):
+                    # Ensure that provided values for 'parameters'/singleton stores are identical across rows
+                    data = data.copy().astype(object)
                     for col in rel_col:
                         if isinstance(value, pd.DataFrame) and not all(
                             value[col].iloc[0] == v for v in value[col]
@@ -3629,12 +3789,14 @@ class CustomDataFrame(DataObject):
                             raise ValueError(
                                 "Non-identical values provided for 'parameters' type data"
                             )
-                        elif not all(value[0] == v for v in value):
+                        elif isinstance(value, (list, tuple, pd.Series, np.ndarray)) and not all(
+                            value[0] == v for v in value
+                        ):
                             raise ValueError(
                                 "Non-identical values provided for 'parameters' type data"
                             )
 
-                        # Setting values for 'parameters' type data
+                        # Setting values for 'parameters'/singleton type data
                         data[col] = (
                             value[col].iloc[0]
                             if isinstance(value, pd.DataFrame)
@@ -3800,7 +3962,7 @@ class CustomDataFrame(DataObject):
         """
         df1 = None
         for typ, data in self._d.items():
-            if typ in self.types["parameters"]:
+            if self._is_singleton_store(typ):
                 if df1 is None:
                     ind = data.index.name if data.index.name is not None else 0
                     df1 = pd.DataFrame(index=self.index)

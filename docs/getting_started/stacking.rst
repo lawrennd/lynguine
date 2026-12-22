@@ -94,7 +94,41 @@ Identity columns such as ``crsid`` or ``givenName`` often appear on more
 than two sources. The first occurrence is kept. Later copies are not
 suffixed again and are not merged in.
 
-See :meth:`lynguine.access.io.read_hstack` and
+Inheriting across grain changes (``inherit.along``)
+---------------------------------------------------
+
+When a child interface inherits a parent whose ``output`` shares the
+same primary index as its ``input``, omitting ``along`` stacks the
+parent's ``input`` and ``output`` on that shared index. When the
+parent's ``output`` changes grain (via ``explode``, ``pack``, singleton
+``select``, or a different ``index``), lynguine raises ``ValueError``
+unless the child names an explicit key morphism under ``inherit.along``
+(CIP-0028):
+
+* ``along: output`` promotes only the parent's ``output`` at its new
+  index, stripping write-time reshape directives (``explode``,
+  ``pack``, ``also_materialize``, ``omit_nested_keys``, and ``select``).
+* ``along: {key: <foreign_key>}`` (with optional ``normalize:
+  casefold``) promotes the parent's ``output`` on the left and merges
+  the parent's ``input`` on ``<foreign_key>`` (``how: left``) on the
+  right. ``read_hstack`` materialises ``<foreign_key>`` automatically
+  when a right-hand parquet or YAML store holds that column on its
+  index.
+* ``along: input`` retains the parent's tall ``input`` grain and
+  promotes a singleton parent ``output`` (``select:``) into
+  ``constants``.
+* ``along: pack`` promotes a legacy parent ``pack`` store as ``input``.
+
+.. code-block:: yaml
+
+   inherit:
+     directory: .
+     filename: 02_phrases.md
+     along:
+       key: unit_id
+
+See :meth:`lynguine.access.io.read_hstack`,
+:class:`lynguine.config.interface.Interface`, and
 :meth:`lynguine.assess.data.CustomDataFrame.to_pandas`.
 Column types and mappings are covered in
 :doc:`column_management`.
