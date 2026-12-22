@@ -27,6 +27,7 @@ from lynguine.log import Logger
 from lynguine.session_manager import SessionManager
 from lynguine import server_session_handlers
 from lynguine import server_interface_handlers
+from lynguine.security.secure_logging import SecureExceptionHandler
 
 
 class LynguineHTTPServer(HTTPServer):
@@ -39,12 +40,16 @@ class LynguineHTTPServer(HTTPServer):
     """
 
     allow_reuse_address = True
+    debug: bool = False
 
 # Create logger instance
 log = Logger(name="lynguine.server", level="info", filename="lynguine-server.log")
 
 # Global reference for cleanup
 _lockfile_path = None
+
+# Module-level debug fallback when LynguineHandler is exercised without a server instance
+_server_debug: bool = False
 
 # Server start time (set at module import; used for uptime calculation)
 _server_start_time: float = __import__('time').time()
@@ -280,13 +285,21 @@ class LynguineHandler(BaseHTTPRequestHandler):
         self.wfile.write(response_json.encode('utf-8'))
     
     def send_error_response(self, error: Exception, status_code: int = 500):
-        """Send an error response"""
+        """Send an error response, omitting tracebacks unless debug mode is enabled."""
+        sanitizer = SecureExceptionHandler()
+        raw_tb = traceback.format_exc()
+        sanitized_tb = sanitizer.sanitize_traceback(raw_tb)
+        if sys.exc_info()[0] is not None:
+            log.error(f"Server error ({status_code}):\n{sanitized_tb}")
         error_data = {
             'status': 'error',
             'error_type': type(error).__name__,
-            'error_message': str(error),
-            'traceback': traceback.format_exc()
+            'error_message': sanitizer.sanitize_text(str(error)),
         }
+        server_obj = getattr(self, 'server', None)
+        debug_enabled = getattr(server_obj, 'debug', _server_debug)
+        if debug_enabled:
+            error_data['traceback'] = sanitized_tb
         self.send_json_response(error_data, status_code)
     
     def do_POST(self):
@@ -648,7 +661,12 @@ class LynguineHandler(BaseHTTPRequestHandler):
             self.send_error_response(e)
 
 
-def run_server(host: str = '127.0.0.1', port: int = 8765, idle_timeout: int = 0):
+def run_server(
+    host: str = '127.0.0.1',
+    port: int = 8765,
+    idle_timeout: int = 0,
+    debug: bool = False,
+):
     """
     Start the lynguine HTTP server
     
@@ -658,6 +676,7 @@ def run_server(host: str = '127.0.0.1', port: int = 8765, idle_timeout: int = 0)
     :param host: Host address to bind to (default: 127.0.0.1 for localhost only)
     :param port: Port number to listen on (default: 8765)
     :param idle_timeout: Seconds of inactivity before auto-shutdown (0 = disabled)
+    :param debug: Include sanitized tracebacks in HTTP JSON error responses (default: False)
     :raises RuntimeError: If port is already in use
     """
     # Check if port is already in use
@@ -697,6 +716,9 @@ def run_server(host: str = '127.0.0.1', port: int = 8765, idle_timeout: int = 0)
     
     server_address = (host, port)
     httpd = LynguineHTTPServer(server_address, LynguineHandler)
+    httpd.debug = bool(debug)
+    global _server_debug
+    _server_debug = bool(debug)
     
     # Setup idle timeout if enabled
     global _idle_timeout_manager
@@ -757,6 +779,7 @@ def run_server(host: str = '127.0.0.1', port: int = 8765, idle_timeout: int = 0)
         log.info("Server stopped by user")
     finally:
         # Cleanup
+        _server_debug = False
         if _idle_timeout_manager:
             _idle_timeout_manager.stop()
         if _session_manager:
@@ -773,7 +796,9 @@ if __name__ == '__main__':
     parser.add_argument('--port', type=int, default=8765, help='Port to listen on (default: 8765)')
     parser.add_argument('--idle-timeout', type=int, default=0, 
                         help='Seconds of inactivity before auto-shutdown (0 = disabled, default: 0)')
+    parser.add_argument('--debug', action='store_true',
+                        help='Include sanitized tracebacks in HTTP error responses')
     args = parser.parse_args()
     
-    run_server(host=args.host, port=args.port, idle_timeout=args.idle_timeout)
+    run_server(host=args.host, port=args.port, idle_timeout=args.idle_timeout, debug=args.debug)
 
