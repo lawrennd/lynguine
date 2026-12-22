@@ -142,6 +142,56 @@ def test_pdf_outline_ranges_errors(panel_pdf):
         pdf_outline_ranges("123.pdf", section="cv", bound="middle", **kwargs)
 
 
+def test_pdf_outline_ranges_fields_mapping(panel_pdf):
+    kwargs = dict(
+        root=str(panel_pdf),
+        sections=PANEL_SECTIONS,
+        after="^application form$",
+        leading="form",
+    )
+    fields = {"Ref2FirstPage": "ref2.first", "Ref2LastPage": "ref2.last", "CVFirstPage": "cv.first"}
+    assert pdf_outline_ranges("123.pdf", fields=fields, **kwargs) == {
+        "Ref2FirstPage": 15,
+        "Ref2LastPage": 17,
+        "CVFirstPage": 18,
+    }
+    assert pdf_outline_ranges("456.pdf", fields=fields, **kwargs) == {
+        "Ref2FirstPage": None,
+        "Ref2LastPage": None,
+        "CVFirstPage": None,
+    }
+    with pytest.raises(ValueError):
+        pdf_outline_ranges("123.pdf", fields={"X": "cv.middle"}, **kwargs)
+    with pytest.raises(ValueError):
+        pdf_outline_ranges("123.pdf", fields={"X": "nope.first"}, **kwargs)
+
+
+def test_pdf_outline_ranges_fields_present(panel_pdf):
+    sections = PANEL_SECTIONS + [{"name": "other", "match": "^other$"}]
+    kwargs = dict(
+        root=str(panel_pdf),
+        sections=sections,
+        after="^application form$",
+        leading="form",
+        missing=0,
+    )
+    fields = {
+        "CVPresent": "cv.present",
+        "OtherPresent": "other.present",
+        "OtherFirstPage": "other.first",
+    }
+    assert pdf_outline_ranges("123.pdf", fields=fields, **kwargs) == {
+        "CVPresent": True,
+        "OtherPresent": False,
+        "OtherFirstPage": 0,
+    }
+    assert pdf_outline_ranges("456.pdf", fields=fields, **kwargs) == {
+        "CVPresent": None,
+        "OtherPresent": None,
+        "OtherFirstPage": None,
+    }
+
+
 def test_pdf_outline_ranges_confined_to_root(panel_pdf, tmp_path):
     with pytest.raises(PathEscapeError):
         pdf_outline_ranges("../outside.pdf", root=str(panel_pdf), sections=[])

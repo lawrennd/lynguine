@@ -140,6 +140,7 @@ def pdf_outline_ranges(
     bound: str = "first",
     missing: Any = None,
     root: str | None = None,
+    fields: dict[str, str] | None = None,
 ) -> Any:
     """Compute helper: section page ranges from a PDF's bookmarks.
 
@@ -150,9 +151,16 @@ def pdf_outline_ranges(
     "no such section", so a ``refresh: false`` compute stores a value
     rather than retrying an empty field.
 
+    With ``fields`` (a mapping of output column to ``"section.bound"``,
+    e.g. ``{CVFirstPage: cv.first}``) returns a flat ``{column: page}``
+    dict, so one compute with a list ``field`` fills every range column.
+    ``section`` and ``bound`` are ignored in this form. A ``present`` bound
+    (``{GatesRefPresent: gatesRef.present}``) gives ``True``/``False`` for
+    whether the section was found; ``missing`` does not apply to it.
+
     A PDF that does not exist yet returns ``None`` (not ``missing``), so a
     ``refresh: false`` field stays empty and is filled once the file is
-    downloaded.
+    downloaded. With ``fields`` that is ``None`` for every column.
 
     YAML sketch::
 
@@ -170,7 +178,17 @@ def pdf_outline_ranges(
             section: cv
             bound: first
     """
-    if bound not in ("first", "last"):
+    targets: dict[str, tuple[str, str]] = {}
+    if fields is not None:
+        for column, spec in fields.items():
+            sec, _, bnd = str(spec).rpartition(".")
+            if not sec or bnd not in ("first", "last", "present"):
+                raise ValueError(
+                    f"fields[{column!r}] must be 'section.first', "
+                    f"'section.last' or 'section.present' (got {spec!r})"
+                )
+            targets[column] = (sec, bnd)
+    elif bound not in ("first", "last"):
         raise ValueError(f"bound must be 'first' or 'last' (got {bound!r})")
     if root is not None:
         p = Path(path)
@@ -180,7 +198,7 @@ def pdf_outline_ranges(
             resolve_under_roots(path, [str(Path(root).expanduser().resolve())])
         )
     if not Path(path).is_file():
-        return None
+        return {column: None for column in targets} if fields is not None else None
 
     fitz = _import_fitz()
     doc = fitz.open(path)
@@ -195,9 +213,16 @@ def pdf_outline_ranges(
     finally:
         doc.close()
 
+    def pick(sec: str, bnd: str) -> Any:
+        if sec not in ranges or sec == UNMATCHED_KEY:
+            raise ValueError(f"Unknown section {sec!r}")
+        if bnd == "present":
+            return ranges[sec]["first"] is not None
+        value = ranges[sec][bnd]
+        return missing if value is None else value
+
+    if fields is not None:
+        return {column: pick(sec, bnd) for column, (sec, bnd) in targets.items()}
     if section is None:
         return ranges
-    if section not in ranges or section == UNMATCHED_KEY:
-        raise ValueError(f"Unknown section {section!r}")
-    value = ranges[section][bound]
-    return missing if value is None else value
+    return pick(section, bound)

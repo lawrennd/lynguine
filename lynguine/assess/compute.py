@@ -29,6 +29,7 @@ from ..access.documents.segment import (
     extract_paper_frontmatter,
     extract_references,
 )
+from ..access.documents.labelled import pdf_label_values
 from ..access.documents.outline import pdf_outline_ranges
 
 cntxt = Context(name="lynguine")
@@ -219,6 +220,14 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
         return str(value)
 
     if declared in {"matrix", "array"}:
+        if isinstance(value, pd.Series):
+            arr = value.to_numpy()
+            if len(arr) > 0 and isinstance(arr[0], (np.ndarray, list, tuple)):
+                try:
+                    return np.stack([np.asarray(v) for v in arr])
+                except ValueError:
+                    return arr
+            return arr
         try:
             return np.asarray(value)
         except (TypeError, ValueError) as exc:
@@ -243,6 +252,8 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
             )
         if isinstance(value, Sequence):
             return value
+        if isinstance(value, pd.Series):
+            return value.tolist()
         if isinstance(value, np.ndarray) and value.ndim >= 1:
             return value.tolist()
         raise ValueError(
@@ -1296,6 +1307,16 @@ class Compute():
                 "docstr": (
                     "Section page ranges from a PDF's bookmarks; with "
                     "section/bound returns one page number for soft-fill."
+                ),
+            },
+            {
+                "name": "pdf_label_values",
+                "function": pdf_label_values,
+                "context": False,
+                "default_args": {},
+                "docstr": (
+                    "Values beside bold labels on one PDF page, paired by "
+                    "position (two-column generated forms)."
                 ),
             },
             {

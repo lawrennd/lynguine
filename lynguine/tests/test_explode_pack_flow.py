@@ -1136,3 +1136,134 @@ def test_parquet_round_trips_embedded_phrase_dicts(tmp_path):
     assert type(item["embedding"]) is list
     assert item["embedding"] == [0.5, 0.25]
     assert all(type(x) is float for x in item["embedding"])
+
+
+def test_output_explode_drop_incomplete_and_skip_child_grain_reload(tmp_path):
+    """output.explode supports drop_incomplete and skips loading child-grain output on reload."""
+    from lynguine.access import io
+
+    info = tmp_path / "info"
+    info.mkdir()
+    _write_yaml(
+        info / "extracts.yml",
+        [
+            {"unit_id": "u0", "doc_id": "d0", "filename": "a.pdf"},
+            {"unit_id": "u1", "doc_id": "d1", "filename": "b.pdf"},
+        ],
+    )
+    _write_yaml(
+        info / "embed_cache.yml",
+        [
+            {
+                "unit_id": "u0",
+                "extraction_phrases": [
+                    {
+                        "phrase_id": "u0:concern:0",
+                        "phrase": "complete",
+                        "embedding": [0.1, 0.2],
+                    }
+                ],
+            },
+            {
+                "unit_id": "u1",
+                "extraction_phrases": [
+                    {
+                        "phrase_id": "u1:concern:0",
+                        "phrase": "incomplete",
+                        "embedding": None,
+                    }
+                ],
+            },
+        ],
+    )
+    embed_spec = {
+        "input": {
+            "type": "yaml",
+            "filename": "extracts.yml",
+            "directory": "info",
+            "index": "unit_id",
+        },
+        "cache": {
+            "type": "yaml",
+            "filename": "embed_cache.yml",
+            "directory": "info",
+            "index": "unit_id",
+        },
+        "output": {
+            "type": "parquet",
+            "filename": "phrases.parquet",
+            "directory": "info",
+            "index": "phrase_id",
+            "explode": {
+                "field": "extraction_phrases",
+                "index": "phrase_id",
+                "drop_incomplete": True,
+                "inherit": ["unit_id", "doc_id", "filename"],
+            },
+        },
+    }
+    cdf = CustomDataFrame.from_flow(_interface(tmp_path, "_embed.yml", embed_spec))
+    cdf.save_flows()
+
+    phrases_df = CustomDataFrame.from_flow(
+        _interface(
+            tmp_path,
+            "_read_phrases.yml",
+            {
+                "input": {
+                    "type": "parquet",
+                    "filename": "phrases.parquet",
+                    "directory": "info",
+                    "index": "phrase_id",
+                }
+            },
+        )
+    )
+    assert list(phrases_df.index) == ["u0:concern:0"]
+    assert phrases_df.at["u0:concern:0", "phrase"] == "complete"
+
+    # Reloading _embed.yml when phrases.parquet exists skips reading child-grain output into cdf._d["output"].
+    reloaded = CustomDataFrame.from_flow(_interface(tmp_path, "_embed.yml", embed_spec))
+    assert list(reloaded.index) == ["u0", "u1"]
+    assert list(reloaded._d["output"].columns) == []
+
+    # If cache has no complete embeddings yet, save_flows preserves the existing phrases.parquet.
+    reloaded.set_index("u0")
+    reloaded.set_value_column(
+        [{"phrase_id": "u0:concern:0", "phrase": "complete", "embedding": None}],
+        "extraction_phrases",
+    )
+    reloaded.save_flows()
+    kept_df = CustomDataFrame.from_flow(
+        _interface(
+            tmp_path,
+            "_read_phrases.yml",
+            {
+                "input": {
+                    "type": "parquet",
+                    "filename": "phrases.parquet",
+                    "directory": "info",
+                    "index": "phrase_id",
+                }
+            },
+        )
+    )
+    assert list(kept_df.index) == ["u0:concern:0"]
+
+
+def test_parquet_write_options_skips_dict_and_stats_for_struct_nested_floats():
+    """Struct-nested float lists (unit-grain embed caches) skip dictionary/stat pages."""
+    import pyarrow as pa
+    from lynguine.access.io import _parquet_write_options
+
+    table = pa.table(
+        {
+            "unit_id": ["u0"],
+            "extraction_phrases": [
+                [{"phrase_id": "p0", "embedding": [0.1, 0.2]}]
+            ],
+        }
+    )
+    opts = _parquet_write_options(table, pa)
+    assert opts == {"use_dictionary": ["unit_id"], "write_statistics": ["unit_id"]}
+

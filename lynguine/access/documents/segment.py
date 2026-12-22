@@ -16,7 +16,7 @@ from .docx_reader import read_docx
 from .markdown import read_markdown
 from .pdf import read_pdf
 from .recogniser import StrategyCandidate, choose_strategy
-from .strategy import ensure_builtin_strategies, get_strategy
+from .strategy import ensure_builtin_strategies, get_strategy, resolve_strategy_arg
 from .unit import Unit
 
 log = logging.getLogger(__name__)
@@ -66,8 +66,13 @@ def segment_document(
     on_sparse_text: OnSparse = "error",
     **strategy_params: Any,
 ) -> list[Unit]:
-    """Segment an already-loaded :class:`Document` into units."""
+    """Segment an already-loaded :class:`Document` into units.
+
+    *strategy* is ``auto``, a registered id, or a path to a strategy YAML
+    file (``*.yml`` / ``*.yaml``), which is loaded and registered first.
+    """
     ensure_builtin_strategies()
+    strategy = resolve_strategy_arg(strategy)
 
     if document.text_layer in (TextLayer.ABSENT, TextLayer.SPARSE):
         # Rank first so auto cannot claim a false success on empty text.
@@ -298,6 +303,19 @@ def extract_form_fields(
     Segments with ``aspect='form_fields'`` and unwraps the first unit's field
     payload (one record per document). Returns ``{}`` when segmentation yields
     no units (e.g. sparse text with ``on_sparse_text='empty'``).
+
+    YAML sketch (user strategy file plus extra regex fields)::
+
+        compute:
+          - function: extract_form_fields
+            field: [family, given, usn, scheme]
+            row_args:
+              path: applicationPdf
+            args:
+              strategy: ../forms/my_form.v1.yml
+              root: ../files
+              patterns:
+                scheme: 'Scheme \\(([^)]*)\\)'
     """
     units = document_segment(
         path,

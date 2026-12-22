@@ -1,6 +1,8 @@
-# Cambridge Panel PG "Department Copy" application PDFs (CST).
-# Synthetic fixtures only in lynguine — do not commit real applicant PDFs/PII.
-id: cam_panel_application.v1
+# Test-only strategy for the synthetic panel layout built by
+# ``make_cam_panel_application``. Not packaged as a built-in strategy:
+# applications keep their own form strategy files and pass the path as
+# ``strategy:``. Do not commit real applicant PDFs/PII.
+id: panel_application.fixture.v1
 aspects:
   - form_fields
 engine: form_fields

@@ -194,6 +194,15 @@ def test_mapping_cache_miss_after_set_value():
     assert cdf.liquid_to_value("{{ title }}") == "changed"
 
 
+def test_column_created_by_set_value_visible_to_liquid():
+    cdf = _packed_like_frame()
+    cdf.liquid_to_value("{{ title }}")
+    cdf.add_column("refCover", [None] * len(cdf))
+    cdf.set_column("refCover")
+    cdf.set_value({"ranking": "Top 5%"})
+    assert cdf.liquid_to_value("{{ refCover.ranking }}") == "Top 5%"
+
+
 def test_mapping_cache_miss_after_set_index():
     cdf = lynguine.assess.data.CustomDataFrame(
         pd.DataFrame(

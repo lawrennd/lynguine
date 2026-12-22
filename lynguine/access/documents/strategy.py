@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable, Protocol
 
 from .errors import UnknownStrategyError
@@ -26,6 +27,48 @@ _REGISTRY: dict[str, SegmentStrategy] = {}
 def register_strategy(strategy: SegmentStrategy) -> SegmentStrategy:
     """Register *strategy* (replaces any prior entry with the same id)."""
     _REGISTRY[strategy.id] = strategy
+    return strategy
+
+
+_STRATEGY_FILE_SUFFIXES = (".yml", ".yaml")
+_FILE_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def is_strategy_file(strategy: str) -> bool:
+    """True when *strategy* names a strategy YAML file rather than an id."""
+    return str(strategy).lower().endswith(_STRATEGY_FILE_SUFFIXES)
+
+
+def register_strategy_file(path: str | Path) -> str:
+    """Load a user strategy YAML from *path*, register it, and return its id.
+
+    Relative paths resolve against the current working directory (the review
+    directory during a referia load). Re-registration happens only when the
+    file's mtime changes.
+    """
+    resolved = Path(path).expanduser().resolve()
+    try:
+        mtime = resolved.stat().st_mtime
+    except OSError as exc:
+        raise UnknownStrategyError(
+            f"Strategy file {str(path)!r} not found (resolved to {resolved})"
+        ) from exc
+    key = str(resolved)
+    cached = _FILE_CACHE.get(key)
+    if cached is not None and cached[0] == mtime and cached[1] in _REGISTRY:
+        return cached[1]
+    from .strategies.loader import load_strategy_yaml
+
+    strat = load_strategy_yaml(resolved)
+    register_strategy(strat)
+    _FILE_CACHE[key] = (mtime, strat.id)
+    return strat.id
+
+
+def resolve_strategy_arg(strategy: str) -> str:
+    """Map a ``strategy`` argument to a registered id (``auto``, id, or file)."""
+    if strategy != "auto" and is_strategy_file(strategy):
+        return register_strategy_file(strategy)
     return strategy
 
 

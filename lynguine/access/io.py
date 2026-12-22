@@ -382,6 +382,23 @@ def _list_type_depth(arrow_type, pa):
     return 0
 
 
+def _contains_float_list(arrow_type, pa) -> bool:
+    """True when *arrow_type* is or contains a floating-point list (including inside structs)."""
+    if _list_type_depth(arrow_type, pa):
+        return True
+    if pa.types.is_list(arrow_type) or pa.types.is_large_list(arrow_type):
+        inner = arrow_type.value_type
+        if pa.types.is_floating(inner):
+            return True
+        return _contains_float_list(inner, pa)
+    if pa.types.is_struct(arrow_type):
+        return any(
+            _contains_float_list(arrow_type[i].type, pa)
+            for i in range(arrow_type.num_fields)
+        )
+    return False
+
+
 def _numeric_list_array(values, arrow_type, pa):
     """Fast-path numeric list column, falling back to the general conversion."""
     depth = _list_type_depth(arrow_type, pa)
@@ -2356,7 +2373,7 @@ def _parquet_write_options(table, pa) -> dict:
     vectors = {
         field.name
         for field in table.schema
-        if _list_type_depth(field.type, pa)
+        if _contains_float_list(field.type, pa)
     }
     if not vectors:
         return {}
@@ -2821,10 +2838,11 @@ def read_hstack(details):
             final_df = df
         else:
             if specs['on'] == 'index':
-                # Make the column specifided in the specs "index" field the index of the frame.
-                if "index" in specs:
+                # Make the column specified in the specs "index" field the index of the frame
+                # when it is not already the DataFrame index (e.g. parquet stores index metadata).
+                if "index" in specs and specs['index'] in df.columns:
                     df.set_index(specs['index'], inplace=True)
-                if "index" in details:
+                if "index" in details and details['index'] in final_df.columns:
                     final_df.set_index(details['index'], inplace=True)
                 df = _drop_join_suffix_collisions(
                     final_df, df, specs['lsuffix'], specs['rsuffix']
@@ -2851,6 +2869,27 @@ def read_hstack(details):
                     final_df.reset_index(drop=True, inplace=True)
                 
             else:
+                # Foreign-key merge (CIP-0028): pd.merge resets the left index, so
+                # materialise details['index'] or join keys currently stored on index.
+                if (
+                    "index" in details
+                    and details['index'] not in final_df.columns
+                    and final_df.index.name == details['index']
+                ):
+                    final_df = final_df.reset_index()
+                if (
+                    specs['on'] not in final_df.columns
+                    and final_df.index.name == specs['on']
+                ):
+                    final_df = final_df.reset_index()
+                elif specs['on'] in final_df.columns and final_df.index.name == specs['on']:
+                    final_df = final_df.copy()
+                    final_df.index.name = None
+                if specs['on'] not in df.columns and df.index.name == specs['on']:
+                    df = df.reset_index()
+                elif specs['on'] in df.columns and df.index.name == specs['on']:
+                    df = df.copy()
+                    df.index.name = None
                 right = _drop_merge_suffix_collisions(
                     final_df, df, specs['on'], specs['lsuffix'], specs['rsuffix']
                 )
@@ -3901,11 +3940,20 @@ def _as_pandas(df) -> pd.DataFrame:
     return df
 
 
-def explode_list_field(df, field, inherit=None, index=None) -> pd.DataFrame:
+def explode_list_field(
+    df,
+    field,
+    inherit=None,
+    index=None,
+    drop_incomplete=False,
+    incomplete_field="embedding",
+) -> pd.DataFrame:
     """Expand a list-of-mappings column into one row per item (CIP-0014).
 
     Parent columns listed in *inherit* are copied onto every child row.
     The list field itself is not kept. Child mapping keys become columns.
+    When *drop_incomplete* is True, child rows missing *incomplete_field*
+    (None/NaN) are omitted so partial runs do not write incomplete rows.
     """
     work = _as_pandas(df).copy()
     if work.index.name and work.index.name not in work.columns:
@@ -3958,6 +4006,12 @@ def explode_list_field(df, field, inherit=None, index=None) -> pd.DataFrame:
             rows.append(row)
 
     out = pd.DataFrame(rows)
+    if drop_incomplete and not out.empty:
+        if incomplete_field not in out.columns:
+            out = out.iloc[0:0]
+        else:
+            keep_mask = out[incomplete_field].map(lambda v: not _is_missing_cell(v))
+            out = out.loc[keep_mask]
     if index:
         if out.empty:
             if index not in out.columns:
@@ -4111,6 +4165,8 @@ def reshape_for_write(df, details) -> pd.DataFrame:
             field=spec["field"],
             inherit=spec.get("inherit"),
             index=_store_index_name(details) or spec.get("index"),
+            drop_incomplete=bool(spec.get("drop_incomplete", False)),
+            incomplete_field=spec.get("incomplete_field", "embedding"),
         )
     if "pack" in details and isinstance(details["pack"], dict):
         spec = details["pack"]

@@ -1,3 +1,4 @@
+import copy
 import os
 import numpy as np
 
@@ -458,11 +459,19 @@ class Interface(_HConfig):
     _inherited_data_keys = (
         "input",
         "output",
+        "pack",
         "cache",
         "parameters",
         "constants",
         "compute",
         "series",
+    )
+
+    _WRITE_ONLY_RESHAPE_KEYS = (
+        "explode",
+        "pack",
+        "also_materialize",
+        "omit_nested_keys",
     )
 
     def _bind_data_directories(self, inherit_directory):
@@ -731,132 +740,358 @@ c        Expand the environment variables in the configuration.
                 self._data[key] = os.path.expandvars(item)
 
 
+    @staticmethod
+    def _effective_spec_index(spec):
+        """Return the effective index column name of a read or write data spec."""
+        if not isinstance(spec, dict):
+            return None
+        idx = spec.get("index")
+        if isinstance(idx, str) and idx.strip():
+            return idx
+        explode = spec.get("explode")
+        if isinstance(explode, dict):
+            exp_idx = explode.get("index")
+            if isinstance(exp_idx, str) and exp_idx.strip():
+                return exp_idx
+        pack = spec.get("pack")
+        if isinstance(pack, dict):
+            pack_idx = pack.get("index")
+            if isinstance(pack_idx, str) and pack_idx.strip():
+                return pack_idx
+        return None
+
+    @classmethod
+    def _clean_read_spec(cls, spec, *, strip_select=False):
+        """Copy ``spec`` with write-time reshape directives removed (CIP-0028)."""
+        clean = copy.deepcopy(spec)
+        if not isinstance(clean, dict):
+            return clean
+        eff_idx = cls._effective_spec_index(clean)
+        if "index" not in clean and eff_idx is not None:
+            clean["index"] = eff_idx
+        for reshape_key in cls._WRITE_ONLY_RESHAPE_KEYS:
+            clean.pop(reshape_key, None)
+        if strip_select:
+            clean.pop("select", None)
+        return clean
+
+    @staticmethod
+    def _detach_key_from_chain(cfg, key):
+        """Remove ``key`` from ``cfg`` and every ancestor ``_data`` dictionary."""
+        cur = cfg
+        while cur is not None:
+            if isinstance(getattr(cur, "_data", None), dict):
+                cur._data.pop(key, None)
+            cur = getattr(cur, "_parent", None)
+
+    @staticmethod
+    def _merge_mapping_columns(target, mapping, columns):
+        """Merge extracted ``mapping`` and ``columns`` onto ``target`` spec."""
+        if mapping:
+            if "mapping" in target and isinstance(target["mapping"], dict):
+                target["mapping"].update(mapping)
+            else:
+                target["mapping"] = dict(mapping)
+        elif "mapping" not in target:
+            target["mapping"] = {}
+        if columns:
+            if "columns" in target and isinstance(target["columns"], list):
+                for col in columns:
+                    if col not in target["columns"]:
+                        target["columns"].append(col)
+            else:
+                target["columns"] = list(columns)
+
+    @classmethod
+    def _hstack_append_spec(cls, base_spec, extra_spec, *, mapping=None, columns=None, carry_index=True):
+        """Append ``extra_spec`` onto ``base_spec`` (creating ``hstack`` if needed)."""
+        if base_spec is None:
+            out = copy.deepcopy(extra_spec)
+            cls._merge_mapping_columns(out, mapping, columns)
+            return out
+        out = copy.deepcopy(base_spec)
+        extra = copy.deepcopy(extra_spec)
+        if out.get("type") == "hstack":
+            out["specifications"].append(extra)
+            if carry_index and "index" not in out and "index" in extra:
+                out["index"] = extra["index"]
+        else:
+            stacked = {
+                "type": "hstack",
+                "specifications": [out, extra],
+            }
+            if carry_index:
+                for source in (out, extra):
+                    if "index" in source:
+                        stacked["index"] = source["index"]
+                        break
+            if "mapping" in out and isinstance(out["mapping"], dict):
+                stacked["mapping"] = dict(out["mapping"])
+            if "columns" in out and isinstance(out["columns"], list):
+                stacked["columns"] = list(out["columns"])
+            out = stacked
+        cls._merge_mapping_columns(out, mapping, columns)
+        return out
+
     def _process_parent(self):
         """
         Process the parent interface to establish inheritance relationships.
-        
-        This method handles the transformation of a parent interface's components when they
-        are inherited by a child interface. It implements the lynguine inheritance model where:
-        
-        1. Parent outputs become child inputs - This enables pipeline processing where one
-           interface's outputs feed into another's inputs.
-        2. Parent series become child inputs - Series data from the parent is made available
-           as input in the child.
-        3. Parent parameters become child constants - Parameters that were configurable in the
-           parent become fixed constants in the child.
-           
-        The method also handles keys that should be ignored based on the "ignore" list in the
-        inheritance configuration, removing them from the parent before applying inheritance.
-        
-        This is a critical part of the hierarchical interface system, allowing for composition
-        of data processing pipelines and reuse of configuration.
-        
+
+        Implements key morphisms across ``inherit`` edges (CIP-0028):
+
+        * ``along`` omitted: identity morphism ($K_{\\text{out}} = K_{\\text{in}}$);
+          raises ``ValueError`` when parent ``output`` changes grain via
+          ``explode``, ``pack``, ``select``, or a mismatched ``index``.
+        * ``along: output``: promote only parent ``output`` at $K_{\\text{out}}$.
+        * ``along: {key: <fk>}``: promote parent ``output`` at $K_{\\text{out}}$
+          and left-join parent ``input`` along foreign key ``<fk>``.
+        * ``along: input``: keep parent ``input`` at $K_{\\text{in}}$ and
+          promote singleton parent ``output`` (``select:``) into ``constants``.
+        * ``along: pack``: promote legacy parent ``pack`` store as ``input``.
+
         :return: None
         """
+        ignore_keys = list(self._data["inherit"].get("ignore", []))
+        along = self._data["inherit"].get("along")
 
-        delete_keys = [] # Keys to be removed from the parents
-        for key in self._data["inherit"]["ignore"]:
-            if key in self._parent:
-                delete_keys.append(key)
+        # Snapshot multi-hop inherited input and constants BEFORE mutating parent chain.
+        parent_input = None
+        if "input" in self._parent and "input" not in ignore_keys:
+            parent_input = copy.deepcopy(self._parent["input"])
 
+        parent_constants = None
+        if "constants" in self._parent and "constants" not in ignore_keys:
+            parent_constants = copy.deepcopy(self._parent["constants"])
 
-        # TK: Big similarities for code for "output, "series", and "parameters", consider using a helper function for all three
-        
-        # Output from parents shouldn't be modified, they become
-        # parts of the input.
-        if not self._parent._writable and "output" in self._parent._data and "output" not in delete_keys:
+        has_parent_output = (
+            not self._parent._writable
+            and "output" in self._parent._data
+            and "output" not in ignore_keys
+        )
+        raw_parent_output = (
+            copy.deepcopy(self._parent._data["output"]) if has_parent_output else None
+        )
+        has_parent_pack = (
+            not self._parent._writable
+            and "pack" in self._parent._data
+            and "pack" not in ignore_keys
+        )
+        raw_parent_pack = (
+            copy.deepcopy(self._parent._data["pack"]) if has_parent_pack else None
+        )
 
-            mapping, columns = self._extract_mapping_columns(self._parent._data["output"])
+        delete_from_parent = [k for k in ignore_keys if k in self._parent]
+        composed_input = copy.deepcopy(parent_input)
+        extra_constants_specs = []
+        include_parent_series = True
 
-            # Inherited outputs become input.
-            log.debug(f"Inheriting parent output as input.")
-            if "input" not in self._parent._data:
-                self._parent._data["input"] = self._parent._data["output"]
-            else:
-                if self._parent._data["input"]["type"] == "hstack":
-                    self._parent._data["input"]["specifications"].append(self._parent._data["output"])
-                else:
-                    self._parent._data["input"] = {
-                        "type" : "hstack",
-                        "index" : self._parent._data["input"]["index"],
-                        "specifications" : [self._parent._data["input"], self._parent._data["output"]],
-                        "mapping" : self._parent._data["input"]["mapping"],
-                    }
-            if "mapping" in self._parent._data["input"]:
-                self._parent._data["input"]["mapping"].update(mapping)
-            else:
-                self._parent._data["input"]["mapping"] = mapping
+        if along is None:
+            if has_parent_output:
+                in_idx = self._effective_spec_index(parent_input)
+                out_idx = self._effective_spec_index(raw_parent_output)
+                has_explode = isinstance(raw_parent_output, dict) and "explode" in raw_parent_output
+                has_pack = isinstance(raw_parent_output, dict) and "pack" in raw_parent_output
+                has_singleton_reduce = (
+                    isinstance(raw_parent_output, dict)
+                    and "select" in raw_parent_output
+                    and not (isinstance(parent_input, dict) and "select" in parent_input)
+                )
+                idx_mismatch = (
+                    in_idx is not None and out_idx is not None and out_idx != in_idx
+                )
+                if has_explode or has_pack or has_singleton_reduce or idx_mismatch:
+                    reasons = []
+                    if has_explode:
+                        reasons.append("explode")
+                    if has_pack:
+                        reasons.append("pack")
+                    if has_singleton_reduce:
+                        reasons.append(f"select={raw_parent_output.get('select')!r}")
+                    if idx_mismatch:
+                        reasons.append(f"index {in_idx!r} -> {out_idx!r}")
+                    detail = ", ".join(reasons)
+                    raise ValueError(
+                        f"Parent interface output changes grain ({detail}) relative to "
+                        f"parent input (index={in_idx!r} -> output index={out_idx!r}). "
+                        "Specify explicit 'inherit.along' ('output', {'key': '<foreign_key>'}, "
+                        "'input', or 'pack'), or add 'output' to 'inherit.ignore'."
+                    )
+                clean_out = self._clean_read_spec(raw_parent_output)
+                mapping, columns = self._extract_mapping_columns(clean_out)
+                log.debug("Inheriting parent output as input (identity key morphism).")
+                composed_input = self._hstack_append_spec(
+                    composed_input, clean_out, mapping=mapping, columns=columns
+                )
+                delete_from_parent.append("output")
+                if has_parent_pack:
+                    delete_from_parent.append("pack")
 
-            if "columns" in self._parent._data["input"]:
-                self._parent._data["input"]["columns"] += columns
-            else:
-                self._parent._data["input"]["columns"] = columns
+        elif along == "output":
+            if not has_parent_output:
+                raise ValueError(
+                    "inherit.along='output' requires the parent interface to define "
+                    "a non-ignored 'output' specification."
+                )
+            clean_out = self._clean_read_spec(raw_parent_output, strip_select=True)
+            mapping, columns = self._extract_mapping_columns(clean_out)
+            self._merge_mapping_columns(clean_out, mapping, columns)
+            log.debug("Inheriting parent output alone via inherit.along='output'.")
+            composed_input = clean_out
+            include_parent_series = False
+            delete_from_parent.append("output")
+            if has_parent_pack:
+                delete_from_parent.append("pack")
 
-            delete_keys.append("output")
+        elif isinstance(along, dict) and "key" in along:
+            fk = along.get("key")
+            if not isinstance(fk, str) or not fk.strip():
+                raise ValueError(
+                    "inherit.along.key must be a non-empty foreign-key column name."
+                )
+            from_slot = along.get("from", "output")
+            if from_slot != "output":
+                raise ValueError(
+                    f"Unsupported inherit.along.from={from_slot!r}; expected 'output'."
+                )
+            if not has_parent_output:
+                raise ValueError(
+                    f"inherit.along={{'key': {fk!r}}} requires parent 'output'."
+                )
+            if parent_input is None:
+                raise ValueError(
+                    f"inherit.along={{'key': {fk!r}}} requires parent 'input' to pull back."
+                )
+            clean_out = self._clean_read_spec(raw_parent_output, strip_select=True)
+            out_idx = self._effective_spec_index(clean_out)
+            if out_idx is None:
+                raise ValueError(
+                    f"Parent 'output' must define 'index' for inherit.along={{'key': {fk!r}}}."
+                )
+            out_mapping, out_columns = self._extract_mapping_columns(clean_out)
+            right_spec = copy.deepcopy(parent_input)
+            in_mapping, in_columns = self._extract_mapping_columns(right_spec)
+            right_spec["on"] = fk
+            right_spec["how"] = "left"
+            if "normalize" in along and along["normalize"] is not None:
+                right_spec["normalize"] = along["normalize"]
 
-        # Series from parents should be converted to type series
-        # and added to input.
-        if "series" in self._parent._data and "series" not in self._data["inherit"]["ignore"]:
-            mapping, columns = self._extract_mapping_columns(self._parent._data["series"])
+            merged_mapping = {}
+            merged_mapping.update(in_mapping)
+            merged_mapping.update(out_mapping)
+            merged_columns = []
+            for col in list(out_columns) + list(in_columns):
+                if col not in merged_columns:
+                    merged_columns.append(col)
 
-            series = {
-                "type" : "series",
-                "index" : self._parent._data["series"]["index"],
-                "specifications" : self._parent._data["series"]
+            composed_input = {
+                "type": "hstack",
+                "index": out_idx,
+                "specifications": [clean_out, right_spec],
             }
-            # Inherited series become input.
-            if "input" not in self._parent._data:
-                self._parent._data["input"] = series
-            elif self._parent._data["input"]["type"] == "hstack":
-                self._parent._data["input"]["specifications"].append(series)
-            else:
-                self._parent._data["input"] = {
-                    "type" : "hstack",
-                    "index" : self._parent._data["input"]["index"],
-                    "specifications" : [self._parent._data["input"], series]
-                }
-            if "mapping" in self._parent._data["input"]:
-                self._parent._data["input"]["mapping"].update(mapping)
-            else:
-                self._parent._data["input"]["mapping"] = mapping
+            self._merge_mapping_columns(composed_input, merged_mapping, merged_columns)
+            include_parent_series = False
+            delete_from_parent.append("output")
+            if has_parent_pack:
+                delete_from_parent.append("pack")
 
-            if "columns" in self._parent._data["input"]:
-                self._parent._data["input"]["columns"] += columns
-            else:
-                self._parent._data["input"]["columns"] = columns
+        elif along == "input":
+            if not has_parent_output or not (
+                isinstance(raw_parent_output, dict) and "select" in raw_parent_output
+            ):
+                raise ValueError(
+                    "inherit.along='input' requires parent 'output' to be a singleton "
+                    "store declaring 'select:'."
+                )
+            if parent_input is None:
+                raise ValueError(
+                    "inherit.along='input' requires parent 'input' to exist."
+                )
+            clean_singleton = self._clean_read_spec(
+                raw_parent_output, strip_select=False
+            )
+            extra_constants_specs.append(clean_singleton)
+            delete_from_parent.append("output")
+            if has_parent_pack:
+                delete_from_parent.append("pack")
 
-            delete_keys.append("series")
+        elif along == "pack":
+            if not has_parent_pack:
+                raise ValueError(
+                    "inherit.along='pack' requires the parent interface to define 'pack'."
+                )
+            clean_pack = self._clean_read_spec(raw_parent_pack, strip_select=True)
+            mapping, columns = self._extract_mapping_columns(clean_pack)
+            self._merge_mapping_columns(clean_pack, mapping, columns)
+            composed_input = clean_pack
+            include_parent_series = False
+            delete_from_parent.append("pack")
+            if has_parent_output:
+                delete_from_parent.append("output")
 
-        # Parameters from parents shouldn't be modifled, they become constants.
-        if "parameters" in self._parent:
-            mapping, columns = self._extract_mapping_columns(self._parent._data["parameters"])
-            
-            log.debug(f"Inheriting parent parameters as constants.")
-            if "constants" not in self._data:
-                self._parent._data["constants"] = self._parent._data["parameters"]
-            elif self._parent._data["constants"]["type"] == "hstack":
-                self._parent._data["constants"]["specifications"].append(self._parent._data["parameters"])
-            else:
-                self._parent._data["constants"] = {
-                    "type" : "hstack",
-                    "specifications" : [self._parent._data["constants"], self._parent._data["parameters"]]
-                }
+        else:
+            raise ValueError(
+                f"Unrecognised inherit.along={along!r}. Expected 'output', "
+                "{'key': '<foreign_key>'}, 'input', or 'pack'."
+            )
 
-            if "mapping" in self._parent._data["constants"]:
-                self._parent._data["constants"]["mapping"].update(mapping)
-            else:
-                self._parent._data["constants"]["mapping"] = mapping
+        # Series from parents should be converted to type series and added to input
+        # when inheriting along the parent's input grain.
+        if (
+            include_parent_series
+            and "series" in self._parent._data
+            and "series" not in ignore_keys
+        ):
+            series_copy = copy.deepcopy(self._parent._data["series"])
+            mapping, columns = self._extract_mapping_columns(series_copy)
+            series = {
+                "type": "series",
+                "index": series_copy["index"],
+                "specifications": series_copy,
+            }
+            composed_input = self._hstack_append_spec(
+                composed_input, series, mapping=mapping, columns=columns
+            )
+            delete_from_parent.append("series")
+        elif not include_parent_series and "series" in self._parent:
+            delete_from_parent.append("series")
 
-            if "columns" in self._parent._data["constants"]:
-                self._parent._data["constants"]["columns"] += columns
-            else:
-                self._parent._data["constants"]["columns"] = columns
-                
-                
-            delete_keys.append("parameters")
+        # Parameters from parents shouldn't be modified; they become constants.
+        composed_constants = copy.deepcopy(parent_constants)
+        if "parameters" in self._parent and "parameters" not in ignore_keys:
+            raw_params = copy.deepcopy(self._parent["parameters"])
+            mapping, columns = self._extract_mapping_columns(raw_params)
+            log.debug("Inheriting parent parameters as constants.")
+            composed_constants = self._hstack_append_spec(
+                composed_constants,
+                raw_params,
+                mapping=mapping,
+                columns=columns,
+            )
+            delete_from_parent.append("parameters")
 
-        for key in delete_keys:
-            del self._parent._data[key]
+        for singleton_spec in extra_constants_specs:
+            spec_copy = copy.deepcopy(singleton_spec)
+            mapping, columns = self._extract_mapping_columns(spec_copy)
+            log.debug("Promoting singleton parent output into constants via inherit.along='input'.")
+            composed_constants = self._hstack_append_spec(
+                composed_constants,
+                spec_copy,
+                mapping=mapping,
+                columns=columns,
+            )
+
+        # Materialise composed_input and composed_constants directly on self._parent._data
+        # after detaching ancestor copies so multi-hop chains do not re-stack stale grains.
+        self._detach_key_from_chain(self._parent, "input")
+        if composed_input is not None and "input" not in ignore_keys:
+            self._parent._data["input"] = composed_input
+
+        self._detach_key_from_chain(self._parent, "constants")
+        if composed_constants is not None and "constants" not in ignore_keys:
+            self._parent._data["constants"] = composed_constants
+
+        for key in delete_from_parent:
+            self._detach_key_from_chain(self._parent, key)
 
     def _extract_review_write_fields(self, data=None):
         """

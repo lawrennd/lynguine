@@ -2,7 +2,8 @@
 
 Algorithms live here; form-type labels, section bounds, and aliases come
 from YAML strategy ``params`` (CIP-0013). Strategy ids name the form layout
-(``cam_panel_application.v1``, ``labeled_kv_form.v1``), not a funder.
+(``labeled_kv_form.v1``, or an application's own strategy file), not a
+funder. ``params.patterns`` adds named regex fields for either layout.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..errors import DocumentSegmentError
 from ..model import Document
 from ..unit import Unit
 
@@ -484,12 +486,62 @@ def extract_fields(document: Document, params: dict[str, Any]) -> dict[str, Any]
     """Return structured form fields for *document* using *params*."""
     params = params or {}
     if _is_labeled_kv_layout(params):
-        return _extract_labeled_form(document, params)
-    page0 = document.pages[0].text if document.pages else ""
-    full = _joined_pages(document)
-    header = parse_header(page0, params)
-    contact = parse_contact(full, params)
-    return {**header, **contact}
+        fields = _extract_labeled_form(document, params)
+    else:
+        page0 = document.pages[0].text if document.pages else ""
+        header = parse_header(page0, params)
+        contact = parse_contact(_joined_pages(document), params)
+        fields = {**header, **contact}
+    patterns = params.get("patterns")
+    if patterns:
+        extra = parse_patterns(_joined_pages(document), patterns)
+        clash = sorted(set(extra) & set(fields))
+        if clash:
+            raise DocumentSegmentError(
+                f"form_fields patterns reuse built-in field names: {', '.join(clash)}"
+            )
+        fields.update(extra)
+    return fields
+
+
+def _pattern_value(match: re.Match[str]) -> str:
+    raw = match.group(1) if match.re.groups else match.group(0)
+    return (raw or "").strip()
+
+
+def parse_patterns(text: str, patterns: Mapping[str, Any]) -> dict[str, Any]:
+    """Return one field per named regex in *patterns*, searched over *text*.
+
+    Each value is a regex string, or a mapping with ``pattern`` plus optional
+    ``all`` (list of every match) and ``ignore_case``. The first capture group
+    is returned when the regex has one, otherwise the whole match. No match
+    gives ``None`` (``[]`` when ``all``).
+    """
+    if not isinstance(patterns, Mapping):
+        raise DocumentSegmentError(
+            "form_fields 'patterns' must map field names to regexes"
+        )
+    out: dict[str, Any] = {}
+    for name, spec in patterns.items():
+        if isinstance(spec, str):
+            spec = {"pattern": spec}
+        if not isinstance(spec, Mapping) or not isinstance(spec.get("pattern"), str):
+            raise DocumentSegmentError(
+                f"form_fields pattern {name!r} needs a regex string or a 'pattern' key"
+            )
+        flags = re.M | (re.I if spec.get("ignore_case") else 0)
+        try:
+            rx = re.compile(spec["pattern"], flags)
+        except re.error as exc:
+            raise DocumentSegmentError(
+                f"form_fields pattern {name!r} is not a valid regex: {exc}"
+            ) from exc
+        if spec.get("all"):
+            out[str(name)] = [_pattern_value(m) for m in rx.finditer(text)]
+        else:
+            m = rx.search(text)
+            out[str(name)] = _pattern_value(m) if m else None
+    return out
 
 
 class FormFieldsEngine:

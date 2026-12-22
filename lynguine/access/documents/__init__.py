@@ -38,6 +38,7 @@ from .segment import (
     segment_pdf_frame,
     units_to_frame,
 )
+from .labelled import pdf_label_values
 from .outline import outline_ranges, pdf_outline_ranges
 from .strategies.pmlr_references_v1 import ReferencesRegionNotFoundError
 from .strategy import (
@@ -45,6 +46,7 @@ from .strategy import (
     get_strategy,
     list_strategies,
     register_strategy,
+    register_strategy_file,
     resolve_strategy_id,
 )
 from .unit import Unit
@@ -75,6 +77,7 @@ __all__ = [
     "is_toc_like",
     "list_strategies",
     "outline_ranges",
+    "pdf_label_values",
     "pdf_outline_ranges",
     "rank_strategies",
     "read_docx",
@@ -82,6 +85,7 @@ __all__ = [
     "read_pdf",
     "redact_pdf",
     "register_strategy",
+    "register_strategy_file",
     "resolve_chrome_filter_flags",
     "resolve_strategy_id",
     "ReferencesRegionNotFoundError",
