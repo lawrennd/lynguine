@@ -1271,16 +1271,18 @@ class DataObject:
     def _dataframe_for_output_write(self, df, details=None):
         """Build a write frame with a named index column (never pandas ``0``)."""
         index_name = self._resolve_index_column_name(df, details)
-        if df.index.name is None:
-            df = df.copy()
-            df.index.name = index_name
-        return pd.concat(
-            [
-                pd.Series(list(df.index), index=df.index, name=index_name),
-                df,
-            ],
-            axis=1,
+        out = df.copy()
+        if out.index.name is None:
+            out.index.name = index_name
+        if index_name in out.columns:
+            out = out.drop(columns=[index_name])
+        idx_series = pd.Series(
+            list(out.index),
+            index=out.index,
+            dtype=object if out.empty else None,
         )
+        out.insert(0, index_name, idx_series)
+        return out
 
     def to_flow(self, interface):
         """
@@ -1516,7 +1518,24 @@ class DataObject:
                                     f"Singleton store '{key}' declaring 'select' must also "
                                     "declare an explicit non-empty string 'index' column name."
                                 )
-                        if access.io.data_exists(item):
+                        is_child_grain_explode = (
+                            key in cls.types["output"]
+                            and isinstance(item.get("explode"), dict)
+                            and not cdf.empty
+                            and cdf.index.name is not None
+                            and (
+                                access.io._store_index_name(item)
+                                or item["explode"].get("index")
+                            )
+                            not in (None, cdf.index.name)
+                        )
+                        if is_child_grain_explode:
+                            log.debug(
+                                f"Skipping read of child-grain explode store '{key}' "
+                                f"(parent index '{cdf.index.name}')."
+                            )
+                            newdf = pd.DataFrame(index=cdf.index, columns=[])
+                        elif access.io.data_exists(item):
                             newdf = cdf._finalize_df(*access.io.read_data(item))
                         else:
                             log.info(f"Data for type '{key}' not found, creating new..")
@@ -1961,6 +1980,15 @@ class DataObject:
                     index=access.io._store_index_name(details) or spec.get("index"),
                 )
                 df = self._merge_output_columns(df)
+                if spec.get("drop_incomplete") and not df.empty:
+                    inc_col = spec.get("incomplete_field", "embedding")
+                    if inc_col not in df.columns:
+                        df = df.iloc[0:0]
+                    else:
+                        keep_mask = df[inc_col].map(
+                            lambda v: not access.io._is_missing_cell(v)
+                        )
+                        df = df.loc[keep_mask]
                 details.pop("explode", None)
         elif isinstance(details, dict) and "pack" in details:
             combined = self._parent_grain_frame()
@@ -2133,11 +2161,28 @@ class DataObject:
                 continue
             if isinstance(details, dict):
                 details = dict(details)
+            explode_spec = (
+                dict(details["explode"])
+                if isinstance(details, dict) and isinstance(details.get("explode"), dict)
+                else None
+            )
             if isinstance(df, pd.Series):
                 write_df = self._parameter_series_for_write(df, details)
                 details["keep_nulls"] = True
             else:
                 write_df = self._write_frame_for_store(typ, df, details)
+                if (
+                    explode_spec is not None
+                    and explode_spec.get("drop_incomplete")
+                    and isinstance(write_df, pd.DataFrame)
+                    and write_df.empty
+                    and access.io.data_exists(details)
+                ):
+                    log.info(
+                        f"Skipping explode write for '{typ}': no complete rows; "
+                        "keeping existing store."
+                    )
+                    continue
             log.info(f"Saving data for flow type '{typ}'")
             # Side-car snapshots use the full parent mapping (including
             # also_materialize); strip it from the primary write.
@@ -2906,7 +2951,11 @@ class DataObject:
                     log.error(errmsg)
                     raise ValueError(errmsg)
                 else:
-                    self._d[self.get_column_type(key)][key] = value
+                    target_typ = self.get_column_type(key)
+                    if isinstance(self._d[target_typ], pd.Series):
+                        self._d[target_typ].at[key] = value
+                    else:
+                        self._d[target_typ][key] = value
             else:
                 if isinstance(value, pd.Series) and not value.index.is_unique:
                     if "cacheseries" not in self._colspecs:
@@ -2919,10 +2968,23 @@ class DataObject:
                 else:
                     if "cache" not in self._colspecs:
                         self._colspecs["cache"] = []
-                        self._d["cache"] = pd.DataFrame(index=self.index)
+                        has_tall_cache_spec = (
+                            isinstance(self.interface, (dict, Interface))
+                            and isinstance(self.interface.get("cache"), dict)
+                            and "select" not in self.interface["cache"]
+                        )
+                        if self._is_singleton_store("output") and not has_tall_cache_spec:
+                            self._d["cache"] = pd.Series(
+                                dtype=object, name=self._d["output"].name
+                            )
+                        else:
+                            self._d["cache"] = pd.DataFrame(index=self.index)
 
                     self._colspecs["cache"].append(key)
-                    self._d["cache"][key] = value
+                    if isinstance(self._d["cache"], pd.Series):
+                        self._d["cache"].at[key] = value
+                    else:
+                        self._d["cache"][key] = value
                 
 
     def __iter__(self):

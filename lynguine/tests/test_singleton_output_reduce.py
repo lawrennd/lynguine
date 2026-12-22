@@ -296,3 +296,43 @@ def test_save_cache_flows_writes_only_cache(tmp_path: Path):
     # Full save_flows still writes output afterwards.
     cdf.save_flows()
     assert (tmp_path / "out.parquet").exists()
+
+
+def test_singleton_output_setitem_creates_singleton_cache_series(tmp_path: Path):
+    """Transient precompute targets assigned via __setitem__ stay singleton on reduction stages."""
+    _write_yaml(
+        tmp_path / "phrases.yml",
+        [
+            {"phrase_id": "p1", "phrase": "alpha"},
+            {"phrase_id": "p2", "phrase": "beta"},
+            {"phrase_id": "p3", "phrase": "gamma"},
+        ],
+    )
+    _write_yaml(
+        tmp_path / "reduce.yml",
+        {
+            "input": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "phrases.yml",
+                "index": "phrase_id",
+            },
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "codebook.yml",
+                "index": "Name",
+                "select": "corpus",
+                "columns": ["cluster_ids"],
+            },
+        },
+    )
+
+    cdf = CustomDataFrame.from_flow(_load_iface(tmp_path, "reduce.yml"))
+    cdf["vq_spec"] = None
+    assert isinstance(cdf._d["cache"], pd.Series)
+    cdf.set_value_column({"chart": "ok"}, "vq_spec")
+    assert cdf.get_value_column("vq_spec") == {"chart": "ok"}
+    cdf["vq_spec"] = {"chart": "updated"}
+    assert cdf.get_value_column("vq_spec") == {"chart": "updated"}
+
