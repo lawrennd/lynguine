@@ -1841,8 +1841,9 @@ class DataObject:
                         self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
                     else: 
                         # Check if elements with the same index are identical
-                        for index, row in sdf.iterrows():
-                            if not all(row == sdf.loc[index]):
+                        duplicated = sdf[sdf.index.duplicated(keep=False)]
+                        for index, group in duplicated.groupby(level=0):
+                            if len(group.drop_duplicates()) > 1:
                                 errmsg = f"Columns {cols} in \"{typ}\" have duplicate index \"{index}\" with non-identical rows."
                                 log.error(errmsg)
                                 raise ValueError(errmsg)

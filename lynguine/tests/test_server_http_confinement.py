@@ -198,3 +198,16 @@ def test_send_error_response_includes_sanitized_traceback_when_debug_enabled(moc
     assert "RuntimeError" in payload["traceback"]
     assert "sk_secret_value_12345678901234567890" not in payload["traceback"]
 
+
+
+def test_check_server_running_ignores_unremovable_invalid_lockfile(mocker, tmp_path):
+    """An unreadable lockfile that cannot be unlinked is logged and skipped."""
+    from lynguine import server
+
+    lockfile = tmp_path / "lynguine-server.lock"
+    lockfile.mkdir()
+    mocker.patch.object(server, "get_lockfile_path", return_value=lockfile)
+    mocker.patch.object(server.socket.socket, "connect_ex", return_value=1)
+
+    assert server.check_server_running("127.0.0.1", 1) == (False, "none")
+    assert lockfile.is_dir()

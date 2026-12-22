@@ -1940,6 +1940,16 @@ def test_finalize_data_index_name():
 
     assert finalized_df.index.name == 'test_index'
 
+def test_finalize_data_invalid_index_spec_warns(mocker):
+    df = pd.DataFrame({'a': [1, 2], 'b': [3, 4]})
+    warn = mocker.patch.object(lynguine.access.io.log, 'warning')
+
+    finalized_df, _ = lynguine.access.io.finalize_data(df, {'index': ['not', 'valid']})
+
+    assert finalized_df.index.name is None
+    warn.assert_called_once()
+    assert 'no valid name found' in warn.call_args[0][0]
+
 def test_finalize_data_rename_columns():
     df = pd.DataFrame({'a': [1, 2], 'b': [3, 4]})
     details = {'rename_columns': {'a': 'x', 'b': 'y'}}
