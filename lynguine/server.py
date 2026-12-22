@@ -210,7 +210,7 @@ def check_server_running(host: str, port: int) -> tuple[bool, str]:
             log.warning(f"Invalid lockfile at {lockfile}, removing")
             try:
                 lockfile.unlink()
-            except:
+            except OSError:
                 pass
             has_lockfile = False
     

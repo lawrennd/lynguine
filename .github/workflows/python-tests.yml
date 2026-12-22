@@ -31,8 +31,8 @@ jobs:
         uv sync --extra documents --extra parquet --group dev
     - name: Lint with Ruff
       run: |
-        # Stage 1: prove Ruff is installed and configured. Rule select is
-        # empty in pyproject.toml until a follow-up enables a green subset.
+        # Stage 2a: enforce correctness rules configured in pyproject.toml
+        # (E9 syntax errors, F821/F822/F823 undefined/unbound names, E722 bare except).
         uv run ruff check lynguine
     - name: Run tests with pytest and coverage
       run: |

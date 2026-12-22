@@ -286,7 +286,7 @@ def ascending(df, by):
     try:
         # Use sort_values with inplace=False to avoid NumPy _NoValueType issues
         return df.sort_values(by=by, ascending=True, inplace=False)
-    except:
+    except (TypeError, ValueError):
         # If there's an error with the sorting in newer pandas versions
         indices = df[by].argsort().to_numpy()
         # Use loc instead of take directly
@@ -307,7 +307,7 @@ def descending(df, by):
     try:
         # Use sort_values with inplace=False to avoid NumPy _NoValueType issues
         return df.sort_values(by=by, ascending=False, inplace=False)
-    except:
+    except (TypeError, ValueError):
         # If there's an error with the sorting in newer pandas versions
         indices = (-df[by]).argsort().to_numpy()
         # Use loc instead of take directly

@@ -1350,6 +1350,49 @@ def test_to_pandas_only_overlapping_columns_aligns_index():
     assert pd.isna(out.loc["b", "score"])
 
 
+def test_update_from_pandas_inplace_and_copy():
+    """update_from_pandas supports both inplace=True (default) and inplace=False."""
+    cdf = lynguine.assess.data.CustomDataFrame(
+        {"A": [1, 2], "B": [3, 4]},
+        colspecs={"input": ["A"], "output": ["B"]},
+    )
+    updated_df = pd.DataFrame({"A": [10, 20], "B": [30, 40]})
+    copied = cdf.update_from_pandas(updated_df, inplace=False)
+    assert isinstance(copied, lynguine.assess.data.CustomDataFrame)
+    assert list(copied["A"]) == [10, 20]
+    assert list(cdf["A"]) == [1, 2]
+
+    result = cdf.update_from_pandas(updated_df, inplace=True)
+    assert result is None
+    assert list(cdf["A"]) == [10, 20]
+
+
+def test_augment_with_df_non_identical_parameter_rows_raises():
+    """augment_with_df raises ValueError (without NameError) when parameter rows differ."""
+    cdf = lynguine.assess.data.CustomDataFrame({"A": [1, 2]}, colspecs={"input": ["A"]})
+    bad_params = pd.DataFrame({"P": [1, 2]})
+    with pytest.raises(ValueError, match="parameters"):
+        cdf.augment_with_df(bad_params, {"parameters": ["P"]})
+
+
+def test_augment_with_df_duplicate_index_identical_rows_deduplicated():
+    """Duplicate index entries with identical rows collapse to the first row."""
+    cdf = lynguine.assess.data.CustomDataFrame({"A": [1, 2]}, colspecs={"input": ["A"]})
+    extra = pd.DataFrame({"B": [5, 5, 7]}, index=[0, 0, 1])
+    cdf.augment_with_df(extra, {"input": ["B"]})
+    out = cdf.to_pandas()
+    assert list(out.index) == [0, 1]
+    assert list(out["B"]) == [5, 7]
+
+
+def test_augment_with_df_duplicate_index_non_identical_rows_raises():
+    """Duplicate index entries with differing rows raise instead of silently dropping data."""
+    cdf = lynguine.assess.data.CustomDataFrame({"A": [1, 2]}, colspecs={"input": ["A"]})
+    extra = pd.DataFrame({"B": [5, 6, 7]}, index=[0, 0, 1])
+    with pytest.raises(ValueError, match="duplicate index \"0\" with non-identical rows"):
+        cdf.augment_with_df(extra, {"input": ["B"]})
+
+
 def test_bare_data_object_initialises_accessors():
     """Bare DataObject instantiates _AtAccessor, _IlocAccessor, and _LocAccessor."""
     obj = lynguine.assess.data.DataObject()

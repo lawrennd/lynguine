@@ -685,3 +685,10 @@ def test_on_error_defaults_to_raise(compute_instance):
         )
     assert "out" not in store.values
 
+
+def test_compute_filter_noop_when_interface_has_no_filter(compute_instance):
+    """Compute.filter returns cleanly without raising NameError when filter is absent."""
+    store = _Store()
+    compute_instance.filter(store, {})
+
+

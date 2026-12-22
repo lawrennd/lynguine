@@ -1,3 +1,4 @@
+import os
 import pytest
 from pytest_mock import mocker
 import lynguine.util.talk as talk

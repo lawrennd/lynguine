@@ -340,7 +340,7 @@ def get_url_file(url : str, directory : str = None, filename : str = None, ext :
     """
     try:
         dfilename = wget.download(url)
-    except:
+    except Exception:
         return ""
     if filename is None:
         return dfilename

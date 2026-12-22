@@ -490,3 +490,18 @@ def test_inherited_constants_without_index_adds_none(monkeypatch):
     body = "constants:\n  type: local\n  data:\n  - x: 1\n"
     interface = _load_child_with_parent(monkeypatch, body, body)
     assert "index" not in interface["constants"]
+
+
+def test_interface_iter_chains_parent_keys():
+    """Iterating an Interface with _parent yields child keys then unseen parent keys."""
+    from lynguine.config.interface import Interface
+
+    parent = Interface({"a": 1, "b": 2}, directory=".", user_file="parent.yml")
+    child = Interface({"b": 20, "c": 3}, directory=".", user_file="child.yml")
+    child._parent = parent
+    keys = list(iter(child))
+    assert keys.index("b") < keys.index("a")
+    assert keys.index("c") < keys.index("a")
+    assert keys.count("b") == 1
+
+

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import numpy as np
@@ -1812,7 +1813,7 @@ class DataObject:
                 # Check each element in each column is identical
                 for col in cols:
                     if not all(df[col].iloc[0] == df[col].iloc[1:]):
-                        errmsg = f"Column \"{col}\" in \"{key}\" is specified as a parameters type but the rows of the the column are not identical."
+                        errmsg = f"Column \"{col}\" in \"{typ}\" is specified as a parameters type but the rows of the column are not identical."
                         log.error(errmsg)
                         raise ValueError(errmsg)
                     
@@ -1840,9 +1841,10 @@ class DataObject:
                         self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
                     else: 
                         # Check if elements with the same index are identical
-                        for index, row in sdf.iterrows():
-                            if not all(row == sdf.loc[index]):
-                                errmsg = f"Column \"{col}\" in \"{key}\" is specified as a parameters type but the rows of the the column are not identical."
+                        duplicated = sdf[sdf.index.duplicated(keep=False)]
+                        for index, group in duplicated.groupby(level=0):
+                            if len(group.drop_duplicates()) > 1:
+                                errmsg = f"Columns {cols} in \"{typ}\" have duplicate index \"{index}\" with non-identical rows."
                                 log.error(errmsg)
                                 raise ValueError(errmsg)
                         # Resolve duplicates
@@ -4214,18 +4216,27 @@ class CustomDataFrame(DataObject):
                         df1 = df1.join(right, how="outer")
         return df1
 
-    def update_from_pandas(self, df : pd.DataFrame, colspecs : dict=None) -> None:
+    def update_from_pandas(
+        self,
+        df: pd.DataFrame,
+        colspecs: dict = None,
+        inplace: bool = True,
+    ):
         """
         Convert from a pandas data frame to a CustomDataFrame.
 
         :param df: A pandas DataFrame to update an existing data frame with.
         :param colspecs: The column specifications to use.
-        :return: None
+        :param inplace: Update in place when True (default); return a new CustomDataFrame when False.
+        :return: None when inplace is True, otherwise a new CustomDataFrame.
         """
+        target_colspecs = colspecs if colspecs is not None else self._colspecs
         if inplace:
             if colspecs is not None:
                 self._colspecs = colspecs
             self._distribute_data(df)
+            return None
+        return self.__class__(df, colspecs=target_colspecs)
 
 
     def filter(self, *args, **kwargs):
@@ -4682,19 +4693,6 @@ class CustomDataFrame(DataObject):
         
         """
         return self.tally_values(tally, kwargs, local)
-
-    def tally_to_tmpname(self, tally) -> str:
-        """
-        Convert a view to a temporary name
-
-        :param tally: The tally to convert to a name.
-        :type tally: dict
-        :returns: A name derived from the tally.
-        :rtype: str
-        """
-        if "tally" in view:
-            name = self.tally_to_tmpname(view["tally"])
-        return name
 
     def conditions(self, view) -> bool:
         """

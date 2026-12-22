@@ -315,3 +315,8 @@ def test_isna() -> None:
     assert isna(np.float32('nan'))
     # test type np.float16 nan
     assert isna(np.float16('nan'))
+
+
+def test_get_url_file_returns_empty_string_when_download_fails(mocker):
+    mocker.patch("lynguine.util.misc.wget.download", side_effect=OSError("network down"))
+    assert get_url_file("http://example.invalid/file.txt") == ""

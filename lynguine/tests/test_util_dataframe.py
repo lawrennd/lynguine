@@ -160,3 +160,10 @@ def test_columncontains():
     df_contains_b = columncontains(df, "col", 'b')
     assert df_contains_a.tolist() == [True, False, False, True, False, False]
     assert df_contains_b.tolist() == [True, True, False, False, False, False]
+
+
+@pytest.mark.parametrize("sorter, expected", [(ascending, [1, 2, 3]), (descending, [3, 2, 1])])
+def test_sorters_fall_back_to_argsort_when_sort_values_fails(mocker, sorter, expected):
+    df = pd.DataFrame({"col": [2, 3, 1]})
+    mocker.patch.object(pd.DataFrame, "sort_values", side_effect=TypeError("unsortable"))
+    assert sorter(df, "col")["col"].tolist() == expected
