@@ -7,7 +7,7 @@ created: "2026-12-22"
 last_updated: "2026-12-22"
 category: "bugs"
 related_cips:
-- "0008"
+- "cip0008"
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
