@@ -109,15 +109,24 @@ unless the child names an explicit key morphism under ``inherit.along``
   index, stripping write-time reshape directives (``explode``,
   ``pack``, ``also_materialize``, ``omit_nested_keys``, and ``select``).
 * ``along: {key: <foreign_key>}`` (with optional ``normalize:
-  casefold``) promotes the parent's ``output`` on the left and merges
-  the parent's ``input`` on ``<foreign_key>`` (``how: left``) on the
-  right. ``read_hstack`` materialises ``<foreign_key>`` automatically
-  when a right-hand parquet or YAML store holds that column on its
-  index.
+  casefold`` and ``validate: many_to_one`` by default) promotes the
+  parent's ``output`` on the left and merges the parent's ``input`` on
+  ``<foreign_key>`` (``how: left``) on the right, raising
+  ``MergeError`` if the parent key is non-unique. ``read_hstack``
+  materialises ``<foreign_key>`` automatically when a right-hand
+  parquet or YAML store holds that column on its index.
 * ``along: input`` retains the parent's tall ``input`` grain and
   promotes a singleton parent ``output`` (``select:``) into
   ``constants``.
 * ``along: pack`` promotes a legacy parent ``pack`` store as ``input``.
+
+Non-writable parents detach ``pack``, ``cache``, ``series_cache``,
+``parameter_cache``, ``global_cache``, ``writedata``, and ``writeseries``
+across all ``inherit`` modes (and detach ``compute`` whenever ``along``
+is set or ``output`` is ignored) so saving a child stage never writes
+into its parent's cache or packed store. Declaring a child ``input``
+whose grain differs from the inherited parent ``input`` (without
+``ignore: [input]`` or ``on: <foreign_key>``) also raises ``ValueError``.
 
 .. code-block:: yaml
 

@@ -327,3 +327,332 @@ def test_inherit_along_pack_promotes_parent_pack(tmp_path: Path):
     assert list(cdf.index) == ["corpus"]
     cdf.set_index("corpus")
     assert list(cdf.get_value_column("phrases")) == ["a", "b"]
+
+
+def test_child_along_key_does_not_inherit_or_write_parent_cache_or_compute(tmp_path: Path):
+    """Grain-changing child never inherits parent cache or compute or pollutes parent cache on save."""
+    _write_yaml(
+        tmp_path / "units.yml",
+        [{"unit_id": "u1", "doc_id": "d1"}, {"unit_id": "u2", "doc_id": "d2"}],
+    )
+    _write_yaml(
+        tmp_path / "parent_cache.yml",
+        [{"unit_id": "u1", "_scratch": "keep-u1"}, {"unit_id": "u2", "_scratch": "keep-u2"}],
+    )
+    _write_yaml(
+        tmp_path / "phrases.yml",
+        [
+            {"phrase_id": "p1", "unit_id": "u1", "phrase": "hello"},
+            {"phrase_id": "p2", "unit_id": "u2", "phrase": "world"},
+        ],
+    )
+    _write_yaml(
+        tmp_path / "parent.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "units.yml", "index": "unit_id"},
+            "cache": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "parent_cache.yml",
+                "index": "unit_id",
+                "columns": ["_scratch"],
+            },
+            "compute": [{"field": "_scratch", "function": "identity"}],
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "phrases.yml",
+                "index": "phrase_id",
+                "explode": {"field": "items", "index": "phrase_id", "inherit": ["unit_id"]},
+            },
+        },
+    )
+    _write_yaml(
+        tmp_path / "child.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent.yml",
+                "along": {"key": "unit_id"},
+            },
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "child_out.yml",
+                "index": "phrase_id",
+                "columns": ["score"],
+            },
+        },
+    )
+
+    parent_cache_before = (tmp_path / "parent_cache.yml").read_text(encoding="utf-8")
+    child_iface = _load_iface(tmp_path, "child.yml")
+    assert "cache" not in child_iface
+    assert "compute" not in child_iface
+
+    child_cdf = CustomDataFrame.from_flow(child_iface)
+    child_cdf["transient_cache_col"] = "memo"
+    child_cdf.set_index("p1")
+    child_cdf.set_value_column(5, "score")
+    child_cdf.save_cache_flows()
+    child_cdf.save_flows()
+
+    assert (tmp_path / "parent_cache.yml").read_text(encoding="utf-8") == parent_cache_before
+    reloaded_child = CustomDataFrame.from_flow(_load_iface(tmp_path, "child.yml"))
+    reloaded_child.set_index("p1")
+    assert reloaded_child.get_value_column("score") == 5
+
+
+def test_ignore_output_detaches_parent_pack_and_cache_on_save(tmp_path: Path):
+    """Following the ignore: [output] hint never leaves parent pack or cache writable."""
+    from lynguine.access import io
+
+    _write_yaml(
+        tmp_path / "docs.yml",
+        [{"Name": "doc1", "title": "First"}, {"Name": "doc2", "title": "Second"}],
+    )
+    _write_yaml(
+        tmp_path / "parent_cache.yml",
+        [{"Name": "doc1", "units": [{"unit_id": "u1", "phrase": "keep"}]}],
+    )
+    io.write_data(
+        pd.DataFrame({"Name": ["corpus"], "phrases": [["keep-pack"]]}),
+        {
+            "type": "parquet",
+            "directory": ".",
+            "base_directory": str(tmp_path),
+            "filename": "records.parquet",
+            "index": "Name",
+        },
+    )
+    _write_yaml(
+        tmp_path / "parent_pack.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "docs.yml", "index": "Name"},
+            "cache": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "parent_cache.yml",
+                "index": "Name",
+            },
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "chunks.yml",
+                "index": "unit_id",
+                "explode": {"field": "units", "index": "unit_id"},
+            },
+            "pack": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "records.parquet",
+                "index": "Name",
+                "pack": {"columns": {"phrases": "phrase"}, "index_value": "corpus"},
+            },
+        },
+    )
+    _write_yaml(
+        tmp_path / "child_ignore_out.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent_pack.yml",
+                "ignore": ["output"],
+            },
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "doc_notes.yml",
+                "index": "Name",
+                "columns": ["note"],
+            },
+        },
+    )
+
+    child_iface = _load_iface(tmp_path, "child_ignore_out.yml")
+    assert "pack" not in child_iface
+    assert "cache" not in child_iface
+    assert "compute" not in child_iface
+
+    child_cdf = CustomDataFrame.from_flow(child_iface)
+    child_cdf.set_index("doc1")
+    child_cdf.set_value_column("reviewed", "note")
+    child_cdf.save_flows()
+
+    pack_df, _ = io.read_data(
+        {
+            "type": "parquet",
+            "directory": ".",
+            "base_directory": str(tmp_path),
+            "filename": "records.parquet",
+            "index": "Name",
+        }
+    )
+    assert list(pack_df.loc[0, "phrases"]) == ["keep-pack"]
+
+
+def test_along_foreign_key_rejects_duplicate_parent_keys_many_to_one(tmp_path: Path):
+    """Duplicate coarse keys in parent input raise MergeError under along: {key: <fk>}."""
+    _write_yaml(
+        tmp_path / "bad_units.yml",
+        [
+            {"unit_id": "u1", "doc_id": "first-d1"},
+            {"unit_id": "u1", "doc_id": "duplicate-d1"},
+        ],
+    )
+    _write_yaml(
+        tmp_path / "phrases.yml",
+        [{"phrase_id": "p1", "unit_id": "u1", "phrase": "hello"}],
+    )
+    _write_yaml(
+        tmp_path / "parent.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "bad_units.yml", "index": "unit_id"},
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "phrases.yml",
+                "index": "phrase_id",
+                "explode": {"field": "items", "index": "phrase_id"},
+            },
+        },
+    )
+    _write_yaml(
+        tmp_path / "child.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent.yml",
+                "along": {"key": "unit_id"},
+            },
+        },
+    )
+
+    iface = _load_iface(tmp_path, "child.yml")
+    with pytest.raises(pd.errors.MergeError):
+        CustomDataFrame.from_flow(iface)
+
+
+def test_child_input_with_finer_grain_on_singleton_parent_raises(tmp_path: Path):
+    """Declaring a finer child input on a singleton/coarse parent without ignore:[input] raises."""
+    _write_yaml(
+        tmp_path / "parent_singleton.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "phrases.yml", "index": "phrase_id"},
+            "output": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "codebook.parquet",
+                "index": "Name",
+                "select": "corpus",
+            },
+        },
+    )
+    _write_yaml(
+        tmp_path / "child_mismatch.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent_singleton.yml",
+                "along": "output",
+            },
+            "input": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "phrases.yml",
+                "index": "phrase_id",
+            },
+        },
+    )
+
+    with pytest.raises(ValueError, match="Child interface 'input' grain"):
+        _load_iface(tmp_path, "child_mismatch.yml")
+
+    # hstack child input with mismatched index also raises, whereas explicit foreign-key 'on:' is permitted.
+    _write_yaml(
+        tmp_path / "child_hstack_mismatch.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent_singleton.yml",
+                "along": "output",
+            },
+            "input": {
+                "type": "hstack",
+                "index": "phrase_id",
+                "specifications": [
+                    {"type": "yaml", "directory": ".", "filename": "phrases.yml", "index": "phrase_id"}
+                ],
+            },
+        },
+    )
+    with pytest.raises(ValueError, match="Child interface 'input' grain"):
+        _load_iface(tmp_path, "child_hstack_mismatch.yml")
+
+    _write_yaml(
+        tmp_path / "child_fk_join.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent_singleton.yml",
+                "along": "output",
+            },
+            "input": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "extra_corpus.yml",
+                "index": "Name",
+                "on": "Name",
+            },
+        },
+    )
+    fk_iface = _load_iface(tmp_path, "child_fk_join.yml")
+    assert fk_iface["input"]["type"] == "hstack"
+    assert Interface._validate_child_input_grain(None, {}) is None
+
+
+
+def test_along_foreign_key_casefold_many_to_one_and_reuse_compute(tmp_path: Path):
+    """Casefolded foreign-key pullback enforces many_to_one; explicit reuse:'compute' keeps compute."""
+    _write_yaml(
+        tmp_path / "dup_units.yml",
+        [
+            {"unit_id": "U1", "doc_id": "d1"},
+            {"unit_id": "U1", "doc_id": "d2"},
+        ],
+    )
+    _write_yaml(
+        tmp_path / "phrases.yml",
+        [{"phrase_id": "p1", "unit_id": "u1", "phrase": "hi"}],
+    )
+    _write_yaml(
+        tmp_path / "parent_cf.yml",
+        {
+            "input": {"type": "yaml", "directory": ".", "filename": "dup_units.yml", "index": "unit_id"},
+            "compute": [{"field": "tag", "function": "identity"}],
+            "output": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "phrases.yml",
+                "index": "phrase_id",
+                "explode": {"field": "items", "index": "phrase_id"},
+            },
+        },
+    )
+    _write_yaml(
+        tmp_path / "child_cf.yml",
+        {
+            "inherit": {
+                "directory": ".",
+                "filename": "parent_cf.yml",
+                "along": {"key": "unit_id", "normalize": "casefold"},
+                "reuse": "compute",
+            },
+        },
+    )
+    iface = _load_iface(tmp_path, "child_cf.yml")
+    assert "compute" in iface
+    with pytest.raises(pd.errors.MergeError):
+        CustomDataFrame.from_flow(iface)
+
+
