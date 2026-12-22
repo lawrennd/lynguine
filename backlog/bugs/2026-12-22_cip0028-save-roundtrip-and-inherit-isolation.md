@@ -1,7 +1,7 @@
 ---
 id: "2026-12-22_cip0028-save-roundtrip-and-inherit-isolation"
 title: "Fix CIP-0028 explode/select save data loss, parent cache/compute/pack isolation, and join guards"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2026-12-22"
 last_updated: "2026-12-22"
@@ -55,26 +55,26 @@ two silent join hazards, and documentation/changelog drift:
 
 ## Acceptance Criteria
 
-- [ ] `from_flow` → `save_flows()` → `from_flow` on an `output.explode` stage
+- [x] `from_flow` → `save_flows()` → `from_flow` on an `output.explode` stage
       preserves output-only columns (such as `embedding` stored only in the
       exploded output file) without `drop_incomplete` and without mixing child
       rows into `cdf._d["output"]`.
-- [ ] `from_flow` → `save_flows()` → `from_flow` on a `select:` store (`output`
+- [x] `from_flow` → `save_flows()` → `from_flow` on a `select:` store (`output`
       or `parameters`) updates only the selected row in an existing multi-row
       file (YAML and Parquet) and preserves all sibling rows and columns; saving
       a new `select:` key appends that row alongside existing rows.
-- [ ] Non-writable parents detach `pack`, `cache`, `series_cache`,
+- [x] Non-writable parents detach `pack`, `cache`, `series_cache`,
       `parameter_cache`, `global_cache`, `writedata`, and `writeseries` across
       every `inherit` mode (including `along is None` and `ignore: [output]`),
       and detach `compute` whenever `along` is set or `output` is ignored
       (unless `compute` is explicitly listed in `inherit.append` or
       `inherit.reuse`).
-- [ ] `along: {key: <fk>}` defaults to `validate: many_to_one` in `read_hstack`
+- [x] `along: {key: <fk>}` defaults to `validate: many_to_one` in `read_hstack`
       (including `normalize: casefold`), raising on duplicate parent keys
       rather than multiplying child rows.
-- [ ] Declaring a child `input:` whose `index` differs from the inherited
+- [x] Declaring a child `input:` whose `index` differs from the inherited
       parent `input` (without `on:` or `ignore: [input]`) raises `ValueError`.
-- [ ] `CHANGELOG.md`, `cip/cip0028.md`, and Sphinx/Markdown docs match the
+- [x] `CHANGELOG.md`, `cip/cip0028.md`, and Sphinx/Markdown docs match the
       shipped implementation.
 
 ## Implementation Notes
@@ -98,3 +98,6 @@ two silent join hazards, and documentation/changelog drift:
 ### 2026-12-22
 
 Task created from post-merge review and CoE with `In Progress` status.
+Implemented fixes, load-save-reload regression tests (100% patch coverage),
+`CHANGELOG.md` entry, and doc updates on branch `cip0028-save-isolation-followup`;
+moved status to `Completed` while `CIP-0028` awaits validation (`Implemented`).
