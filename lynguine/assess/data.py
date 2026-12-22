@@ -2986,7 +2986,7 @@ class DataObject:
 
                     self._colspecs["cache"].append(key)
                     if isinstance(self._d["cache"], pd.Series):
-                        self._d["cache"].at[key] = value
+                        self._d["cache"].loc[key] = value
                     else:
                         self._d["cache"][key] = value
                 

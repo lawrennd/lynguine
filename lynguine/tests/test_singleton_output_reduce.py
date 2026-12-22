@@ -340,4 +340,20 @@ def test_singleton_output_setitem_creates_singleton_cache_series(tmp_path: Path)
     cdf.set_column("phrase_id")
     assert list(cdf.get_column_values()) == ["p1", "p2", "p3"]
 
+    # column_args Series values coerce cleanly when compute specs declare arg_types.
+    from lynguine.assess.compute import _coerce_compute_arg
+
+    cdf.set_column("phrase")
+    coerced_phrases = _coerce_compute_arg("phrases", cdf.get_column_values(), "sequence")
+    assert coerced_phrases == ["alpha", "beta", "gamma"]
+
+    emb_series = pd.Series(
+        [np.array([1.0, 0.0]), np.array([0.0, 1.0])],
+        index=["p1", "p2"],
+    )
+    coerced_mat = _coerce_compute_arg("embeddings", emb_series, "array")
+    assert isinstance(coerced_mat, np.ndarray)
+    assert coerced_mat.shape == (2, 2)
+
+
 
