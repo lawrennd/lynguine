@@ -2893,6 +2893,7 @@ def read_hstack(details):
                 right = _drop_merge_suffix_collisions(
                     final_df, df, specs['on'], specs['lsuffix'], specs['rsuffix']
                 )
+                validate = specs.get('validate')
                 normalize = _hstack_normalize_mode(specs)
                 if normalize == "casefold":
                     final_df = _merge_on_casefolded_column(
@@ -2902,14 +2903,19 @@ def read_hstack(details):
                         how=specs['how'],
                         lsuffix=specs['lsuffix'],
                         rsuffix=specs['rsuffix'],
+                        validate=validate,
                     )
                 else:
+                    merge_kwargs = {}
+                    if validate is not None:
+                        merge_kwargs['validate'] = validate
                     final_df = pd.merge(
                         final_df,
                         right,
                         on=specs['on'],
                         how=specs['how'],
                         suffixes=(specs['lsuffix'], specs['rsuffix']),
+                        **merge_kwargs,
                     )
 
     return final_df
@@ -3002,7 +3008,9 @@ def _join_on_casefolded_index(left, right, *, how, lsuffix, rsuffix):
     return joined
 
 
-def _merge_on_casefolded_column(left, right, *, on, how, lsuffix, rsuffix):
+def _merge_on_casefolded_column(
+    left, right, *, on, how, lsuffix, rsuffix, validate=None
+):
     """Column merge with temporary casefolded keys; restore left orthography."""
     if not isinstance(on, str):
         raise ValueError(
@@ -3021,12 +3029,16 @@ def _merge_on_casefolded_column(left, right, *, on, how, lsuffix, rsuffix):
     right_work = right.copy()
     left_work[on] = left_raw.map(_casefold_join_value)
     right_work[on] = right_raw.map(_casefold_join_value)
+    merge_kwargs = {}
+    if validate is not None:
+        merge_kwargs["validate"] = validate
     merged = pd.merge(
         left_work,
         right_work,
         on=on,
         how=how,
         suffixes=(lsuffix, rsuffix),
+        **merge_kwargs,
     )
     merged[on] = merged[on].map(lambda v: display.get(v, v))
     return merged

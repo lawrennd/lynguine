@@ -9,6 +9,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Key morphisms on `inherit`, singleton `output` reduction (`select:`), and `save_cache_flows()`** ([CIP-0028](cip/cip0028.md)). `inherit.along` declares explicit grain transitions (`output`, `{key: <fk>}` with default `validate: many_to_one` and optional `normalize: casefold`, `input`, or `pack`). Declaring `select:` alongside an explicit `index:` on `output` (or `cache`) exposes a singleton `pd.Series` reduction target over tall inputs and updates (or appends) only the selected row when saving into a multi-row file. `CustomDataFrame.save_cache_flows()` persists `cache` partitions without rewriting `output`, `parameters`, `also_materialize`, or `pack`. `output.explode` supports `drop_incomplete` and preserves output-only columns across `from_flow` → `save_flows()` re-saves.
 - **Strategy files and `patterns` for `form_fields`** ([CIP-0013](cip/cip0013.md)). `strategy:` accepts a path to a strategy YAML file, which is loaded and registered under its `id`. The `form_fields` engine takes `patterns:` (field name → regex) for extra fields, set in the strategy file or as a compute arg.
 
 ### Removed
@@ -43,6 +44,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Grain-changing `inherit` without `along:` and mismatched child `input` grains now raise `ValueError`** ([CIP-0028](cip/cip0028.md)). Inheriting a parent whose `output` changes grain (`explode`, `pack`, singleton `select`, or a different `index`) requires `inherit.along` or `ignore: [output]`; non-writable parents also detach `pack`, `cache`, `series_cache`, `parameter_cache`, `global_cache`, `writedata`, and `writeseries` (plus `compute` when `along` is set or `output` is ignored) so child saves never overwrite parent stores.
 - **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
 
 ### Fixed
