@@ -336,3 +336,8 @@ def test_singleton_output_setitem_creates_singleton_cache_series(tmp_path: Path)
     cdf["vq_spec"] = {"chart": "updated"}
     assert cdf.get_value_column("vq_spec") == {"chart": "updated"}
 
+    # column_args naming the DataFrame index (phrase_id) resolves the full index Series.
+    cdf.set_column("phrase_id")
+    assert list(cdf.get_column_values()) == ["p1", "p2", "p3"]
+
+

@@ -329,6 +329,10 @@ class DataObject:
         column = self.get_column()
         if column is None:
             return None
+        if column not in self.columns and column == self.index.name:
+            return pd.Series(
+                list(self.index), index=self.index, name=column, dtype=object
+            )
         typ = self._col_source(column)
         if typ not in self._d:
             log.warning(
