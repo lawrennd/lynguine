@@ -762,6 +762,8 @@ class DataObject:
         
         if not self.isseries(col):
             self.at[index, col] = value
+            if col not in self._column_name_map and is_valid_var(col):
+                self.update_name_column_map(name=col, column=col)
             # Keep the sub-DataFrame in sync with the main DataFrame.
             # `self.at` writes to pandas' internal blocks but not to
             # `self._d[typ]` (a separate object created by _distribute_data).
