@@ -3,7 +3,7 @@ id: "2026-12-22_cip0028-premature-close-and-save-data-loss"
 title: "CIP-0028 closed before verification, bundled unmerged main commits, and missed save round-trip data loss"
 class: 1
 owner: "Neil D. Lawrence"
-status: "Analysed"
+status: "Closed"
 created: "2026-12-22"
 last_updated: "2026-12-22"
 incident_date: "2026-12-22"
@@ -247,4 +247,4 @@ branch creation assumed local `main` matched `origin/main`.
 - [x] Missing/incorrect traceability artifacts identified
 - [x] Follow-up outputs listed with owners (and created)
 - [x] CoE status updated to Analysed once outputs are created
-- [ ] CoE status updated to Closed once outputs are implemented
+- [x] CoE status updated to Closed once outputs are implemented
