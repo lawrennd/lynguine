@@ -356,4 +356,139 @@ def test_singleton_output_setitem_creates_singleton_cache_series(tmp_path: Path)
     assert coerced_mat.shape == (2, 2)
 
 
+def test_singleton_select_save_preserves_sibling_rows_parquet_and_yaml(tmp_path: Path):
+    """from_flow -> save_flows -> from_flow on select: updates only that row and keeps siblings."""
+    from lynguine.access import io
+
+    _write_yaml(
+        tmp_path / "phrases.yml",
+        [{"phrase_id": "p1", "phrase": "alpha"}, {"phrase_id": "p2", "phrase": "beta"}],
+    )
+    seeded_codebook = pd.DataFrame(
+        {
+            "Name": ["a", "b"],
+            "centroids": [[[1.0, 2.0]], [[3.0, 4.0]]],
+            "labels": [["old-a"], ["keep-b"]],
+            "only_on_b": [None, "preserved"],
+        }
+    )
+    io.write_data(
+        seeded_codebook,
+        {
+            "type": "parquet",
+            "directory": ".",
+            "base_directory": str(tmp_path),
+            "filename": "codebook.parquet",
+            "index": "Name",
+        },
+    )
+    _write_yaml(
+        tmp_path / "params.yml",
+        [
+            {"index": "prof_a", "k": 2},
+            {"index": "prof_b", "k": 8},
+        ],
+    )
+
+    def _stage_cfg(sel_key: str, param_sel: str = "prof_a") -> dict:
+        return {
+            "input": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "phrases.yml",
+                "index": "phrase_id",
+            },
+            "parameters": {
+                "type": "yaml",
+                "directory": ".",
+                "filename": "params.yml",
+                "index": "index",
+                "select": param_sel,
+            },
+            "output": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "codebook.parquet",
+                "index": "Name",
+                "select": sel_key,
+                "columns": ["centroids", "labels"],
+            },
+        }
+
+    _write_yaml(tmp_path / "stage_a.yml", _stage_cfg("a", "prof_a"))
+    cdf_a = CustomDataFrame.from_flow(_load_iface(tmp_path, "stage_a.yml"))
+    assert list(cdf_a.get_value_column("labels")) == ["old-a"]
+    cdf_a.set_value_column(["updated-a"], "labels")
+    cdf_a.set_value_column(4, "k")
+    cdf_a.save_flows()
+
+    # Append a brand-new row key 'c' into the same multi-row codebook.parquet.
+    _write_yaml(tmp_path / "stage_c.yml", _stage_cfg("c", "prof_b"))
+    cdf_c = CustomDataFrame.from_flow(_load_iface(tmp_path, "stage_c.yml"))
+    assert int(cdf_c.get_value_column("k")) == 8
+    cdf_c.set_value_column([[5.0, 6.0]], "centroids")
+    cdf_c.set_value_column(["added-c"], "labels")
+    cdf_c.save_flows()
+
+    # Reload full codebook.parquet and verify all three rows + sibling-only column survived.
+    _write_yaml(
+        tmp_path / "read_all.yml",
+        {
+            "input": {
+                "type": "parquet",
+                "directory": ".",
+                "filename": "codebook.parquet",
+                "index": "Name",
+            }
+        },
+    )
+    all_rows = CustomDataFrame.from_flow(_load_iface(tmp_path, "read_all.yml"))
+    assert list(all_rows.index) == ["a", "b", "c"]
+    assert list(all_rows.at["a", "labels"]) == ["updated-a"]
+    assert np.allclose(all_rows.at["a", "centroids"][0], [1.0, 2.0])
+    assert list(all_rows.at["b", "labels"]) == ["keep-b"]
+    assert np.allclose(all_rows.at["b", "centroids"][0], [3.0, 4.0])
+    assert all_rows.at["b", "only_on_b"] == "preserved"
+    assert list(all_rows.at["c", "labels"]) == ["added-c"]
+
+    saved_params = yaml.safe_load((tmp_path / "params.yml").read_text(encoding="utf-8"))
+    by_idx = {entry["index"]: entry for entry in saved_params}
+    assert by_idx["prof_a"]["k"] == 4
+    assert by_idx["prof_b"]["k"] == 8
+
+    # Duplicate existing keys on disk collapse cleanly to one updated row on save.
+    _write_yaml(
+        tmp_path / "dup_params.yml",
+        [
+            {"index": "prof_a", "k": 1},
+            {"index": "prof_a", "k": 2},
+            {"index": "prof_b", "k": 9},
+        ],
+    )
+    dup_cfg = _stage_cfg("a", "prof_a")
+    dup_cfg["parameters"]["filename"] = "dup_params.yml"
+    _write_yaml(tmp_path / "stage_dup.yml", dup_cfg)
+    cdf_dup = CustomDataFrame.from_flow(_load_iface(tmp_path, "stage_dup.yml"))
+    cdf_dup.set_value_column(7, "k")
+    cdf_dup.save_flows()
+    deduped = yaml.safe_load((tmp_path / "dup_params.yml").read_text(encoding="utf-8"))
+    assert [entry["index"] for entry in deduped] == ["prof_a", "prof_b"]
+    assert deduped[0]["k"] == 7
+    assert deduped[1]["k"] == 9
+
+    # Direct _parameter_series_for_write stamps base_directory, handles missing index col, and adds new columns.
+    _write_yaml(tmp_path / "no_idx.yml", [{"legacy": "v1"}])
+    bare = CustomDataFrame(pd.DataFrame({"x": [1]}, index=["r0"]), colspecs={"input": ["x"]})
+    bare.interface = {"base_directory": str(tmp_path)}
+    upserted = bare._parameter_series_for_write(
+        pd.Series({"added_col": 42}),
+        {"type": "yaml", "filename": "no_idx.yml", "directory": ".", "index": "Name", "select": "new_key"},
+    )
+    assert list(upserted["Name"]) == [0, "new_key"]
+    assert upserted.loc["new_key", "added_col"] == 42
+
+
+
+
+
 

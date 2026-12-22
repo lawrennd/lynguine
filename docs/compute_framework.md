@@ -1581,6 +1581,7 @@ Stages that aggregate tall `input` columns via `column_args` into corpus-level a
 inherit:
   directory: .
   filename: 02_embed.md
+  along: output
 
 output:
   type: parquet
@@ -1600,7 +1601,7 @@ compute:
       kinds: kind
 ```
 
-`CustomDataFrame.from_flow` represents the `select:` store in memory as a `pd.Series` over its declared `columns` and writes a single row indexed by `(index, select)` on `save_flows()`. Downstream stages either consume the one-row artefact alone via `inherit: { ..., along: output }` or keep the tall `input` grain and broadcast the singleton artefact into `constants` via `inherit: { ..., along: input }`.
+`CustomDataFrame.from_flow` represents the `select:` store in memory as a `pd.Series` over its declared `columns` and updates (or appends) only the `(index, select)` row on `save_flows()`, preserving any sibling rows in a multi-row file. Downstream stages either consume the one-row artefact alone via `inherit: { ..., along: output }` or keep the tall `input` grain and broadcast the singleton artefact into `constants` via `inherit: { ..., along: input }`.
 
 For intermediate checkpoints during long batch runs, `CustomDataFrame.save_cache_flows()` persists only `cache` partitions and leaves `output`, `parameters`, `also_materialize`, and `pack` untouched on disk.
 

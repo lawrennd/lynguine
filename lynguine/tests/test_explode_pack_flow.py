@@ -1267,3 +1267,145 @@ def test_parquet_write_options_skips_dict_and_stats_for_struct_nested_floats():
     opts = _parquet_write_options(table, pa)
     assert opts == {"use_dictionary": ["unit_id"], "write_statistics": ["unit_id"]}
 
+
+def test_output_explode_resave_preserves_output_only_columns(tmp_path):
+    """from_flow -> save_flows -> from_flow keeps columns stored only in exploded output."""
+    from lynguine.access import io
+
+    info = tmp_path / "info"
+    info.mkdir()
+    _write_yaml(
+        info / "units.yml",
+        [
+            {"unit_id": "u0", "doc_id": "d0"},
+            {"unit_id": "u1", "doc_id": "d1"},
+        ],
+    )
+    _write_yaml(
+        info / "phrase_cache.yml",
+        [
+            {
+                "unit_id": "u0",
+                "note": "initial",
+                "extraction_phrases": [
+                    {"phrase_id": "p0", "phrase": "first"},
+                ],
+            },
+            {
+                "unit_id": "u1",
+                "note": "initial",
+                "extraction_phrases": [
+                    {"phrase_id": "p1", "phrase": "second"},
+                ],
+            },
+        ],
+    )
+    # Seed phrases.parquet with an output-only 'embedding' column that does NOT
+    # exist inside phrase_cache.yml's extraction_phrases dicts (and no drop_incomplete).
+    seeded = pd.DataFrame(
+        {
+            "phrase_id": ["p0", "p1"],
+            "unit_id": ["u0", "u1"],
+            "doc_id": ["d0", "d1"],
+            "phrase": ["first", "second"],
+            "embedding": [[0.1, 0.2], [0.3, 0.4]],
+        }
+    )
+    io.write_data(
+        seeded,
+        {
+            "type": "parquet",
+            "filename": "phrases.parquet",
+            "directory": str(info),
+            "base_directory": str(tmp_path),
+            "index": "phrase_id",
+        },
+    )
+
+    stage_spec = {
+        "input": {
+            "type": "yaml",
+            "filename": "units.yml",
+            "directory": "info",
+            "index": "unit_id",
+        },
+        "cache": {
+            "type": "yaml",
+            "filename": "phrase_cache.yml",
+            "directory": "info",
+            "index": "unit_id",
+        },
+        "output": {
+            "type": "parquet",
+            "filename": "phrases.parquet",
+            "directory": "info",
+            "index": "phrase_id",
+            "explode": {
+                "field": "extraction_phrases",
+                "index": "phrase_id",
+                "inherit": ["unit_id", "doc_id"],
+            },
+        },
+    }
+    cdf = CustomDataFrame.from_flow(_interface(tmp_path, "_stage.yml", stage_spec))
+    assert list(cdf.index) == ["u0", "u1"]
+    assert list(cdf._d["output"].columns) == []
+
+    cdf.set_index("u0")
+    cdf.set_value_column("edited-note", "note")
+    cdf.save_flows()
+
+    read_spec = {
+        "input": {
+            "type": "parquet",
+            "filename": "phrases.parquet",
+            "directory": "info",
+            "index": "phrase_id",
+        }
+    }
+    after_first_resave = CustomDataFrame.from_flow(
+        _interface(tmp_path, "_read.yml", read_spec)
+    )
+    assert list(after_first_resave.index) == ["p0", "p1"]
+    assert "embedding" in after_first_resave.columns
+    assert np.allclose(after_first_resave.at["p0", "embedding"], [0.1, 0.2])
+    assert np.allclose(after_first_resave.at["p1", "embedding"], [0.3, 0.4])
+
+    # Partial in-memory override on p0 updates p0 while preserving p1 from snapshot.
+    cdf._d["output"] = pd.DataFrame(
+        {"embedding": [[0.75, 0.25]]},
+        index=pd.Index(["p0"], name="phrase_id"),
+    )
+    cdf.save_flows()
+    after_partial_update = CustomDataFrame.from_flow(
+        _interface(tmp_path, "_read2.yml", read_spec)
+    )
+    assert np.allclose(after_partial_update.at["p0", "embedding"], [0.75, 0.25])
+    assert np.allclose(after_partial_update.at["p1", "embedding"], [0.3, 0.4])
+
+    # Explode index declared only under output.explode.index and duplicate on-disk keys deduplicate.
+    _write_yaml(
+        info / "dup_phrases.yml",
+        [
+            {"phrase_id": "p0", "phrase": "first", "tag": "keep-first"},
+            {"phrase_id": "p0", "phrase": "first", "tag": "drop-second"},
+        ],
+    )
+    dup_stage_spec = {
+        "input": {"type": "yaml", "filename": "units.yml", "directory": "info", "index": "unit_id"},
+        "cache": {"type": "yaml", "filename": "phrase_cache.yml", "directory": "info", "index": "unit_id"},
+        "output": {
+            "type": "yaml",
+            "filename": "dup_phrases.yml",
+            "directory": "info",
+            "explode": {"field": "extraction_phrases", "index": "phrase_id"},
+        },
+    }
+    dup_cdf = CustomDataFrame.from_flow(_interface(tmp_path, "_dup_stage.yml", dup_stage_spec))
+    dup_cdf.save_flows()
+    dup_saved = yaml.safe_load((info / "dup_phrases.yml").read_text(encoding="utf-8"))
+    by_pid = {row["phrase_id"]: row for row in dup_saved}
+    assert by_pid["p0"]["tag"] == "keep-first"
+
+
+

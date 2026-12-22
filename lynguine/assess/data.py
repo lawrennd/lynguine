@@ -1434,6 +1434,7 @@ class DataObject:
             project_root=project_root,
         )
         cdf = cls({}, compute=compute, interface=interface)
+        persisted_explode_frames = {}
 
         found_data = False
         # Parameters load after input in key_order; pre-read them so Access
@@ -1527,18 +1528,46 @@ class DataObject:
                             key in cls.types["output"]
                             and isinstance(item.get("explode"), dict)
                             and not cdf.empty
-                            and cdf.index.name is not None
-                            and (
-                                access.io._store_index_name(item)
-                                or item["explode"].get("index")
-                            )
-                            not in (None, cdf.index.name)
                         )
                         if is_child_grain_explode:
                             log.debug(
                                 f"Skipping read of child-grain explode store '{key}' "
-                                f"(parent index '{cdf.index.name}')."
+                                f"into parent-grain frame (parent index '{cdf.index.name}'); "
+                                "snapshotting persisted output-only columns if store exists."
                             )
+                            if access.io.data_exists(item):
+                                clean_explode_item = {
+                                    k: v
+                                    for k, v in item.items()
+                                    if k
+                                    not in (
+                                        "explode",
+                                        "pack",
+                                        "also_materialize",
+                                        "omit_nested_keys",
+                                        "columns",
+                                        "select_columns",
+                                    )
+                                }
+                                exp_idx = access.io._store_index_name(
+                                    item
+                                ) or item["explode"].get("index")
+                                if exp_idx and "index" not in clean_explode_item:
+                                    clean_explode_item["index"] = exp_idx
+                                persisted_df, _ = access.io.read_data(clean_explode_item)
+                                if (
+                                    isinstance(persisted_df, pd.DataFrame)
+                                    and not persisted_df.empty
+                                ):
+                                    if exp_idx and exp_idx in persisted_df.columns:
+                                        persisted_df = persisted_df.set_index(
+                                            exp_idx, drop=True
+                                        )
+                                    if not persisted_df.index.is_unique:
+                                        persisted_df = persisted_df[
+                                            ~persisted_df.index.duplicated(keep="first")
+                                        ]
+                                    persisted_explode_frames[key] = persisted_df
                             newdf = pd.DataFrame(index=cdf.index, columns=[])
                         elif access.io.data_exists(item):
                             newdf = cdf._finalize_df(*access.io.read_data(item))
@@ -1731,6 +1760,7 @@ class DataObject:
             raise ValueError(errmsg)
         else:
             cdf.interface = interface
+            cdf._persisted_explode_frames = persisted_explode_frames
 
         if "series" in interface:
             if "selector" in interface["series"]:
@@ -1882,7 +1912,12 @@ class DataObject:
         return self._join_partitions(("input", "data", "cache"))
 
     def _parameter_series_for_write(self, series, details):
-        """One-row DataFrame for a constants/parameters Series (index = field names)."""
+        """Build write DataFrame for a singleton/parameters Series.
+
+        When ``details`` declares ``select`` and the backing store already exists
+        on disk, update (or append) only the selected row while preserving any
+        sibling rows and columns.
+        """
         idx_col = access.io._store_index_name(details) or "index"
         idx_val = None
         if isinstance(details, dict):
@@ -1895,37 +1930,148 @@ class DataObject:
                 row[key] = None
             else:
                 row[key] = val
+
+        if (
+            isinstance(details, dict)
+            and "select" in details
+            and "type" in details
+            and ("filename" in details or "glob" in details)
+        ):
+            read_details = {
+                k: v
+                for k, v in details.items()
+                if k
+                not in (
+                    "select",
+                    "columns",
+                    "select_columns",
+                    "keep_nulls",
+                    "also_materialize",
+                    "explode",
+                    "pack",
+                    "omit_nested_keys",
+                )
+            }
+            if (
+                "base_directory" not in read_details
+                and hasattr(self.interface, "get")
+                and self.interface.get("base_directory")
+            ):
+                read_details["base_directory"] = self.interface["base_directory"]
+            if isinstance(self.interface, Interface):
+                _stamp_path_roots(read_details, self.interface)
+            if access.io.data_exists(read_details):
+                existing_df, _ = access.io.read_data(read_details)
+                if isinstance(existing_df, pd.DataFrame) and not existing_df.empty:
+                    if idx_col in existing_df.columns:
+                        existing_df = existing_df.set_index(idx_col, drop=True)
+                    else:
+                        existing_df = existing_df.copy()
+                        existing_df.index.name = idx_col
+                    existing_df = existing_df.astype(object).map(
+                        lambda v: None if isinstance(v, float) and pd.isna(v) else v
+                    )
+                    for col in row:
+                        if col not in existing_df.columns:
+                            existing_df[col] = None
+                    matches = [
+                        i for i, key in enumerate(existing_df.index) if key == idx_val
+                    ]
+                    if matches:
+                        if len(matches) > 1:
+                            drop_pos = set(matches[:-1])
+                            keep_pos = [
+                                i
+                                for i in range(len(existing_df))
+                                if i not in drop_pos
+                            ]
+                            existing_df = existing_df.iloc[keep_pos].copy()
+                        pos = [
+                            i
+                            for i, key in enumerate(existing_df.index)
+                            if key == idx_val
+                        ][-1]
+                        for col, val in row.items():
+                            col_pos = existing_df.columns.get_loc(col)
+                            existing_df.iat[pos, col_pos] = val
+                    else:
+                        new_row = pd.DataFrame(
+                            [{c: None for c in existing_df.columns}],
+                            index=pd.Index([idx_val], name=idx_col),
+                            dtype=object,
+                        )
+                        for col, val in row.items():
+                            new_row.iat[0, new_row.columns.get_loc(col)] = val
+                        existing_df = pd.concat([existing_df, new_row], axis=0)
+                        existing_df.index.name = idx_col
+                    existing_df.insert(
+                        0,
+                        idx_col,
+                        pd.Series(
+                            list(existing_df.index),
+                            index=existing_df.index,
+                            dtype=object,
+                        ),
+                    )
+                    return existing_df
+
         out = pd.DataFrame([row], index=pd.Index([idx_val], name=idx_col))
         if idx_col not in out.columns:
             out.insert(0, idx_col, idx_val)
         return out
 
-    def _merge_output_columns(self, tall: pd.DataFrame) -> pd.DataFrame:
+    def _merge_output_columns(
+        self, tall: pd.DataFrame, typ: str = "output"
+    ) -> pd.DataFrame:
         """Copy output-only columns (e.g. embedding) onto exploded phrase rows.
 
         Embed writes vectors on the tall output partition, not back into the
         cache list. Re-exploding cache for pack/Save would otherwise drop
-        them. Join is by index (phrase_id); unmatched rows stay without the
-        extra columns so drop_incomplete can skip them.
+        them. Join is by index (phrase_id); persisted child-grain snapshots
+        loaded at ``from_flow`` time apply first and in-memory ``self._d[typ]``
+        values override them, while unmatched rows stay without extra columns
+        so ``drop_incomplete`` can skip them.
         """
         if tall is None or not isinstance(tall, pd.DataFrame) or tall.empty:
             return tall
-        src = self._d.get("output")
-        if src is None:
+        sources = []
+        persisted = getattr(self, "_persisted_explode_frames", None)
+        if isinstance(persisted, dict) and persisted.get(typ) is not None:
+            sources.append(persisted[typ])
+        in_mem = self._d.get(typ)
+        if in_mem is not None:
+            sources.append(in_mem)
+        if not sources:
             return tall
-        src_df = src.to_pandas() if hasattr(src, "to_pandas") else src
-        if not isinstance(src_df, pd.DataFrame) or src_df.empty:
-            return tall
-        extra = [c for c in src_df.columns if c not in tall.columns]
-        if not extra:
-            return tall
-        aligned = src_df.reindex(tall.index)
-        work = tall.copy()
-        for col in extra:
-            series = aligned[col]
-            if series.notna().any():
-                work[col] = series
-        return work
+
+        base_cols = set(tall.columns)
+        work = None
+        for src in sources:
+            src_df = src.to_pandas() if hasattr(src, "to_pandas") else src
+            if not isinstance(src_df, pd.DataFrame) or src_df.empty:
+                continue
+            extra = [c for c in src_df.columns if c not in base_cols]
+            if not extra:
+                continue
+            aligned = src_df.reindex(tall.index)
+            for col in extra:
+                series = aligned[col]
+                valid_mask = series.map(
+                    lambda v: not access.io._is_missing_cell(v)
+                )
+                if not bool(valid_mask.any()):
+                    continue
+                if work is None:
+                    work = tall.copy()
+                if col not in work.columns:
+                    work[col] = series
+                else:
+                    work = work.astype({col: object})
+                    for row_key in series.index[valid_mask]:
+                        pos = work.index.get_loc(row_key)
+                        col_pos = work.columns.get_loc(col)
+                        work.iat[pos, col_pos] = series.loc[row_key]
+        return tall if work is None else work
 
     def _explode_output_for_pack(self, frame):
         """Turn parent-grain rows into tall phrase rows using ``output.explode``.
@@ -1984,7 +2130,7 @@ class DataObject:
                     inherit=spec.get("inherit"),
                     index=access.io._store_index_name(details) or spec.get("index"),
                 )
-                df = self._merge_output_columns(df)
+                df = self._merge_output_columns(df, typ=typ)
                 if spec.get("drop_incomplete") and not df.empty:
                     inc_col = spec.get("incomplete_field", "embedding")
                     if inc_col not in df.columns:
@@ -2166,6 +2312,14 @@ class DataObject:
                 continue
             if isinstance(details, dict):
                 details = dict(details)
+                if (
+                    "base_directory" not in details
+                    and hasattr(self.interface, "get")
+                    and self.interface.get("base_directory")
+                ):
+                    details["base_directory"] = self.interface["base_directory"]
+                if isinstance(self.interface, Interface):
+                    _stamp_path_roots(details, self.interface)
             explode_spec = (
                 dict(details["explode"])
                 if isinstance(details, dict) and isinstance(details.get("explode"), dict)
@@ -2195,6 +2349,16 @@ class DataObject:
             if isinstance(details, dict) and "also_materialize" in details:
                 also_spec = details.pop("also_materialize")
             access.io.write_data(write_df, details)
+            if explode_spec is not None and isinstance(write_df, pd.DataFrame):
+                exp_idx = access.io._store_index_name(details) or explode_spec.get("index")
+                snap = write_df.copy()
+                if exp_idx and exp_idx in snap.columns:
+                    snap = snap.set_index(exp_idx, drop=True)
+                if not hasattr(self, "_persisted_explode_frames") or not isinstance(
+                    self._persisted_explode_frames, dict
+                ):
+                    self._persisted_explode_frames = {}
+                self._persisted_explode_frames[typ] = snap
             if write_also_materialize and also_spec is not None:
                 parent = dict(details)
                 parent["also_materialize"] = also_spec
