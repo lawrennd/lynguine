@@ -415,6 +415,11 @@ def bibliography_entry():
     for i in range(num_authors):
         authors.append(author_editor())
 
+    # Create the editors
+    editors = []
+    for i in range(num_editors):
+        editors.append(author_editor())
+
     # Create the title
     title = text.title().title()
     if title[-1] == ".":
@@ -475,11 +480,6 @@ def bibliography_entry():
         "author": authors,
         "year": year,
     }
-
-    # Create the editors
-    editors = []
-    for i in range(num_editors):
-        editors.append(author_editor())
 
     if len(editors) > 0:
         entry["editor"] = editors

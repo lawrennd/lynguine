@@ -2123,3 +2123,42 @@ def test_write_functions(mocker, config_key):
     lynguine.access.io.write_data(df, config)
 
     assert mock_write_data.call_count == 1
+
+
+def test_series_missing_without_index_raises_file_not_found(mocker):
+    """series() raises FileNotFoundError (via errno.ENOENT) when store is missing and index is None."""
+    mocker.patch("lynguine.access.io.data_exists", return_value=False)
+    with pytest.raises(FileNotFoundError):
+        lynguine.access.io.series({"filename": "missing.csv"}, index=None)
+
+
+def test_read_auto_dispatches_docx_extension(mocker):
+    """read_auto routes .docx files through read_docx."""
+    mocker.patch("lynguine.access.io.extract_full_filename", return_value="/tmp/sample.docx")
+    mocker.patch("lynguine.access.io.read_docx_file", return_value={"title": "Docx Title"})
+    df = lynguine.access.io.read_auto({"filename": "sample.docx"})
+    assert list(df["title"]) == ["Docx Title"]
+
+
+def test_fake_bibliography_entry_zero_authors_with_editors(monkeypatch):
+    """bibliography_entry() handles zero authors with editors without UnboundLocalError."""
+    import lynguine.util.fake as fake
+
+    real_randint = fake.random.randint
+
+    def controlled_randint(a, b):
+        if (a, b) == (1, 100):
+            return 50
+        if (a, b) == (1, 9):
+            return 0
+        if (a, b) == (10, 100):
+            return 2
+        return real_randint(a, b)
+
+    monkeypatch.setattr(fake, "random_entry_type", lambda: "book")
+    monkeypatch.setattr(fake.random, "randint", controlled_randint)
+    entry = fake.bibliography_entry()
+    assert entry["author"] == []
+    assert len(entry["editor"]) == 2
+
+

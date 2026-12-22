@@ -13,6 +13,7 @@ on those ``open()`` sites is a trusted-caller primitive, not a missing
 jail (CIP-000D cluster A).
 """
 import os
+import errno
 import glob
 import gzip
 import fnmatch
@@ -1758,6 +1759,20 @@ def read_docx_file(filename, include_content=True):
     return remove_nan(data)
 
 
+def read_docx(details):
+    """
+    Read data from a docx file via pandoc markdown conversion.
+
+    :param details: The details of the file to be read.
+    :type details: dict
+    :return: The data read from the file.
+    :rtype: pandas.DataFrame
+    """
+    filename = extract_full_filename(details)
+    data = read_docx_file(filename)
+    return pd.DataFrame([data])
+
+
 def read_talk_file(filename, include_content=True):
     """
     Read a markdown talk file.
@@ -2141,7 +2156,9 @@ def read_fake(details):
             log.error(errmsg)
             raise ValueError(errmsg)
         
+    list_convert = False
     if isinstance(details["cols"], list):
+        list_convert = True
         log.info("\"cols\" for fake data specified as a list, converting to dictionary with all columns set to the given name of column.")
         cols_are_attributes = [hasattr(Generate, col) for col in details["cols"]]
         if all(cols_are_attributes):
@@ -2633,6 +2650,19 @@ def populate_directory_writers(writers):
 populate_directory_readers(directory_readers)
 populate_directory_writers(directory_writers)
 
+read_yaml_directory = gdrf_(**directory_readers[0])
+read_json_directory = gdrf_(**directory_readers[1])
+read_bibtex_directory = gdrf_(**directory_readers[2])
+read_markdown_directory = gdrf_(**directory_readers[3])
+read_plain_directory = gdrf_(**directory_readers[4])
+read_meta_directory = gdrf_(**directory_readers[5])
+read_docx_directory = gdrf_(**directory_readers[6])
+
+write_json_directory = gdwf_(**directory_writers[0])
+write_yaml_directory = gdwf_(**directory_writers[1])
+write_markdown_directory = gdwf_(**directory_writers[2])
+write_meta_directory = gdwf_(**directory_writers[3])
+
 
 def finalize_data(
     df: pd.DataFrame,
@@ -2667,7 +2697,7 @@ def finalize_data(
             elif type(index) is str:
                 df.index.name = index
             else:
-                self._log.warning(
+                log.warning(
                     f'Index "{index}" present in interface but no valid name found.'
                 )
     # Add these columns if they are not present.          

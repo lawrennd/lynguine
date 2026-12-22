@@ -4,7 +4,7 @@ title: "Introduce Ruff with a minimal lint/format config"
 status: "In Progress"
 priority: "Medium"
 created: "2026-10-11"
-last_updated: "2026-10-11"
+last_updated: "2026-12-22"
 category: "infrastructure"
 related_cips: []
 owner: "Neil D. Lawrence"
@@ -96,3 +96,7 @@ Baseline volume on `lynguine/` (why select stays empty):
 - `ruff format --check`: ~75 files would reformat
 
 Follow-ups: enable a narrow rule set and get it green; then add a format CI gate.
+
+### 2026-12-22 (stage 2a)
+
+Fixed all 36 `F821` undefined-name defects and narrowed all 4 `E722` bare `except:` clauses across `lynguine/`. Enabled `select = ["E9", "F821", "F822", "F823", "E722"]` in `pyproject.toml` so CI gates syntax errors, undefined/unbound names, and bare excepts on every PR. Remaining follow-up (stage 2b): clean up `F401`/`F541`/`F811`/`F841` and evaluate `ruff format --check`.

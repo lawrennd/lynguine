@@ -4,7 +4,10 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .data import CustomDataFrame
 
 import numpy as np
 import pandas as pd
@@ -593,7 +596,7 @@ class Compute():
                 return dict(cand.spec.inputs)
         return None
 
-    def prep(self, settings : dict, data : "CustomDataFrame" or pd.DataFrame) -> dict:
+    def prep(self, settings : dict, data : "CustomDataFrame | pd.DataFrame") -> dict:
         """
         Prepare a compute entry for use.
         
@@ -1387,6 +1390,7 @@ class Compute():
         """
         
         if "filter" not in interface:
+            msg = "Interface does not contain a filter section."
             self.logger.info(msg)
             return
         
