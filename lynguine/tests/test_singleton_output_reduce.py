@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 
@@ -13,6 +14,11 @@ import yaml
 from lynguine.assess.compute import Compute
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
+
+requires_pyarrow = pytest.mark.skipif(
+    importlib.util.find_spec("pyarrow") is None,
+    reason="parquet tests need lynguine[parquet] (pyarrow)",
+)
 
 
 def _write_yaml(path: Path, payload) -> None:
@@ -83,6 +89,7 @@ def test_singleton_output_requires_explicit_index(tmp_path: Path):
         CustomDataFrame.from_flow(iface)
 
 
+@requires_pyarrow
 def test_tall_input_reduces_to_singleton_parquet_and_composes_downstream(tmp_path: Path):
     tall = pd.DataFrame(
         [
@@ -243,6 +250,7 @@ def test_tall_input_reduces_to_singleton_parquet_and_composes_downstream(tmp_pat
     assert not dist_cdf.ismutable("centroids")
 
 
+@requires_pyarrow
 def test_save_cache_flows_writes_only_cache(tmp_path: Path):
     _write_yaml(
         tmp_path / "units.yml",
@@ -356,6 +364,7 @@ def test_singleton_output_setitem_creates_singleton_cache_series(tmp_path: Path)
     assert coerced_mat.shape == (2, 2)
 
 
+@requires_pyarrow
 def test_singleton_select_save_preserves_sibling_rows_parquet_and_yaml(tmp_path: Path):
     """from_flow -> save_flows -> from_flow on select: updates only that row and keeps siblings."""
     from lynguine.access import io

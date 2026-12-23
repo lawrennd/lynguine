@@ -24,9 +24,19 @@ Python 3.11 or later:
 pip install lynguine
 ```
 
-From a clone of this repository: `pip install .` or `uv sync --extra documents --extra parquet --group dev`.
+The core install covers local YAML, Markdown, CSV, Excel, BibTeX and fake-data flows. Other sources need an optional extra, for example `pip install 'lynguine[gsheets,parquet]'`:
 
-Assessment compute via vongole (CIP-0007): `pip install 'lynguine[assess]'` (or `uv sync --extra assess`). Select the engine with interface `compute_profile: restricted` / `unrestricted`, or inject `compute=` / `compute_cls=`. Omitting the profile keeps the lynguine access engine; there is no silent vongole import.
+| Extra | Enables |
+|---|---|
+| `gsheets` | `type: gsheet` (Google Sheets read/write). Without it, gsheet flows raise `ImportError` naming the extra. |
+| `documents` | PDF and Word document readers (PyMuPDF, python-docx) |
+| `parquet` | `type: parquet` stores (pyarrow) |
+| `keychain` | OS keyring storage for the credential master key |
+| `fake` | `mimesis` for `type: fake`; currently also a core dependency, declare it if you rely on fake data |
+
+From a clone of this repository: `pip install .` or `uv sync --extra documents --extra parquet --extra gsheets --group dev`.
+
+Assessment compute via vongole (CIP-0007) is part of the core install; `lynguine[assess]` remains as a no-op alias for older install commands. Select the engine with interface `compute_profile: restricted` / `unrestricted`, or inject `compute=` / `compute_cls=`. Omitting the profile keeps the lynguine access engine; there is no silent vongole import.
 
 The library is organised as `config`, `access`, and `assess`.
 
@@ -446,7 +456,7 @@ filename: path/to/file.bib
 
 #### Google Sheets
 
-To access data from a Google Sheet, specify the following details:
+Google Sheets support needs the `gsheets` extra (`pip install 'lynguine[gsheets]'`). To access data from a Google Sheet, specify the following details:
 
 ```yaml
 type: gsheet
