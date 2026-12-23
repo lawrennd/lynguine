@@ -2,8 +2,9 @@ import os
 import datetime
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import asdict, is_dataclass
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass, is_dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -36,6 +37,114 @@ from ..access.documents.labelled import pdf_label_values
 from ..access.documents.outline import pdf_outline_ranges
 
 cntxt = Context(name="lynguine")
+
+
+#: Effects whose ``call`` step may run on a worker thread (CIP-0034, decided
+#: 2026-12-23).
+#:
+#: ============  ======  ==========================================================
+#: effect        pooled  reason
+#: ============  ======  ==========================================================
+#: external      yes     Latency is network/server wait; the call returns a value
+#:                       and does not touch the frame.
+#: read-io       yes     Latency is disk or remote read; same return-value shape.
+#: pure          no      CPU-bound in Python, so the GIL gives no speed-up and
+#:                       ordering stays easiest to reason about.
+#: pure-seeded   no      Seeded RNG state must be consumed in a fixed order.
+#: state-passing no      Output depends on state threaded between calls.
+#: (undeclared)  no      Unknown functions are assumed unsafe until declared.
+#: ============  ======  ==========================================================
+#:
+#: An entry is pooled only when it also needs no compute context and has no
+#: ``function_args`` (those resolve other compute functions against ``data``).
+#: Callers that pool ``call`` must still run ``plan`` and ``apply`` on one thread.
+POOLABLE_EFFECTS = frozenset({"external", "read-io"})
+
+_CANDIDATES_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class ComputePlan:
+    """Everything ``call`` and ``apply`` need for one compute entry at one index.
+
+    Built by ``Compute.plan`` while the frame is focused; ``call`` never reads
+    the frame, so a plan with ``parallel_safe=True`` may be called off-thread.
+    """
+
+    index: Any
+    function_name: str
+    callable_fn: Callable[..., Any]
+    kwargs: dict
+    columns: list | None
+    multi_output: bool
+    refresh: bool
+    mode: str
+    separator: str
+    missing_vals: list
+    force_write: bool
+    on_error: str
+    memo_key: tuple | None
+    pending_digest: str | None
+    needs_context: bool
+    effect: str | None
+    parallel_safe: bool
+    pre_error: BaseException | None = None
+
+
+@dataclass(frozen=True)
+class ComputeOutcome:
+    """Result of ``Compute.call``: a value, or the exception it raised."""
+
+    ok: bool
+    value: Any = None
+    error: BaseException | None = None
+
+
+def _is_parallel_safe(list_function: Mapping | None, compute: Mapping) -> bool:
+    """Apply the ``POOLABLE_EFFECTS`` policy to one registry entry and compute spec."""
+    if not list_function:
+        return False
+    if list_function.get("context"):
+        return False
+    if compute.get("function_args"):
+        return False
+    return list_function.get("effect") in POOLABLE_EFFECTS
+
+
+def _function_attr(function: Any, name: str) -> Any:
+    """Return an attribute that ``gcf_`` set on ``function``, else ``None``.
+
+    Reads the instance ``__dict__`` so mock objects, which fabricate any
+    attribute on access, are treated as plain callables.
+    """
+    try:
+        return vars(function).get(name)
+    except TypeError:
+        return None
+
+
+def _raise_pre_error(**_kwargs):
+    raise RuntimeError("ComputePlan.pre_error is handled by Compute.call.")
+
+
+def _extract_phase_computes(interface) -> list | None:
+    """Return the single phase list from ``interface``, or ``None`` if absent."""
+    phase_keys = [
+        key
+        for key in ("precompute", "compute", "postcompute")
+        if key in interface
+    ]
+    if len(phase_keys) > 1:
+        raise ValueError(
+            "Compute.run accepts exactly one phase key "
+            f"(precompute/compute/postcompute); got {phase_keys}."
+        )
+    if not phase_keys:
+        return None
+    computes = interface[phase_keys[0]]
+    if not isinstance(computes, list):
+        computes = [computes]
+    return computes
 
 
 def _on_error_mode(compute: dict) -> str:
@@ -464,8 +573,9 @@ class Compute():
         self._input_memo: dict[tuple, str] = {}
 
     def _record_candidate_used(self, name: str) -> None:
-        if name not in self._candidates_used:
-            self._candidates_used.append(name)
+        with _CANDIDATES_LOCK:
+            if name not in self._candidates_used:
+                self._candidates_used.append(name)
 
     def candidates_used(self) -> list[str]:
         """Return candidate names resolved during this engine's lifetime (CIP-0025)."""
@@ -821,6 +931,10 @@ class Compute():
             )
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
+            return invoke(**kwargs)
+
+        def invoke(**kwargs):
+            """Call the registered function with resolved kwargs; never reads ``data``."""
             from .select import PROFILE_DEVELOPMENT
 
             if getattr(self, "_compute_profile", None) == PROFILE_DEVELOPMENT:
@@ -850,6 +964,8 @@ class Compute():
         if "docstr" in list_function:
             compute_function.__doc__ = list_function["docstr"]
         compute_function.resolve_kwargs = resolve_kwargs
+        compute_function.invoke = invoke
+        compute_function.list_function = list_function
         return compute_function
 
     def run(self, data : "CustomDataFrame", interface : Interface) -> None:
@@ -878,17 +994,8 @@ class Compute():
             or if more than one phase key is present.
         """
 
-        phase_keys = [
-            key
-            for key in ("precompute", "compute", "postcompute")
-            if key in interface
-        ]
-        if len(phase_keys) > 1:
-            raise ValueError(
-                "Compute.run accepts exactly one phase key "
-                f"(precompute/compute/postcompute); got {phase_keys}."
-            )
-        if not phase_keys:
+        computes = _extract_phase_computes(interface)
+        if computes is None:
             msg = (
                 "Interface does not contain a compute phase section "
                 "(precompute, compute, or postcompute)."
@@ -896,69 +1003,75 @@ class Compute():
             self.logger.info(msg)
             return
 
-        computes = interface[phase_keys[0]]
-        if not isinstance(computes, list):
-            computes = [computes]
-
-        index = data.get_index()
         self.on_error_notices = []
 
         for compute in computes:
-            if "function" not in compute:
-                errmsg = "Compute entry has no function associated with it."
-                self.logger.error(errmsg)
-                raise ValueError(errmsg)
-            on_error = _on_error_mode(compute)
-            memo_on = _memo_inputs_enabled(compute)
-            force_write = False
-            pending_digest = None
-            memo_key = None
-            compute_succeeded = False
-            # Some computes return multiple outputs, in which case field is a list of columns
-            multi_output = False 
-            column_output = False
-            if "field" in compute:
-                columns = compute["field"]
-                if isinstance(columns, list):
-                    multi_output = True
-                else:
-                    columns = [columns]
+            compute_plan = self.plan(data, compute)
+            if compute_plan is None:
+                continue
+            self.apply(data, compute_plan, self.call(compute_plan))
+
+    def plan(self, data: "CustomDataFrame", compute: dict) -> "ComputePlan | None":
+        """Read the focused row and decide what one compute entry should do (CIP-0034).
+
+        Returns ``None`` when there is nothing to call: a soft-fill skip (outputs
+        present, no refresh) or an input-memo hit. Otherwise the plan carries
+        fully resolved kwargs, so ``call`` does not touch ``data``.
+
+        Missing ``function`` and an invalid ``on_error`` always raise. Other
+        failures while preparing raise under ``on_error: raise``; under
+        ``empty`` they are carried as ``pre_error`` for ``apply`` to record.
+        """
+        if "function" not in compute:
+            errmsg = "Compute entry has no function associated with it."
+            self.logger.error(errmsg)
+            raise ValueError(errmsg)
+        on_error = _on_error_mode(compute)
+        memo_on = _memo_inputs_enabled(compute)
+        index = data.get_index()
+
+        # Some computes return multiple outputs, in which case field is a list of columns
+        multi_output = False
+        if "field" in compute:
+            columns = compute["field"]
+            if isinstance(columns, list):
+                multi_output = True
             else:
-                columns = None
+                columns = [columns]
+        else:
+            columns = None
 
-            # Check if we need to refresh the data    
-            if "refresh" in compute:
-                refresh = compute["refresh"]
-            else:
-                refresh = False
-                
-            fname = str(compute.get("function") or "")
-            try:
-                compute_prep = self.prep(compute, data)
-                fname = compute_prep["function"].__name__
-                fargs = compute_prep["args"]
-                if columns is None: # No fields to update, just run the compute
-                    self.logger.debug(f"Running compute function \"{fname}\" with no field(s) stored for index=\"{index}\" with refresh=\"{refresh}\" and arguments \"{fargs}\".")
-                    compute_prep["function"](data, **fargs)
-                    continue
+        refresh = compute.get("refresh", False) if "refresh" in compute else False
+        mode = compute.get("mode", "replace")
+        separator = compute.get("separator", "\n\n---\n\n")
+        accumulating = mode in ["append", "prepend"]
 
-                # Get mode parameter early to determine if we need to run compute
-                mode = compute.get("mode", "replace")
-                accumulating = mode in ["append", "prepend"]
+        fname = str(compute.get("function") or "")
+        force_write = False
+        pending_digest = None
+        memo_key = None
+        list_function = None
+        try:
+            compute_prep = self.prep(compute, data)
+            function = compute_prep["function"]
+            fname = function.__name__
+            fargs = compute_prep["args"]
+            list_function = _function_attr(function, "list_function")
 
+            missing_vals = []
+            if columns is not None:
                 # If we're not refreshing, need to determine which columns aren't set so they can be refreshed.
-                missing_vals = []
                 if not refresh:
                     for column in columns:
                         if column not in data.columns:
                             missing_vals.append(True)
                             continue
-                        if column == "_": # If the column is called "_" then ignore that argument
+                        if column == "_":  # If the column is called "_" then ignore that argument
                             missing_vals.append(False)
                             continue
                         val = data.get_value_column(column)
                         if not isinstance(val, list) and isna(val):
-                            missing_vals.append(True) # The value is missing.
+                            missing_vals.append(True)  # The value is missing.
                         else:
                             missing_vals.append(False)
                 else:
@@ -973,122 +1086,207 @@ class Compute():
                     or accumulating
                     or (memo_on and not accumulating)
                 )
+                if not should_run:
+                    return None
 
-                if should_run:
-                    if memo_on and not accumulating:
-                        resolve_kwargs = getattr(
-                            compute_prep["function"], "resolve_kwargs", None
-                        )
-                        if resolve_kwargs is not None:
-                            resolved = resolve_kwargs(data, **fargs)
-                            pending_digest = _input_memo_digest(fname, resolved)
-                            memo_key = (
-                                _memo_index_key(index),
-                                fname,
-                                tuple(columns),
-                            )
-                            if (
-                                not refresh
-                                and not any(missing_vals)
-                                and self._input_memo.get(memo_key) == pending_digest
-                            ):
-                                self.logger.debug(
-                                    "Skipping compute function \"%s\" at index=\"%s\" "
-                                    "(input memo unchanged).",
-                                    fname,
-                                    index,
-                                )
-                                continue
-                            if not refresh and not any(missing_vals):
-                                # Inputs changed while outputs are present — must write.
-                                force_write = True
+            invoke = _function_attr(function, "invoke")
+            resolve_kwargs = getattr(function, "resolve_kwargs", None)
+            resolved = None
+            if columns is not None and memo_on and not accumulating and resolve_kwargs is not None:
+                resolved = resolve_kwargs(data, **fargs)
+                pending_digest = _input_memo_digest(fname, resolved)
+                memo_key = (_memo_index_key(index), fname, tuple(columns))
+                if (
+                    not refresh
+                    and not any(missing_vals)
+                    and self._input_memo.get(memo_key) == pending_digest
+                ):
+                    self.logger.debug(
+                        "Skipping compute function \"%s\" at index=\"%s\" "
+                        "(input memo unchanged).",
+                        fname,
+                        index,
+                    )
+                    return None
+                if not refresh and not any(missing_vals):
+                    # Inputs changed while outputs are present — must write.
+                    force_write = True
 
-                    # Compute the function and get the new values
-                    self.logger.debug(f"Running compute function \"{fname}\" storing in field(s) \"{columns}\" with index=\"{index}\" with refresh=\"{refresh}\" and arguments \"{fargs}\".")
-
-                    new_vals = compute_prep["function"](data, **fargs)
-                    compute_succeeded = True
-                else:
-                    continue
-            except Exception as exc:
-                if on_error != "empty":
-                    raise
-                # Lynguine's Logger.error accepts only message % args (no exc_info).
-                # Log the exception class only — message text can contain paths.
-                self.logger.error(
-                    "Compute function %s failed at index %s (%s); storing an empty value and continuing.",
-                    fname,
-                    index,
-                    type(exc).__name__,
-                )
-                self.on_error_notices.append({"function": fname, "index": index})
-                if columns is None:
-                    continue
-                # ``{}`` is not a missing value, so ``refresh: false`` will not
-                # run this entry again. A tuple keeps multi-output unpacking.
-                new_vals = tuple({} for _ in columns) if multi_output else {}
-                mode = compute.get("mode", "replace")
-                missing_vals = [True] * len(columns)
-                compute_succeeded = False
-                pending_digest = None
-                   
-            if multi_output:
-                try:
-                    new_vals = _unpack_multi_output(fname, columns, new_vals)
-                except ValueError as unpack_exc:
-                    self.logger.error(str(unpack_exc))
-                    raise
+            if invoke is not None:
+                kwargs = resolved if resolved is not None else function.resolve_kwargs(data, **fargs)
+                callable_fn = invoke
+                parallel_safe = _is_parallel_safe(list_function, fargs)
             else:
-                new_vals = [new_vals]
+                # Not built by ``gcf_``: the function reads ``data`` itself, so
+                # it can only run in place.
+                def callable_fn(_function=function, _fargs=fargs):
+                    return _function(data, **_fargs)
 
-            # Get separator parameter for write operation (mode was retrieved earlier)
-            separator = compute.get("separator", "\n\n---\n\n")
-            
-            # Distribute the updated values to the columns
-            for column, new_val, missing_val in zip(columns, new_vals, missing_vals):
-                if column == "_":
-                    continue
-                # Always write for append/prepend modes, respect refresh/missing_val for replace
-                should_write = (
-                    (mode in ["append", "prepend"]) or  # Accumulating modes always write
-                    refresh or                           # Explicit refresh requested
-                    missing_val or                       # Field is empty
-                    force_write                          # Memo miss with present outputs
-                )
-                
-                if should_write and data.ismutable(column):
-                    # Apply write mode logic
-                    if mode == "append" or mode == "prepend":
-                        # Read current value for append/prepend modes
-                        try:
-                            current_val = data.get_value_column(column)
-                            # Check if current value is non-empty
-                            if current_val and not isna(current_val) and str(current_val).strip():
-                                if mode == "append":
-                                    # Append: current + separator + new
-                                    new_val = str(current_val) + separator + str(new_val)
-                                    self.logger.debug(f"Appending to column \"{column}\" with separator.")
-                                elif mode == "prepend":
-                                    # Prepend: new + separator + current
-                                    new_val = str(new_val) + separator + str(current_val)
-                                    self.logger.debug(f"Prepending to column \"{column}\" with separator.")
-                        except (KeyError, AttributeError):
-                            # Column doesn't exist yet, just use new value
-                            pass
-                    elif mode != "replace":
-                        errmsg = f"Invalid mode '{mode}' specified for compute operation. Valid modes are: 'replace', 'append', 'prepend'."
-                        self.logger.error(errmsg)
-                        raise ValueError(errmsg)
-                    
-                    self.logger.debug(f"Setting column \"{column}\" in data structure to value \"{new_val}\" from compute (mode: {mode}).")
-                    data.set_value_column(new_val, column)
+                kwargs = {}
+                parallel_safe = False
 
-            if (
-                compute_succeeded
-                and pending_digest is not None
-                and memo_key is not None
-            ):
-                self._input_memo[memo_key] = pending_digest
+            self.logger.debug(
+                f"Planned compute function \"{fname}\" storing in field(s) \"{columns}\" "
+                f"with index=\"{index}\" with refresh=\"{refresh}\" and arguments \"{fargs}\"."
+            )
+        except Exception as exc:
+            if on_error != "empty":
+                raise
+            return ComputePlan(
+                index=index,
+                function_name=fname,
+                callable_fn=_raise_pre_error,
+                kwargs={},
+                columns=columns,
+                multi_output=multi_output,
+                refresh=refresh,
+                mode=mode,
+                separator=separator,
+                missing_vals=[True] * len(columns) if columns is not None else [],
+                force_write=False,
+                on_error=on_error,
+                memo_key=None,
+                pending_digest=None,
+                needs_context=bool(list_function and list_function.get("context")),
+                effect=list_function.get("effect") if list_function else None,
+                parallel_safe=False,
+                pre_error=exc,
+            )
+
+        return ComputePlan(
+            index=index,
+            function_name=fname,
+            callable_fn=callable_fn,
+            kwargs=kwargs,
+            columns=columns,
+            multi_output=multi_output,
+            refresh=refresh,
+            mode=mode,
+            separator=separator,
+            missing_vals=missing_vals,
+            force_write=force_write,
+            on_error=on_error,
+            memo_key=memo_key,
+            pending_digest=pending_digest,
+            needs_context=bool(list_function and list_function.get("context")),
+            effect=list_function.get("effect") if list_function else None,
+            parallel_safe=parallel_safe,
+        )
+
+    def call(self, plan: "ComputePlan") -> "ComputeOutcome":
+        """Run the planned function and capture its value or exception (CIP-0034).
+
+        Never reads or writes the frame. Safe on a worker thread when
+        ``plan.parallel_safe`` is true; this method does not check that flag.
+        """
+        if plan.pre_error is not None:
+            return ComputeOutcome(ok=False, error=plan.pre_error)
+        try:
+            return ComputeOutcome(ok=True, value=plan.callable_fn(**plan.kwargs))
+        except Exception as exc:
+            return ComputeOutcome(ok=False, error=exc)
+
+    def apply(self, data: "CustomDataFrame", plan: "ComputePlan", outcome: "ComputeOutcome") -> None:
+        """Write one outcome back to the frame at ``plan.index`` (CIP-0034).
+
+        Under ``on_error: raise`` a failed outcome re-raises its exception.
+        Under ``empty`` it logs the exception class, appends a notice, and
+        stores ``{}`` so ``refresh: false`` does not retry the entry.
+        """
+        current = data.get_index()
+        if current is not plan.index and current != plan.index:
+            data.set_index(plan.index)
+
+        fname = plan.function_name
+        index = plan.index
+        columns = plan.columns
+        missing_vals = plan.missing_vals
+        mode = plan.mode
+        refresh = plan.refresh
+        force_write = plan.force_write
+
+        if outcome.ok:
+            new_vals = outcome.value
+        else:
+            if plan.on_error != "empty":
+                raise outcome.error
+            # Lynguine's Logger.error accepts only message % args (no exc_info).
+            # Log the exception class only — message text can contain paths.
+            self.logger.error(
+                "Compute function %s failed at index %s (%s); storing an empty value and continuing.",
+                fname,
+                index,
+                type(outcome.error).__name__,
+            )
+            if not hasattr(self, "on_error_notices"):
+                self.on_error_notices = []
+            self.on_error_notices.append({"function": fname, "index": index})
+            if columns is None:
+                return
+            # ``{}`` is not a missing value, so ``refresh: false`` will not
+            # run this entry again. A tuple keeps multi-output unpacking.
+            new_vals = tuple({} for _ in columns) if plan.multi_output else {}
+            missing_vals = [True] * len(columns)
+
+        if columns is None:
+            return
+
+        if plan.multi_output:
+            try:
+                new_vals = _unpack_multi_output(fname, columns, new_vals)
+            except ValueError as unpack_exc:
+                self.logger.error(str(unpack_exc))
+                raise
+        else:
+            new_vals = [new_vals]
+
+        separator = plan.separator
+
+        # Distribute the updated values to the columns
+        for column, new_val, missing_val in zip(columns, new_vals, missing_vals):
+            if column == "_":
+                continue
+            # Always write for append/prepend modes, respect refresh/missing_val for replace
+            should_write = (
+                (mode in ["append", "prepend"]) or  # Accumulating modes always write
+                refresh or                           # Explicit refresh requested
+                missing_val or                       # Field is empty
+                force_write                          # Memo miss with present outputs
+            )
+
+            if should_write and data.ismutable(column):
+                # Apply write mode logic
+                if mode == "append" or mode == "prepend":
+                    # Read current value for append/prepend modes
+                    try:
+                        current_val = data.get_value_column(column)
+                        # Check if current value is non-empty
+                        if current_val and not isna(current_val) and str(current_val).strip():
+                            if mode == "append":
+                                # Append: current + separator + new
+                                new_val = str(current_val) + separator + str(new_val)
+                                self.logger.debug(f"Appending to column \"{column}\" with separator.")
+                            elif mode == "prepend":
+                                # Prepend: new + separator + current
+                                new_val = str(new_val) + separator + str(current_val)
+                                self.logger.debug(f"Prepending to column \"{column}\" with separator.")
+                    except (KeyError, AttributeError):
+                        # Column doesn't exist yet, just use new value
+                        pass
+                elif mode != "replace":
+                    errmsg = f"Invalid mode '{mode}' specified for compute operation. Valid modes are: 'replace', 'append', 'prepend'."
+                    self.logger.error(errmsg)
+                    raise ValueError(errmsg)
+
+                self.logger.debug(f"Setting column \"{column}\" in data structure to value \"{new_val}\" from compute (mode: {mode}).")
+                data.set_value_column(new_val, column)
+
+        if (
+            outcome.ok
+            and plan.pending_digest is not None
+            and plan.memo_key is not None
+        ):
+            self._input_memo[plan.memo_key] = plan.pending_digest
 
         
 
