@@ -1,5 +1,6 @@
 import json
 import os
+from contextlib import nullcontext
 from urllib.parse import quote, urlparse, urlunparse
 from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
@@ -52,6 +53,43 @@ def _legacy_remote_source(source):
     return isinstance(source, dict) and source.get("type") in {"url", "github"}
 
 
+# Path roots come from the Interface, never from YAML (CIP-000A).
+_PATH_ROOT_KEYS = ("base_directory", "allowed_roots", "unbounded_paths")
+
+
+def _materialise_catalogue(catalogue, item, interface=None, prompt=None):
+    """Return the local path of a catalogue, fetching it first if needed.
+
+    ``catalogue`` is either a path to a file already on disk, or a mapping with
+    ``directory``, ``filename`` and an optional ``remote:`` block. The mapping
+    is fetched as a file and never loaded as a table.
+    """
+    if not isinstance(catalogue, dict):
+        return catalogue
+    unknown = sorted(
+        str(key) for key in set(catalogue) - {"directory", "filename", "remote", "type"}
+    )
+    if unknown:
+        raise ValueError(f'Unknown keys in remote.catalogue: {", ".join(unknown)}.')
+    for key in ("directory", "filename"):
+        if not isinstance(catalogue.get(key), str) or not catalogue[key]:
+            raise ValueError(f'remote.catalogue requires a string "{key}"')
+    if catalogue.get("type", "json") != "json":
+        raise ValueError('remote.catalogue only supports "type: json"')
+    spec = {
+        **catalogue,
+        **{key: item[key] for key in _PATH_ROOT_KEYS if key in item},
+    }
+    remote = spec.get("remote")
+    if remote is not None:
+        if isinstance(remote, dict) and remote.get("type") == "data_resources":
+            raise ValueError(
+                "remote.catalogue cannot itself use remote.type data_resources"
+            )
+        materialise(spec, interface, prompt)
+    return extract_full_filename(spec)
+
+
 def load_data_resources_catalogue(catalogue_path, item=None):
     """Load a pods-style data-resources catalogue from a local JSON path.
 
@@ -62,7 +100,8 @@ def load_data_resources_catalogue(catalogue_path, item=None):
     if not catalogue_path or not isinstance(catalogue_path, str):
         raise ValueError(
             'remote.type "data_resources" requires string remote.catalogue '
-            "(local path to data_resources.json)"
+            "(local path to data_resources.json), or a mapping that says where "
+            "to fetch it"
         )
     path = os.path.expandvars(os.path.expanduser(catalogue_path))
     if not os.path.isabs(path) and isinstance(item, dict) and item.get(
@@ -74,13 +113,16 @@ def load_data_resources_catalogue(catalogue_path, item=None):
     ):
         # Confine the catalogue file path the same way as other access paths.
         path_item = dict(item)
+        # Already applied above; joining it again would double a relative base.
+        path_item.pop("base_directory", None)
         path_item["directory"] = os.path.dirname(path) or "."
         path_item["filename"] = os.path.basename(path)
         path = extract_full_filename(path_item)
     if not os.path.isfile(path):
         raise ValueError(
             f'remote.type "data_resources" catalogue not found at "{path}". '
-            "Materialise the catalogue first (remote.type: url)."
+            "Give remote.catalogue as a mapping with its own remote: block to "
+            "fetch it (remote.type: url)."
         )
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
@@ -143,6 +185,20 @@ def _dataset_file_jobs(entry):
                 yield _join_dataset_url(url, filename), filename, ""
 
 
+def _check_dataset_path(name, dest_root, relative_path, item):
+    """Reject a catalogue path that would be written outside the cache directory.
+
+    Catalogues can be downloaded, so their file names are untrusted.
+    """
+    parts = relative_path.replace("\\", "/").split("/")
+    if os.path.isabs(relative_path) or parts[0] == "" or ".." in parts:
+        raise ValueError(
+            f'Catalogue entry "{name}" has a file path outside its cache '
+            f'directory: "{relative_path}"'
+        )
+    confine_configured_path(os.path.join(dest_root, relative_path), item)
+
+
 def materialise_data_resources(item, remote, interface=None, prompt=None):
     """Expand a named pods catalogue entry into cached files (ods CIP-0003)."""
     name = remote.get("name")
@@ -151,13 +207,13 @@ def materialise_data_resources(item, remote, interface=None, prompt=None):
             'remote.type "data_resources" requires string remote.name '
             "(dataset key in the catalogue)"
         )
-    catalogue = load_data_resources_catalogue(
-        remote.get("catalogue"), item=item
+    catalogue_path = _materialise_catalogue(
+        remote.get("catalogue"), item, interface=interface, prompt=prompt
     )
+    catalogue = load_data_resources_catalogue(catalogue_path, item=item)
     if name not in catalogue:
         raise ValueError(
-            f'Dataset "{name}" not found in catalogue '
-            f'"{remote.get("catalogue")}"'
+            f'Dataset "{name}" not found in catalogue "{catalogue_path}"'
         )
     entry = catalogue[name]
     if not isinstance(entry, dict):
@@ -172,6 +228,8 @@ def materialise_data_resources(item, remote, interface=None, prompt=None):
         "license": remote.get("license", entry.get("license")),
     }
     jobs = list(_dataset_file_jobs(entry))
+    for _url, rel, _suffix in jobs:
+        _check_dataset_path(name, dest_root, rel, item)
     missing_or_refresh = [
         (url, rel, suffix)
         for url, rel, suffix in jobs
@@ -240,8 +298,23 @@ def authorize_remote(remote, interface=None, *, label="remote", prompt=None):
     return True
 
 
+def _progress_bar(total):
+    """Context manager giving a tqdm bar, or None if unavailable or no size."""
+    try:
+        from tqdm import tqdm
+    except ImportError:
+        return nullcontext()
+    if not total:
+        return nullcontext()
+    return tqdm(total=total, unit="B", unit_scale=True)
+
+
 def _save_response_to_file(response, save_path):
-    """Write an HTTP response body to ``save_path`` (optional progress bar)."""
+    """Write an HTTP response body to ``save_path`` (optional progress bar).
+
+    The body goes to a temporary file that is renamed when complete, so an
+    interrupted download is never mistaken for a cached file.
+    """
     try:
         file_size = int(response.info().get("Content-Length"))
     except (TypeError, ValueError):
@@ -251,16 +324,17 @@ def _save_response_to_file(response, save_path):
     if parent and not os.path.exists(parent):
         os.makedirs(parent)
 
-    with open(save_path, "wb") as f:
-        if file_size:
-            from tqdm import tqdm
-
-            with tqdm(total=file_size, unit="B", unit_scale=True) as bar:
-                for buff in iter(lambda: response.read(1024), b""):
-                    f.write(buff)
+    partial_path = f"{save_path}.part"
+    try:
+        with open(partial_path, "wb") as f, _progress_bar(file_size) as bar:
+            for buff in iter(lambda: response.read(65536), b""):
+                f.write(buff)
+                if bar is not None:
                     bar.update(len(buff))
-        else:
-            f.write(response.read())
+        os.replace(partial_path, save_path)
+    finally:
+        if os.path.exists(partial_path):
+            os.remove(partial_path)
 
 
 def download_url_to(url, save_path, *, suffix=""):
@@ -595,21 +669,7 @@ class FileDownloader:
         :param save_path: The path to save the file to.
         :return: None
         """
-        try:
-            file_size = int(response.info().get("Content-Length"))
-        except (TypeError, ValueError):
-            file_size = None
-
-        with open(save_path, "wb") as f:
-            if file_size:
-                from tqdm import tqdm
-
-                with tqdm(total=file_size, unit="B", unit_scale=True) as bar:
-                    for buff in iter(lambda: response.read(1024), b""):
-                        f.write(buff)
-                        bar.update(len(buff))
-            else:
-                f.write(response.read())
+        _save_response_to_file(response, save_path)
 
     def download_data(self, prompt=prompt_stdin):
         """
