@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_prompt-stdin-loops-on-eof"
 title: "prompt_stdin loops forever when standard input is closed"
-status: "Proposed"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -35,9 +35,9 @@ Any download that needs a licence confirmation can hit this.
 
 ## Acceptance Criteria
 
-- [ ] End of input stops the prompt and does not count as agreement
-- [ ] The error says how to authorise a download without a prompt (`overide_manual_authorize`)
-- [ ] A test covers closed standard input
+- [x] End of input stops the prompt and does not count as agreement
+- [x] The error says how to authorise a download without a prompt (`overide_manual_authorize`)
+- [x] A test covers closed standard input
 
 ## Implementation Notes
 
@@ -54,3 +54,6 @@ answers can still prompt again.
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+Fixed on branch `fix-data-resources-urls-and-prompt-eof`. `prompt_stdin` raises
+`EOFError` when standard input is closed.

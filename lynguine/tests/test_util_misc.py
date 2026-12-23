@@ -11,7 +11,7 @@ from lynguine.util.misc import (
     reorder_dictionary,
     extract_full_filename,  extract_root_directory, extract_file_type, extract_abs_filename, camel_capitalize,
     remove_nan, is_valid_var, to_valid_var, to_camel_case, sub_path_environment, get_path_env,
-    get_url_file, markdown2html, html2markdown, isna
+    get_url_file, markdown2html, html2markdown, isna, prompt_stdin
 )
 
 # Sample data for testing
@@ -382,3 +382,24 @@ def test_get_url_file_removes_partial_file_when_write_fails(mocker, tmp_path, mo
 
     assert get_url_file("https://example.org/report.csv") == ""
     assert list(tmp_path.iterdir()) == []
+
+
+def test_prompt_stdin_raises_when_input_is_closed(monkeypatch):
+    """Closed input must stop the prompt, not loop or count as agreement."""
+    calls = []
+
+    def closed_input():
+        calls.append(1)
+        if len(calls) > 1:
+            pytest.fail("prompt_stdin asked again after end of input")
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed_input)
+    with pytest.raises(EOFError, match="overide_manual_authorize"):
+        prompt_stdin("Proceed?")
+
+
+def test_prompt_stdin_asks_again_after_unrecognised_answer(monkeypatch):
+    answers = iter(["maybe", "Yes"])
+    monkeypatch.setattr("builtins.input", lambda: next(answers))
+    assert prompt_stdin("Proceed?") is True

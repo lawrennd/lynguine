@@ -49,6 +49,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`remote.type: data_resources` builds the same URLs as pods.** A base URL
+  without a trailing slash no longer loses its last segment, and spaces in file
+  and directory names are percent-encoded. Local file names are unchanged.
+- **`prompt_stdin` no longer loops when standard input is closed.** It raises
+  `EOFError`, with a message naming `overide_manual_authorize`.
 - Inherited `constants` merged from parent and child now carry `index`
   (parent first, then child), as `input` does, so chains that repeat the same
   constants load instead of raising `Missing index field`. The parent-parameters

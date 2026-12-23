@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_data-resources-url-construction"
 title: "data_resources builds wrong URLs for some pods catalogue entries"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -37,11 +37,11 @@ and is not directly downloadable in either package.
 
 ## Acceptance Criteria
 
-- [ ] A base URL with or without a trailing slash gives the same result
-- [ ] Spaces in file and directory names are percent-encoded in the URL but kept in the local file name
-- [ ] Already-encoded names are not encoded twice
-- [ ] Tests cover the plain, `dirs` and `suffices` layouts
-- [ ] The four entries above produce the same URLs as `pods.access.download_data`
+- [x] A base URL with or without a trailing slash gives the same result
+- [x] Spaces in file and directory names are percent-encoded in the URL but kept in the local file name
+- [x] Already-encoded names are not encoded twice
+- [x] Tests cover the plain, `dirs` and `suffices` layouts
+- [x] The four entries above produce the same URLs as `pods.access.download_data`
 
 ## Implementation Notes
 
@@ -59,3 +59,7 @@ strings, so those must not be quoted.
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+Fixed on branch `fix-data-resources-urls-and-prompt-eof`. `_join_dataset_url`
+replaces `urljoin`. All 58 downloadable entries in the pods catalogue now give
+the same URLs as pods.

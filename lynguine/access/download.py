@@ -1,6 +1,6 @@
 import json
 import os
-from urllib.parse import urljoin, urlparse, urlunparse
+from urllib.parse import quote, urlparse, urlunparse
 from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
 import git
@@ -103,6 +103,19 @@ def load_data_resources_catalogue(catalogue_path, item=None):
     )
 
 
+def _join_dataset_url(base_url, relative_path):
+    """Append a catalogue file path to its base URL, as pods does.
+
+    The base URL is always treated as a directory, with or without a trailing
+    slash (``urljoin`` would drop its last segment). Characters that are not
+    legal in a URL path, such as spaces, are percent-encoded. ``%`` is left
+    alone so names that are already encoded are not encoded twice.
+    """
+    base = base_url.replace(" ", "%20").rstrip("/")
+    path = quote(relative_path.lstrip("/"), safe="/%:@!$&'()*+,;=~")
+    return f"{base}/{path}"
+
+
 def _dataset_file_jobs(entry):
     """Yield ``(url, relative_path)`` jobs from a catalogue entry (pods layout)."""
     urls = entry.get("urls") or []
@@ -114,17 +127,20 @@ def _dataset_file_jobs(entry):
     if "suffices" in entry:
         for url, filenames, suffices in zip(urls, files, entry["suffices"]):
             for filename, suffix in zip(filenames, suffices):
-                yield urljoin(url, filename), filename, suffix
+                yield _join_dataset_url(url, filename), filename, suffix
     elif "dirs" in entry:
         for url, dirnames, filenames in zip(urls, entry["dirs"], files):
             for filename, dirname in zip(filenames, dirnames):
-                rel = os.path.join(dirname, filename) if dirname not in (".", "") else filename
-                file_url = urljoin(url, f"{dirname.rstrip('/')}/{filename}" if dirname not in (".", "") else filename)
-                yield file_url, rel, ""
+                if dirname in (".", ""):
+                    rel = url_path = filename
+                else:
+                    rel = os.path.join(dirname, filename)
+                    url_path = f"{dirname.rstrip('/')}/{filename}"
+                yield _join_dataset_url(url, url_path), rel, ""
     else:
         for url, filenames in zip(urls, files):
             for filename in filenames:
-                yield urljoin(url, filename), filename, ""
+                yield _join_dataset_url(url, filename), filename, ""
 
 
 def materialise_data_resources(item, remote, interface=None, prompt=None):

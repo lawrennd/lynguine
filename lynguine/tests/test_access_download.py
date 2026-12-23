@@ -3,7 +3,12 @@ import os
 import pytest
 from unittest.mock import MagicMock
 from urllib.error import HTTPError, URLError
-from lynguine.access.download import FileDownloader, GitDownloader, Interface
+from lynguine.access.download import (
+    FileDownloader,
+    GitDownloader,
+    Interface,
+    _dataset_file_jobs,
+)
 
 class MockResponse:
     def __init__(self, data):
@@ -659,6 +664,45 @@ def test_materialise_data_resources_unknown_name(tmp_path):
     }
     with pytest.raises(ValueError, match='Dataset "bmi_steps" not found'):
         materialise(item)
+
+
+@pytest.mark.parametrize("base", ["https://example.org/csv/boot", "https://example.org/csv/boot/"])
+def test_dataset_file_jobs_keeps_last_url_segment(base):
+    """A base URL without a trailing slash must not lose its last segment."""
+    plain = {"urls": [base], "files": [["motor.csv"]]}
+    assert list(_dataset_file_jobs(plain)) == [
+        ("https://example.org/csv/boot/motor.csv", "motor.csv", "")
+    ]
+    dirs = {"urls": [base], "dirs": [["sub/", "."]], "files": [["a.csv", "b.csv"]]}
+    assert list(_dataset_file_jobs(dirs)) == [
+        ("https://example.org/csv/boot/sub/a.csv", os.path.join("sub/", "a.csv"), ""),
+        ("https://example.org/csv/boot/b.csv", "b.csv", ""),
+    ]
+    suffices = {"urls": [base], "files": [["c.tar.gz"]], "suffices": [["?dl=1"]]}
+    assert list(_dataset_file_jobs(suffices)) == [
+        ("https://example.org/csv/boot/c.tar.gz", "c.tar.gz", "?dl=1")
+    ]
+
+
+def test_dataset_file_jobs_encodes_spaces_in_url_only():
+    entry = {
+        "urls": ["https://example.org/my data/"],
+        "dirs": [["raw files", "raw files"]],
+        "files": [["June 1.xlsx", "June%202.xlsx"]],
+    }
+    assert list(_dataset_file_jobs(entry)) == [
+        (
+            "https://example.org/my%20data/raw%20files/June%201.xlsx",
+            os.path.join("raw files", "June 1.xlsx"),
+            "",
+        ),
+        (
+            # Already encoded: must not become %2520.
+            "https://example.org/my%20data/raw%20files/June%202.xlsx",
+            os.path.join("raw files", "June%202.xlsx"),
+            "",
+        ),
+    ]
 
 
 # --- CIP-0009 / CIP-0003 edge coverage ---------------------------------------
