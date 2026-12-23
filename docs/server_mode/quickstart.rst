@@ -9,11 +9,11 @@ This guide starts a local lynguine server for repeated calls.
 Installation
 ------------
 
-Server mode requires the ``requests`` library:
+Server mode requires the ``requests`` library, which the ``server`` extra installs:
 
 .. code-block:: bash
 
-   pip install requests
+   pip install 'lynguine[server]'
 
 Basic Usage
 -----------

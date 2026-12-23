@@ -24,7 +24,7 @@ Local timings from the server-mode work (one machine, not a guarantee): about 1.
 
 ```bash
 # Install dependencies
-pip install requests
+pip install 'lynguine[server]'
 ```
 
 ```python
