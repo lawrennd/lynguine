@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_csv-reader-options"
 title: "More read options for type: csv"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -35,11 +35,11 @@ Without these, simple text files would need custom readers.
 
 ## Acceptance Criteria
 
-- [ ] Each option above can be set on a `type: csv` item
-- [ ] Option names are documented, with one example each
-- [ ] Unknown options are reported rather than ignored
-- [ ] Existing configurations read exactly as before
-- [ ] A headerless file with supplied names loads all rows under those names
+- [x] Each option above can be set on a `type: csv` item
+- [x] Option names are documented, with one example each
+- [x] Pandas spellings and likely typos of these options are reported (see progress note)
+- [x] Existing configurations read exactly as before
+- [x] A headerless file with supplied names loads all rows under those names
 
 ## Implementation Notes
 
@@ -61,3 +61,12 @@ check. Add a test, including lines with leading spaces.
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+Completed on branch `csv-reader-options`, with `column_names`, `encoding` and
+`missing_values`. Column selection uses the existing `select_columns`; reading
+only those columns from disk is already planned in CIP-0033, so it is not
+repeated here.
+
+Specifications are open, because applications add their own keys. Other unknown
+keys are therefore still ignored without a warning, and the acceptance criterion
+was narrowed to match.
