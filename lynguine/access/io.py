@@ -2888,8 +2888,8 @@ def read_hstack(details):
             if specs['on'] == 'index':
                 # Make the column specified in the specs "index" field the index of the frame
                 # when it is not already the DataFrame index (e.g. parquet stores index metadata).
-                if "index" in specs and specs['index'] in df.columns:
-                    df.set_index(specs['index'], inplace=True)
+                if "index" in specs and _index_column(specs) in df.columns:
+                    df.set_index(_index_column(specs), inplace=True)
                 if "index" in details and details['index'] in final_df.columns:
                     final_df.set_index(details['index'], inplace=True)
                 df = _drop_join_suffix_collisions(
@@ -3710,6 +3710,109 @@ def read_wide_flatten(details):
     return wide
 
 
+ROW_NUMBER_INDEX = "row_number"
+DEFAULT_ROW_NUMBER_NAME = "row"
+
+
+def row_number_index_name(details) -> str | None:
+    """Return the column name for a generated row-number index, or None.
+
+    ``index: {type: row_number, name: row}`` asks for the rows to be numbered
+    from zero, for sources that have no natural key. ``name`` is optional and
+    defaults to ``row``. The older mapping form without ``type`` only names an
+    existing column, so it returns None.
+    """
+    index = details.get("index") if hasattr(details, "get") else None
+    if not isinstance(index, dict) or "type" not in index:
+        return None
+    if index["type"] != ROW_NUMBER_INDEX:
+        raise ValueError(
+            f'Unknown index type {index["type"]!r}; the supported type is '
+            f'"{ROW_NUMBER_INDEX}".'
+        )
+    unknown = sorted(str(key) for key in set(index) - {"type", "name"})
+    if unknown:
+        raise ValueError(
+            f'Unknown keys in {ROW_NUMBER_INDEX} index: {", ".join(unknown)}.'
+        )
+    name = index.get("name", DEFAULT_ROW_NUMBER_NAME)
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(
+            f'The name of a {ROW_NUMBER_INDEX} index must be a non-empty string.'
+        )
+    return name
+
+
+def _add_row_numbers(df, name) -> pd.DataFrame:
+    """Return ``df`` with a leading column ``name`` numbering its rows from 0."""
+    if not isinstance(df, pd.DataFrame):
+        raise ValueError(
+            f"A {ROW_NUMBER_INDEX} index needs a table with rows, "
+            f"not {type(df).__name__}."
+        )
+    # A named index (e.g. from parquet) is data: keep it as a column.
+    keep_index = any(level is not None for level in df.index.names)
+    df = df.reset_index(drop=not keep_index)
+    if name in df.columns:
+        raise ValueError(
+            f'Cannot add {ROW_NUMBER_INDEX} index "{name}": the source already '
+            f'has a column called "{name}". Choose another name, or use '
+            f'"index: {name}" to index by that column.'
+        )
+    df.insert(0, name, range(len(df)))
+    return df
+
+
+def _first_source_row_number_name(details) -> str | None:
+    """Row-number index name declared by the leftmost source of an hstack."""
+    specs = details.get("specifications")
+    if not isinstance(specs, list) or not specs or not isinstance(specs[0], dict):
+        return None
+    if specs[0].get("type") == "hstack":
+        return _first_source_row_number_name(specs[0])
+    return row_number_index_name(specs[0])
+
+
+def _index_column(details):
+    """Declared index column, unwrapping the mapping forms of ``index``."""
+    index = details.get("index")
+    if isinstance(index, dict):
+        return row_number_index_name(details) or index.get("name")
+    return index
+
+
+def _check_duplicate_index(df, details) -> None:
+    """Raise if ``on_duplicate_index: raise`` is set and index values repeat."""
+    policy = details.get("on_duplicate_index", "keep_first")
+    if policy not in ("keep_first", "raise"):
+        raise ValueError(
+            f'Unknown on_duplicate_index value {policy!r}; use "keep_first" '
+            'or "raise".'
+        )
+    if policy == "keep_first" or not isinstance(df, pd.DataFrame):
+        return
+    name = _index_column(details)
+    if name is None:
+        raise ValueError('"on_duplicate_index: raise" needs a declared "index".')
+    values = pd.Index(df[name]) if name in df.columns else df.index
+    if not values.is_unique:
+        raise ValueError(describe_duplicate_index(values, name))
+
+
+def describe_duplicate_index(values, name) -> str:
+    """Describe repeated index values: the column, the rows lost and examples."""
+    repeated = values[values.duplicated(keep="first")]
+    distinct = list(repeated.unique())
+    examples = ", ".join(str(value) for value in distinct[:5])
+    if len(distinct) > 5:
+        examples += ", ..."
+    return (
+        f'Index column "{name}" has repeated values: keeping the first row for '
+        f"each value would drop {len(repeated)} of {len(values)} rows. "
+        f"Repeated values include: {examples}."
+    )
+
+
 def read_data(details):
     """
     Read in the data from the details given in configuration.
@@ -3719,6 +3822,38 @@ def read_data(details):
     :return: The data read in.
     :rtype: pandas.DataFrame
     """
+    row_number_name = row_number_index_name(details)
+    if row_number_name is None:
+        df, finalized = _read_and_finalize(details)
+    else:
+        ftype = details.get("type")
+        if ftype in ("wide_flatten", "series"):
+            raise ValueError(
+                f'A {ROW_NUMBER_INDEX} index is not supported for type "{ftype}".'
+            )
+        # Readers and joins then see an ordinary index column. The caller's
+        # details keep the declaration, so a second read numbers rows again.
+        details = {**details, "index": row_number_name}
+        if ftype != "hstack":
+            df, finalized = _read_and_finalize(details, row_number_name)
+        elif _first_source_row_number_name(details) == row_number_name:
+            # e.g. an inherited input: the first source already numbers its rows.
+            df, finalized = _read_and_finalize(details)
+        else:
+            raise ValueError(
+                f"For an hstack, declare the {ROW_NUMBER_INDEX} index on the "
+                "first source, and use its name as the hstack index."
+            )
+    _check_duplicate_index(df, details)
+    return df, finalized
+
+
+def _read_and_finalize(details, row_number_name=None):
+    """Read ``details`` with the reader for its ``type``, then finalize.
+
+    When ``row_number_name`` is given, rows are numbered as read, before
+    ``finalize_data`` renames, selects or computes anything.
+    """
     if "type" in details:
         ftype = details["type"]
     else:
@@ -3726,6 +3861,8 @@ def read_data(details):
 
     plugin_df = try_read_registered_type(details, ftype)
     if plugin_df is not None:
+        if row_number_name is not None:
+            plugin_df = _add_row_numbers(plugin_df, row_number_name)
         return finalize_data(plugin_df, details)
 
     if ftype == "auto":
@@ -3801,6 +3938,8 @@ def read_data(details):
         errmsg = unknown_io_type_message("read_data", ftype)
         log.error(errmsg)        
         raise ValueError(errmsg)
+    if row_number_name is not None:
+        df = _add_row_numbers(df, row_number_name)
     return finalize_data(df, details)
 
 def read_auto(details):
@@ -3988,7 +4127,7 @@ def series(details, index=None):
 def _store_index_name(details) -> str | None:
     idx = details.get("index") if isinstance(details, dict) else None
     if isinstance(idx, dict):
-        return idx.get("name")
+        return row_number_index_name(details) or idx.get("name")
     if isinstance(idx, str):
         return idx
     return None
