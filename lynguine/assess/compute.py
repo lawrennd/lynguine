@@ -42,18 +42,18 @@ cntxt = Context(name="lynguine")
 #: Effects whose ``call`` step may run on a worker thread (CIP-0034, decided
 #: 2026-12-23).
 #:
-#: ============  ======  ==========================================================
-#: effect        pooled  reason
-#: ============  ======  ==========================================================
-#: external      yes     Latency is network/server wait; the call returns a value
-#:                       and does not touch the frame.
-#: read-io       yes     Latency is disk or remote read; same return-value shape.
-#: pure          no      CPU-bound in Python, so the GIL gives no speed-up and
-#:                       ordering stays easiest to reason about.
-#: pure-seeded   no      Seeded RNG state must be consumed in a fixed order.
-#: state-passing no      Output depends on state threaded between calls.
-#: (undeclared)  no      Unknown functions are assumed unsafe until declared.
-#: ============  ======  ==========================================================
+#: ==============  ======  ========================================================
+#: effect          pooled  reason
+#: ==============  ======  ========================================================
+#: external        yes     Latency is network/server wait; the call returns a
+#:                         value and does not touch the frame.
+#: read-io         yes     Latency is disk or remote read; same return-value shape.
+#: pure            no      CPU-bound in Python, so the GIL gives no speed-up and
+#:                         ordering stays easiest to reason about.
+#: pure-seeded     no      Seeded RNG state must be consumed in a fixed order.
+#: state-passing   no      Output depends on state threaded between calls.
+#: (undeclared)    no      Unknown functions are assumed unsafe until declared.
+#: ==============  ======  ========================================================
 #:
 #: An entry is pooled only when it also needs no compute context and has no
 #: ``function_args`` (those resolve other compute functions against ``data``).
