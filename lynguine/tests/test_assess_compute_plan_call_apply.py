@@ -1,7 +1,10 @@
 """CIP-0034: ``Compute.plan`` / ``call`` / ``apply`` and the pooling policy."""
 
+import contextlib
+import sys
 import threading
 import time
+import types
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -13,6 +16,9 @@ from lynguine.assess.compute import (
     Compute,
     ComputeOutcome,
     ComputePlan,
+    _function_attr,
+    _is_parallel_safe,
+    _raise_pre_error,
 )
 
 
@@ -25,18 +31,16 @@ class _Store:
         self.values = {row: dict(vals) for row, vals in rows.items()}
         self._index = self.index[0]
         self.reads_allowed = True
+        self.reads_while_blocked = 0
 
     def get_index(self):
         return self._index
 
     def set_index(self, index):
-        if index not in self.index:
-            raise KeyError(index)
         self._index = index
 
     def get_value_column(self, column):
-        if not self.reads_allowed:
-            raise AssertionError("frame read during call")
+        self.reads_while_blocked += not self.reads_allowed
         return self.values[self._index].get(column)
 
     immutable = ()
@@ -239,13 +243,10 @@ def test_apply_refocuses_the_planned_index(compute, mocker):
     ],
 )
 def test_parallel_safe_policy(compute, mocker, effect, context, function_args, expected):
-    def fn(*args, **kwargs):
-        return "x"
-
     _use_registry(
         mocker,
         compute,
-        [_entry("fn", fn, effect=effect, context=context), _entry("shout", _shout)],
+        [_entry("fn", _shout, effect=effect, context=context), _entry("shout", _shout)],
     )
     spec = {"field": "out", "function": "fn", "args": {}}
     if function_args:
@@ -322,15 +323,24 @@ def test_pooled_calls_match_serial(compute, mocker):
     for plan, outcome in zip(plans, outcomes):
         compute.apply(pooled, plan, outcome)
 
+    assert pooled.reads_while_blocked == 0
     assert pooled.values == serial.values
     assert pooled.values["r3"]["out"] == "ROW 3"
 
 
+def _fake_vongole_candidates(names):
+    """Stand-in ``vongole.candidates`` so the development path runs without vongole."""
+    module = types.ModuleType("vongole.candidates")
+    module.get_candidates = lambda: {name: object() for name in names}
+    module.development_resolution_scope = lambda record: contextlib.nullcontext()
+    return module
+
+
 def test_pooled_development_candidates_recorded_once(compute, mocker):
-    pytest.importorskip("vongole.candidates")
     from lynguine.assess.select import PROFILE_DEVELOPMENT
 
     names = [f"cand{i}" for i in range(5)]
+    mocker.patch.dict(sys.modules, {"vongole.candidates": _fake_vongole_candidates(names)})
 
     def make(name):
         def fn(text):
@@ -339,7 +349,6 @@ def test_pooled_development_candidates_recorded_once(compute, mocker):
         return fn
 
     _use_registry(mocker, compute, [_entry(n, make(n), effect="external") for n in names])
-    mocker.patch("vongole.candidates.get_candidates", return_value=set(names))
     compute._compute_profile = PROFILE_DEVELOPMENT
     compute._candidates_used = []
 
@@ -372,3 +381,51 @@ def test_record_candidate_used_is_thread_safe(compute):
     for t in threads:
         t.join()
     assert sorted(compute.candidates_used()) == [f"c{i}" for i in range(5)]
+
+
+def test_unregistered_entry_is_not_parallel_safe():
+    assert _is_parallel_safe(None, {}) is False
+
+
+def test_function_attr_handles_objects_without_dict():
+    assert _function_attr(len, "invoke") is None
+
+
+def test_raise_pre_error_placeholder_raises():
+    with pytest.raises(RuntimeError):
+        _raise_pre_error(text="x")
+
+
+def test_plan_requires_function(compute):
+    with pytest.raises(ValueError, match="no function"):
+        compute.plan(_Store({"a": {}}), {"field": "out"})
+
+
+def test_empty_failure_without_field_records_notice_only(compute, mocker):
+    def boom(text):
+        raise RuntimeError("nope")
+
+    _use_registry(mocker, compute, [_entry("boom", boom)])
+    if hasattr(compute, "on_error_notices"):
+        del compute.on_error_notices
+    store = _Store({"a": {}})
+    plan = compute.plan(store, {"function": "boom", "args": {"text": "x"}, "on_error": "empty"})
+    compute.apply(store, plan, compute.call(plan))
+    assert compute.on_error_notices == [{"function": "boom", "index": "a"}]
+    assert store.values == {"a": {}}
+
+
+class _StrictStore(_Store):
+    """Raises ``KeyError`` for a column the row does not have yet."""
+
+    def get_value_column(self, column):
+        return self.values[self._index][column]
+
+
+def test_append_to_absent_column_writes_new_value(compute, mocker):
+    _use_registry(mocker, compute, [_entry("shout", _shout)])
+    store = _StrictStore({"a": {}}, columns=())
+    spec = {"field": "out", "function": "shout", "args": {"text": "hi"}, "mode": "append"}
+    plan = compute.plan(store, spec)
+    compute.apply(store, plan, compute.call(plan))
+    assert store.values["a"]["out"] == "HI"
