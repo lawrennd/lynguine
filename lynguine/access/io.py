@@ -474,11 +474,12 @@ def _object_column_to_arrow(series, pa):
     """Encode nested dict cells (Plotly specs) as JSON strings.
 
     ``pa.array`` on a Plotly figure dict fails with ArrowInvalid because
-    ``data``/``frames`` are lists while ``layout`` is a mapping.
+    ``data``/``frames`` are lists while ``layout`` is a mapping. Any dict cell
+    triggers encoding, not only the first: a store read back from parquet
+    holds JSON strings, and newly computed rows appended to it hold dicts.
     """
     values = series.tolist()
-    sample = next((v for v in values if not _is_missing_cell(v)), None)
-    if isinstance(sample, dict):
+    if any(isinstance(v, dict) for v in values):
         encoded = []
         for value in values:
             if _is_missing_cell(value):
