@@ -39,10 +39,6 @@ dependencies = [
     "markdown",
     "markdownify",
     "mimesis>11",
-    "wget",
-    # 26+ ships cp313 wheels; 25.1.2 falls back to a source build that fails on
-    # current manylinux (strlcpy conflict in bundled libzmq).
-    "pyzmq>=26.0.0",
     "cryptography>=50.0.0",
     # CIP-0021 Phase 2: registry composition on lynguine.Compute (restricted /
     # unrestricted profiles). Family extras ([llm], [grain], …) stay on vongole.

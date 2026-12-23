@@ -8,8 +8,10 @@ import datetime
 import math
 import re
 import os
+import shutil
 import sys
-import wget
+import urllib.parse
+import urllib.request
 
 import numpy as np
 import pandas as pd
@@ -323,6 +325,42 @@ def get_path_env(environs : list[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR"
     return sub_path_environment(os.path.abspath(os.getcwd()), environs)
 
 
+URL_DOWNLOAD_TIMEOUT = 30
+
+
+def _download_url(url: str) -> str:
+    """
+    Download a url into the current working directory.
+
+    The local name is the basename of the url path (``download`` when the path
+    has none); an existing file is never overwritten, a `` (n)`` suffix is added
+    instead.
+
+    :param url: The url of the file to be downloaded.
+    :type url: str
+    :return: The name of the downloaded file.
+    :rtype: str
+    :raises OSError: If the request or the write fails (includes ``URLError``).
+    :raises ValueError: If the url is malformed.
+    """
+    name = os.path.basename(urllib.parse.urlparse(url).path) or "download"
+    root, ext = os.path.splitext(name)
+    candidate = name
+    count = 1
+    while os.path.exists(candidate):
+        candidate = f"{root} ({count}){ext}"
+        count += 1
+    with urllib.request.urlopen(url, timeout=URL_DOWNLOAD_TIMEOUT) as response:
+        try:
+            with open(candidate, "wb") as out:
+                shutil.copyfileobj(response, out)
+        except OSError:
+            if os.path.exists(candidate):
+                os.remove(candidate)
+            raise
+    return candidate
+
+
 def get_url_file(url : str, directory : str = None, filename : str = None, ext : str = None) -> str:
     """
     Download a file from a url and save it to disk.
@@ -339,8 +377,8 @@ def get_url_file(url : str, directory : str = None, filename : str = None, ext :
     :rtype: str
     """
     try:
-        dfilename = wget.download(url)
-    except Exception:
+        dfilename = _download_url(url)
+    except (OSError, ValueError):
         return ""
     if filename is None:
         return dfilename
