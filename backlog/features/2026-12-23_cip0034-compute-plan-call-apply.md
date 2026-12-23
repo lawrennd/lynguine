@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_cip0034-compute-plan-call-apply"
 title: "Split Compute.run into plan, call and apply"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -28,19 +28,19 @@ as `plan → call → apply` per entry. Behaviour of `run`, `prep`, `gca_`,
 
 ## Acceptance Criteria
 
-- [ ] `ComputePlan` and `ComputeOutcome` exist as frozen dataclasses.
-- [ ] `plan` returns `None` for soft-fill skips and input-memo hits, and
+- [x] `ComputePlan` and `ComputeOutcome` exist as frozen dataclasses.
+- [x] `plan` returns `None` for soft-fill skips and input-memo hits, and
       otherwise returns resolved, coerced kwargs.
-- [ ] `plan` converts a `prep` or `resolve_kwargs` failure into
+- [x] `plan` converts a `prep` or `resolve_kwargs` failure into
       `pre_error` under `on_error: empty` and re-raises under `raise`.
-- [ ] `call` never receives `data`, passes `self` only for `context: true`
+- [x] `call` never receives `data`, passes `self` only for `context: true`
       entries, and keeps the `development` candidate scope.
-- [ ] `apply` re-raises under `on_error: raise`; under `empty` it records the
+- [x] `apply` re-raises under `on_error: raise`; under `empty` it records the
       notice and writes `{}` (or a tuple of `{}` for multi-output).
-- [ ] `apply` focuses `plan.index` before writing.
-- [ ] Every existing compute, memo, coercion, `on_error` and vongole-profile
+- [x] `apply` focuses `plan.index` before writing.
+- [x] Every existing compute, memo, coercion, `on_error` and vongole-profile
       test passes unchanged.
-- [ ] New equivalence tests: `run` equals manual `plan → call → apply` for
+- [x] New equivalence tests: `run` equals manual `plan → call → apply` for
       skip, refresh, multi-output (Mapping, dataclass, tuple, `"_"`),
       append and prepend, immutable columns, `arg_types`, memo hit and miss,
       and both `on_error: empty` failure points.
@@ -61,3 +61,9 @@ as `plan → call → apply` per entry. Behaviour of `run`, `prep`, `gca_`,
 
 ### 2026-12-23
 Task created with Ready status when CIP-0034 was accepted.
+
+Completed the same day. `Compute.run` is now `plan → call → apply`; the full
+lynguine suite passes unchanged (1570 tests) and
+`test_assess_compute_plan_call_apply.py` adds the equivalence matrix. The
+pooling rule landed in the same change rather than as a later step, so
+`parallel_safe` is never hard-coded to `False`.

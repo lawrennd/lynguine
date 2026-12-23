@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_cip0034-parallel-safe-policy"
 title: "Set plan.parallel_safe from vongole effect; lock candidate recording"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -31,17 +31,17 @@ profile record candidates safely.
 
 ## Acceptance Criteria
 
-- [ ] `parallel_safe` is true for `external` and `read-io` entries only.
-- [ ] `parallel_safe` is false for `pure`, `pure-seeded`, `state-passing`, an
+- [x] `parallel_safe` is true for `external` and `read-io` entries only.
+- [x] `parallel_safe` is false for `pure`, `pure-seeded`, `state-passing`, an
       undeclared effect, `context: true`, and entries with `function_args`.
-- [ ] An entry dict with no `effect` key plans as serial (older vongole,
+- [x] An entry dict with no `effect` key plans as serial (older vongole,
       lynguine access functions).
-- [ ] The decision table from CIP-0034 is reproduced in the
+- [x] The decision table from CIP-0034 is reproduced in the
       `POOLABLE_EFFECTS` docstring, with the date of the decision.
-- [ ] A test submits 16 plans with varying sleep durations to a
+- [x] A test submits 16 plans with varying sleep durations to a
       `ThreadPoolExecutor(max_workers=4)`; `apply` in index order writes the
       same values as a serial `run`, and workers never receive `data`.
-- [ ] A test under `compute_profile="development"` shows `candidates_used()`
+- [x] A test under `compute_profile="development"` shows `candidates_used()`
       is complete and duplicate-free after concurrent calls.
 
 ## Implementation Notes
@@ -60,3 +60,8 @@ profile record candidates safely.
 
 ### 2026-12-23
 Task created with Ready status when CIP-0034 was accepted.
+
+Completed the same day, together with the plan/call/apply split. Tests use
+hand-built registry entries with an `effect` key; real admitted functions plan
+as serial until the vongole emit-effect task lands. The development-profile
+test skips when vongole is not importable.
