@@ -559,33 +559,36 @@ class Interface(_HConfig):
                     mapping.update(self._parent["input"]["mapping"])
                 if "mapping" in self._data["input"]:
                     mapping.update(self._data["input"]["mapping"])
+                grain = {"index": self._parent["input"]["index"]}
+                if "on_duplicate_index" in self._parent["input"]:
+                    grain["on_duplicate_index"] = self._parent["input"]["on_duplicate_index"]
                 if self._parent["input"]["type"] == "hstack" and self._data["input"]["type"] == "hstack":
                     
 
                     return {
                         "type" : "hstack",
-                        "index" : self._parent["input"]["index"],
+                        **grain,
                         "mapping" : mapping,
                         "specifications" : self._parent["input"]["specifications"] + self._data["input"]["specifications"]
                     }
                 elif self._parent["input"]["type"] == "hstack":
                     return {
                         "type" : "hstack",
-                        "index" : self._parent["input"]["index"],
+                        **grain,
                         "mapping" : mapping,
                         "specifications" : self._parent["input"]["specifications"] + [self._data["input"]]
                     }
                 elif self._data["input"]["type"] == "hstack":
                     return {
                         "type" : "hstack",
-                        "index" : self._parent["input"]["index"],
+                        **grain,
                         "mapping" : mapping,
                         "specifications" : [self._parent["input"]] + self._data["input"]["specifications"]
                     }
                 else:
                     return {
                         "type" : "hstack",
-                        "index" : self._parent["input"]["index"],
+                        **grain,
                         "mapping" : mapping,
                         "specifications" : [
                             self._parent["input"],
@@ -760,6 +763,11 @@ c        Expand the environment variables in the configuration.
         if not isinstance(spec, dict):
             return None
         idx = spec.get("index")
+        if isinstance(idx, dict) and "type" in idx:
+            # Lazy import: access.io imports Interface.
+            from ..access.io import row_number_index_name
+
+            return row_number_index_name(spec)
         if isinstance(idx, str) and idx.strip():
             return idx
         explode = spec.get("explode")
@@ -839,6 +847,8 @@ c        Expand the environment variables in the configuration.
                     if "index" in source:
                         stacked["index"] = source["index"]
                         break
+            if "on_duplicate_index" in out:
+                stacked["on_duplicate_index"] = out["on_duplicate_index"]
             if "mapping" in out and isinstance(out["mapping"], dict):
                 stacked["mapping"] = dict(out["mapping"])
             if "columns" in out and isinstance(out["columns"], list):

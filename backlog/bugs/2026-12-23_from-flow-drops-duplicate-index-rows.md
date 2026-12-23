@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_from-flow-drops-duplicate-index-rows"
 title: "from_flow drops rows with duplicate index values and only logs a warning"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -34,11 +34,11 @@ row.
 
 ## Acceptance Criteria
 
-- [ ] An interface can ask for an error on duplicate index values
-- [ ] The error names the index column, the number of rows affected and some example values
-- [ ] The default behaviour is decided and documented, including any migration for existing configurations
-- [ ] Naming an index column that is absent from the source raises an error, rather than producing an empty index
-- [ ] Tests cover both cases above
+- [x] An interface can ask for an error on duplicate index values
+- [x] The error names the index column, the number of rows affected and some example values
+- [x] The default behaviour is decided and documented, including any migration for existing configurations
+- [x] Naming an index column that is absent from the source raises an error, rather than producing an empty index
+- [x] Tests cover both cases above
 
 ## Implementation Notes
 
@@ -60,3 +60,9 @@ a behaviour change.
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+Completed on branch `row-number-index`. `on_duplicate_index: raise` is opt-in.
+The default stays `keep_first`, so existing configurations need no migration.
+An index column with no values now raises when several rows load. Making
+`raise` the default is a separate decision, to be taken after checking existing
+referia configurations.

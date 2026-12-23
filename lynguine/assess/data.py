@@ -1268,7 +1268,7 @@ class DataObject:
         if details is not None and hasattr(details, "get"):
             idx = details.get("index")
             if isinstance(idx, dict):
-                name = idx.get("name")
+                name = access.io.row_number_index_name(details) or idx.get("name")
             elif isinstance(idx, str):
                 name = idx
         return name if name is not None else default
@@ -1491,6 +1491,18 @@ class DataObject:
         for key, item in sorted_items:       
             # Check if the interface key is a valid data key
             if key in cls.valid_data_types(): # input, output, cache, parameters
+                if (
+                    key not in cls.types["input"]
+                    and isinstance(item, dict)
+                    and access.io.row_number_index_name(item) is not None
+                ):
+                    errmsg = (
+                        f'A row_number index is generated when input is read, so it cannot '
+                        f'be declared on "{key}". Use '
+                        f'"index: {access.io.row_number_index_name(item)}" there.'
+                    )
+                    log.error(errmsg)
+                    raise ValueError(errmsg)
                 # Augment the item with base_directory if it's not already present
                 item = _prepare_flow_item(item)
                 log.debug(f"Adding data key \"{key}\" to the CustomDataFrame.")
@@ -1708,10 +1720,20 @@ class DataObject:
                 if key not in cls.types["series"] and not isinstance(newdf, pd.Series):
                     # Remove duplicates in newdf index
                     if not newdf.index.is_unique:
-                        # Extract the names of duplicate rows.
-                        duplicates = newdf[newdf.index.duplicated(keep="first")]
-                        duplicate_names = [str(x) for x in duplicates.index.tolist()]
-                        log.warning(f"Duplicate index values found in the data frame for key \"{key}\". Duplicates are \"{', '.join(duplicate_names)}\". Removing duplicates.")
+                        if newdf.index.isna().all():
+                            # Usually "index" was also listed in "columns", so a
+                            # column missing from the source was added empty.
+                            errmsg = (
+                                f'Index column "{newdf.index.name}" for "{key}" has no '
+                                "values. Check that the source has a column with this name."
+                            )
+                            log.error(errmsg)
+                            raise ValueError(errmsg)
+                        log.warning(
+                            f'Removing rows from "{key}". '
+                            f"{access.io.describe_duplicate_index(newdf.index, newdf.index.name)} "
+                            'Set "on_duplicate_index: raise" to stop instead.'
+                        )
                         newdf = newdf[~newdf.index.duplicated(keep="first")]
                         
                 if cdf.empty:
@@ -4300,7 +4322,11 @@ class CustomDataFrame(DataObject):
         self._augment_column_names(df)
 
         if "index" not in interface:
-            errmsg = f"Missing index field in data frame specification in interface file"
+            errmsg = (
+                "Missing index field in data frame specification in interface file. "
+                "If the source has no key column, number its rows with "
+                '"index: {type: row_number}".'
+            )
             log.error(errmsg)
             raise ValueError(errmsg)
 

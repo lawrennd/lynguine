@@ -9,6 +9,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Row-number index.** `index: {type: row_number, name: row}` numbers the rows of
+  an input that has no key column. All rows are kept, in file order.
+- **`on_duplicate_index: raise`** stops with an error when index values repeat. The
+  default, `keep_first`, still drops later rows and logs a warning, which now says
+  how many rows were removed.
 - **Key morphisms on `inherit`, singleton `output` reduction (`select:`), and `save_cache_flows()`** ([CIP-0028](cip/cip0028.md)). `inherit.along` declares explicit grain transitions (`output`, `{key: <fk>}` with default `validate: many_to_one` and optional `normalize: casefold`, `input`, or `pack`). Declaring `select:` alongside an explicit `index:` on `output` (or `cache`) exposes a singleton `pd.Series` reduction target over tall inputs and updates (or appends) only the selected row when saving into a multi-row file. `CustomDataFrame.save_cache_flows()` persists `cache` partitions without rewriting `output`, `parameters`, `also_materialize`, or `pack`. `output.explode` supports `drop_incomplete` and preserves output-only columns across `from_flow` → `save_flows()` re-saves.
 - **Strategy files and `patterns` for `form_fields`** ([CIP-0013](cip/cip0013.md)). `strategy:` accepts a path to a strategy YAML file, which is loaded and registered under its `id`. The `form_fields` engine takes `patterns:` (field name → regex) for extra fields, set in the strategy file or as a compute arg.
 
@@ -49,6 +54,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `from_flow` raises when several rows load but the index column has no values,
+  instead of silently reducing the table to one row. This happened when `index`
+  named a column that was listed in `columns` but missing from the source.
 - **`remote.type: data_resources` builds the same URLs as pods.** A base URL
   without a trailing slash no longer loses its last segment, and spaces in file
   and directory names are percent-encoded. Local file names are unchanged.

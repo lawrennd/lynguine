@@ -308,6 +308,39 @@ Specifies the input data for the interface. This can include mappings and column
   - `mapping`: A dictionary mapping input fields to their corresponding values.
   - `specifications`: A list of specifications for the input data.
 
+##### Rows with no natural key
+
+`index` names the column that identifies each row. If the source has no such column, ask for the rows to be numbered:
+
+```yaml
+input:
+  type: csv
+  filename: steps-bmi-data.csv
+  index:
+    type: row_number
+    name: row   # optional; "row" is the default
+```
+
+Rows are numbered from 0 in file order, before any renaming, selection or compute. The name must not already be a column.
+
+- To save results against these rows, use the plain name on the other store: `output: {index: row, ...}`. Declaring `type: row_number` there is an error.
+- In an `hstack`, declare it on the first source and use its name as the `hstack` index. In a `vstack`, declare it on the `vstack` to number the combined rows.
+- Row numbers identify rows only while the source keeps the same rows in the same order. If the file changes, saved results may line up with different rows. Prefer a real key for data you edit.
+
+##### Repeated index values
+
+By default `from_flow` keeps the first row for each index value, drops the rest and logs a warning. Set `on_duplicate_index: raise` to stop with an error instead:
+
+```yaml
+input:
+  type: csv
+  filename: patients.csv
+  index: patient_id
+  on_duplicate_index: raise   # or keep_first (default)
+```
+
+If several rows load but the index column has no values at all, `from_flow` always raises. This usually means the column named by `index` is not in the source.
+
 #### `output`
 
 Specifies the output data for the interface. This can include mappings and columns.
