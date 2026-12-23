@@ -63,7 +63,6 @@ from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     try_write_registered_type,
     unknown_io_type_message,
 )
-from ..util.fake import Generate
 from ..config.context import Context
 from ..util.dataframe import reorder_dataframe
 from ..log import Logger
@@ -2158,6 +2157,8 @@ def read_fake(details):
     :return: The data read from the source.
     :rtype: pandas.DataFrame
     """
+    # mimesis is only needed for type: fake, so keep it off the io import path.
+    from ..util.fake import Generate
 
     if not isinstance(details, dict):
         errmsg = "\"fake\" specified in config but not in form of a dictionary."

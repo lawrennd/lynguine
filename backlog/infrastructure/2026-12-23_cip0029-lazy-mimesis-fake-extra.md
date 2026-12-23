@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_cip0029-lazy-mimesis-fake-extra"
 title: "CIP-0029 Phase 3: lazy-load mimesis and add lynguine[fake] extra"
-status: "Ready"
+status: "Completed"
 priority: "Low"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -27,10 +27,10 @@ tags:
 
 ## Acceptance Criteria
 
-- [ ] `import lynguine.access.io` does not load `mimesis` (asserted via `sys.modules` in a test run in a fresh subprocess)
-- [ ] `read_fake` and the `lynguine.util.fake` helpers still work, including existing tests that monkeypatch generators
-- [ ] `pyproject.toml` declares `fake = ["mimesis>11"]`; `mimesis` stays in core `dependencies` for now
-- [ ] Decision on removing `mimesis` from core recorded in the CIP after checking `lamd` and `referia` test suites
+- [x] `import lynguine.access.io` does not load `mimesis` (asserted via `sys.modules` in a test run in a fresh subprocess)
+- [x] `read_fake` and the `lynguine.util.fake` helpers still work, including existing tests that monkeypatch generators
+- [x] `pyproject.toml` declares `fake = ["mimesis>11"]`; `mimesis` stays in core `dependencies` for now
+- [x] Decision on removing `mimesis` from core recorded in the CIP after checking `lamd` and `referia` test suites
 
 ## Implementation Notes
 
@@ -45,3 +45,9 @@ Either lazy-import inside `read_fake` or inside `lynguine/util/fake.py` itself. 
 ### 2026-12-23
 
 Task created with Ready status when CIP-0029 was accepted.
+
+### 2026-12-23 (implementation)
+
+Completed on branch `cip0029-slim-dependencies`. `read_fake` imports `Generate` on first call, so `import lynguine.access.io` no longer loads `lynguine.util.fake` or `mimesis` (checked in a fresh subprocess by `test_importing_io_does_not_load_mimesis`). Added `fake = ["mimesis>11"]`.
+
+Decision: `mimesis` stays in core `dependencies`. `referia` tests (`test_inherit_view.py`, `test_web_reviewer.py`, `test_inherit_reuse.py`, `test_catalog_schedule.py`) use `type: fake` and `referia` declares only `lynguine[documents,parquet]`; `lamd` does not use fake data. Revisit once `referia` declares `lynguine[fake]`.

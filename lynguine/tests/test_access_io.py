@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 
 import pandas as pd
 import numpy as np
@@ -1646,6 +1648,16 @@ def test_write_gsheet(sample_context, mocker):
         io_module.write_gsheet(df, details)
 
         mock_spread.df_to_sheet.assert_called_once()
+
+
+def test_importing_io_does_not_load_mimesis():
+    code = (
+        "import sys, lynguine.access.io; "
+        "assert 'mimesis' not in sys.modules, 'mimesis imported'; "
+        "assert 'lynguine.util.fake' not in sys.modules, 'lynguine.util.fake imported'"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_read_data_gsheet_without_extra_raises_import_error(mocker):

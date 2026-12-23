@@ -1017,6 +1017,9 @@ documents = [
     { name = "pymupdf" },
     { name = "python-docx" },
 ]
+fake = [
+    { name = "mimesis" },
+]
 gsheets = [
     { name = "google-api-python-client" },
     { name = "google-auth-httplib2" },
@@ -1056,6 +1059,7 @@ requires-dist = [
     { name = "markdown" },
     { name = "markdownify" },
     { name = "mimesis", specifier = ">11" },
+    { name = "mimesis", marker = "extra == 'fake'", specifier = ">11" },
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "openpyxl" },
     { name = "pandas", specifier = ">=2.3.0,<3" },
@@ -1071,7 +1075,7 @@ requires-dist = [
     { name = "vongole", marker = "extra == 'assess'", specifier = ">=0.1.0a5" },
     { name = "xlsxwriter" },
 ]
-provides-extras = ["documents", "parquet", "gsheets", "keychain", "assess"]
+provides-extras = ["documents", "parquet", "gsheets", "fake", "keychain", "assess"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -65,6 +65,11 @@ gsheets = [
     "google-auth-httplib2",
     "gspread-pandas",
 ]
+# CIP-0029 fake data (type: fake). mimesis is still a core dependency; declare
+# this extra now so downstream projects are ready when it leaves core.
+fake = [
+    "mimesis>11",
+]
 # CIP-0026 master key in the OS credential store. Install: pip install 'lynguine[keychain]'
 # or: uv sync --extra keychain
 keychain = [
