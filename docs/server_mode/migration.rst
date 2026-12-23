@@ -53,11 +53,11 @@ Local timings from the server-mode work were on the order of 1.5s down to about 
 Step 2: Install Dependencies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Server mode requires the ``requests`` library:
+Server mode requires the ``requests`` library, which the ``server`` extra installs:
 
 .. code-block:: bash
 
-   pip install requests
+   pip install 'lynguine[server]'
 
 Step 3: Choose Your Migration Strategy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
