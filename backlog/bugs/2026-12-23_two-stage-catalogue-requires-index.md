@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_two-stage-catalogue-requires-index"
 title: "Two-stage data_resources example fails because the catalogue needs an index"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-23"
 last_updated: "2026-12-23"
@@ -36,10 +36,10 @@ disk.
 
 ## Acceptance Criteria
 
-- [ ] An interface can fetch a file without also loading it as a table
-- [ ] The ods example runs from `Interface.from_file` through `from_flow` and returns 682 rows
-- [ ] A test runs the complete two-stage flow with a small local catalogue and no network
-- [ ] The README describes the working form
+- [x] An interface can fetch a file without also loading it as a table
+- [x] The ods example runs from `Interface.from_file` through `from_flow` and returns 682 rows
+- [x] A test runs the complete two-stage flow with a small local catalogue and no network
+- [x] The README describes the working form
 
 ## Implementation Notes
 
@@ -61,3 +61,9 @@ The example in ods needs updating once the form is settled.
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+Completed on branch `two-stage-catalogue`. The catalogue is now declared inside
+the `data_resources` remote, with its own `remote:` block, and is never loaded as
+a table. The `cache:` form was dropped because `cache:` is a store that lynguine
+writes to. Catalogue entries can also no longer write outside the cache
+directory. The ods example is updated in a matching ods pull request.

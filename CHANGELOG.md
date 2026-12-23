@@ -9,6 +9,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Two-stage `data_resources` flows.** `remote.catalogue` accepts a mapping with
+  `directory`, `filename` and its own `remote:` block, so one interface fetches a
+  catalogue and then a named dataset. A plain path still works. This replaces the
+  documented `cache:` form, which never loaded.
 - **Row-number index.** `index: {type: row_number, name: row}` numbers the rows of
   an input that has no key column. All rows are kept, in file order.
 - **`on_duplicate_index: raise`** stops with an error when index values repeat. The
@@ -54,6 +58,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Downloads no longer need `tqdm`, which was never declared as a dependency. The
+  progress bar appears only if it is installed.
+- An interrupted download no longer leaves a partial or empty file that later runs
+  treat as cached.
+- **Security:** a `data_resources` catalogue entry can no longer write files
+  outside its cache directory through absolute or `../` paths.
+- Catalogue paths resolve correctly when the interface directory is relative, and
+  when the interface is inherited from another directory.
 - `from_flow` raises when several rows load but the index column has no values,
   instead of silently reducing the table to one row. This happened when `index`
   named a column that was listed in `columns` but missing from the source.

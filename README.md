@@ -159,11 +159,31 @@ input:
     refresh: false
 ```
 
-Pods-style catalogues (ods CIP-0003) use two stages: materialise
-`data_resources.json` under `cache:` with `remote.type: url`, then expand a
-named entry with `remote.type: data_resources` on `input:`. Non-input remotes
-are materialised before input reads so the catalogue is on disk first. See
-`ods/examples/bmi_steps_lynguine_flow.yml`.
+Pods-style catalogues (ods CIP-0003) are fetched in two stages: first the
+catalogue file, then the files of one named dataset in it. Both are declared on
+the item that reads the data:
+
+```yaml
+input:
+  type: csv
+  filename: steps-bmi-data.csv
+  directory: .lynguine-cache/bmi_steps
+  index:
+    type: row_number
+  remote:
+    type: data_resources
+    name: bmi_steps
+    catalogue:                # stage 1: fetched if not already on disk
+      directory: .lynguine-cache/pods-catalogue
+      filename: data_resources.json
+      remote:
+        type: url
+        url: https://raw.githubusercontent.com/lawrennd/ods/main/pods/data_resources.json
+```
+
+`catalogue` can also be a plain path to a file you already have. Do not declare
+the catalogue under `cache:`, which is for tables of computed values. Each stage
+has its own `refresh: true`. See `ods/examples/bmi_steps_lynguine_flow.yml`.
 
 #### A short example
 

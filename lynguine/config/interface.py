@@ -517,6 +517,20 @@ class Interface(_HConfig):
                     spec["directory"] = os.path.normpath(
                         os.path.join(inherit_directory, expanded)
                     )
+        if spec.get("type") == "data_resources" and "catalogue" in spec:
+            # The catalogue is a path, or a directory + filename mapping.
+            catalogue = spec["catalogue"]
+            holder, field = (
+                (catalogue, "directory")
+                if isinstance(catalogue, dict)
+                else (spec, "catalogue")
+            )
+            if isinstance(holder.get(field), str):
+                expanded = os.path.expanduser(os.path.expandvars(holder[field]))
+                if not os.path.isabs(expanded):
+                    holder[field] = os.path.normpath(
+                        os.path.join(inherit_directory, expanded)
+                    )
         for value in spec.values():
             if isinstance(value, (dict, list)):
                 Interface._bind_spec_directory(value, inherit_directory)
