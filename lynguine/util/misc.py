@@ -400,6 +400,8 @@ def prompt_stdin(prompt : str) -> bool:
     :type prompt: str
     :return: True if the user agrees, False otherwise.
     :rtype: bool
+    :raises EOFError: If standard input is closed, so no answer can be given.
+        This is never treated as agreement.
     """
     yes = {"yes", "y"}
     no = {"no", "n"}
@@ -420,8 +422,13 @@ def prompt_stdin(prompt : str) -> bool:
         except KeyboardInterrupt:
             print("\nOperation cancelled by user.")
             return False
-        except EOFError:
-            print("\nUnexpected end of input. Please try again.")
+        except EOFError as exc:
+            # Retrying cannot succeed: closed input stays closed (CI, servers).
+            raise EOFError(
+                "No answer could be read because standard input is closed. "
+                "To authorise downloads without a prompt, set "
+                "overide_manual_authorize: true in the interface."
+            ) from exc
 
             
 # MathJax delimiters that Markdown would otherwise treat as escapes
