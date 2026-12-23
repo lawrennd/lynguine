@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import pandas as pd
@@ -10,6 +11,11 @@ import yaml
 
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
+
+requires_pyarrow = pytest.mark.skipif(
+    importlib.util.find_spec("pyarrow") is None,
+    reason="parquet tests need lynguine[parquet] (pyarrow)",
+)
 
 
 def _write_yaml(path: Path, payload) -> None:
@@ -161,6 +167,7 @@ def test_inherit_along_output_promotes_exploded_store_cleanly(tmp_path: Path):
     assert cdf.get_value_column("text") == "Second chunk"
 
 
+@requires_pyarrow
 def test_multihop_along_foreign_key_pullback_and_save_isolation(tmp_path: Path):
     """4-stage chain: 01_chunk -> 02_extract -> 02_phrases -> 02_embed -> 03_check."""
     _write_yaml(
@@ -292,6 +299,7 @@ def test_multihop_along_foreign_key_pullback_and_save_isolation(tmp_path: Path):
     assert list(down_cdf.get_value_column("embedding")) == [0.5, 0.5]
 
 
+@requires_pyarrow
 def test_inherit_along_pack_promotes_parent_pack(tmp_path: Path):
     pd.DataFrame(
         [{"Name": "corpus", "phrases": ["a", "b"], "kinds": ["concern", "benefit"]}]
@@ -403,6 +411,7 @@ def test_child_along_key_does_not_inherit_or_write_parent_cache_or_compute(tmp_p
     assert reloaded_child.get_value_column("score") == 5
 
 
+@requires_pyarrow
 def test_ignore_output_detaches_parent_pack_and_cache_on_save(tmp_path: Path):
     """Following the ignore: [output] hint never leaves parent pack or cache writable."""
     from lynguine.access import io

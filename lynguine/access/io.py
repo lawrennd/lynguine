@@ -63,7 +63,6 @@ from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     try_write_registered_type,
     unknown_io_type_message,
 )
-from ..util.fake import Generate
 from ..config.context import Context
 from ..util.dataframe import reorder_dataframe
 from ..log import Logger
@@ -75,6 +74,21 @@ try:
     import gspread_pandas as gspd
 except ImportError:
     GSPREAD_AVAILABLE = False
+
+GSHEETS_EXTRA_MESSAGE = (
+    "Google Sheets support requires the 'gsheets' extra. "
+    "Install it with: pip install 'lynguine[gsheets]'"
+)
+
+
+def _require_gspread():
+    """
+    Raise an explicit ImportError when Google Sheets support is not installed.
+
+    :raises ImportError: If ``gspread_pandas`` could not be imported.
+    """
+    if not GSPREAD_AVAILABLE:
+        raise ImportError(GSHEETS_EXTRA_MESSAGE)
 
 # Import secure credential management
 try:
@@ -2143,6 +2157,8 @@ def read_fake(details):
     :return: The data read from the source.
     :rtype: pandas.DataFrame
     """
+    # mimesis is only needed for type: fake, so keep it off the io import path.
+    from ..util.fake import Generate
 
     if not isinstance(details, dict):
         errmsg = "\"fake\" specified in config but not in form of a dictionary."
@@ -2260,37 +2276,38 @@ def read_local(details):
 
     return df
 
-if GSPREAD_AVAILABLE:
 
-    def read_gsheet(details):
-        """
-        Read data from a Google sheet using secure credential management.
+def read_gsheet(details):
+    """
+    Read data from a Google sheet using secure credential management.
 
-        :param details: The details of the file to be read.
-        :type details: dict
-        :return: The data read from the file.
-        :rtype: pandas.DataFrame
-        :raises ValueError: If credentials cannot be retrieved
-        """
-        dtypes = extract_dtypes(details)
-        filename = extract_full_filename(details)
-        log.debug(f"Reading Google sheet named {filename}")
-        sheet = extract_sheet(details)
-        
-        # Use secure credential management
-        gconfig = _get_google_sheets_config(details)
-        
-        gsheet = gspd.Spread(
-            spread=filename,
-            sheet=sheet,
-            config=gconfig,
-        )
-        data = gsheet.sheet_to_df(
-            index=None,
-            header_rows=details["header"] + 1,
-            start_row=details["header"] + 1,
-        )
-        return data
+    :param details: The details of the file to be read.
+    :type details: dict
+    :return: The data read from the file.
+    :rtype: pandas.DataFrame
+    :raises ValueError: If credentials cannot be retrieved
+    :raises ImportError: If the ``gsheets`` extra is not installed
+    """
+    _require_gspread()
+    dtypes = extract_dtypes(details)
+    filename = extract_full_filename(details)
+    log.debug(f"Reading Google sheet named {filename}")
+    sheet = extract_sheet(details)
+
+    # Use secure credential management
+    gconfig = _get_google_sheets_config(details)
+
+    gsheet = gspd.Spread(
+        spread=filename,
+        sheet=sheet,
+        config=gconfig,
+    )
+    data = gsheet.sheet_to_df(
+        index=None,
+        header_rows=details["header"] + 1,
+        start_row=details["header"] + 1,
+    )
+    return data
 
 
 def write_excel(df, details):
@@ -2398,39 +2415,39 @@ def _parquet_write_options(table, pa) -> dict:
     return {"use_dictionary": others, "write_statistics": others}
 
 
-if GSPREAD_AVAILABLE:
+def write_gsheet(df, details):
+    """
+    Write data to a Google sheet using secure credential management.
 
-    def write_gsheet(df, details):
-        """
-        Write data to a Google sheet using secure credential management.
+    :param df: The data to be written.
+    :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
+    :param details: The details of the file to be written.
+    :type details: dict
+    :raises ValueError: If credentials cannot be retrieved
+    :raises ImportError: If the ``gsheets`` extra is not installed
+    """
+    _require_gspread()
+    filename = extract_full_filename(details)
+    sheet = extract_sheet(details)
+    log.debug(f"Writing Google sheet named {filename}")
 
-        :param df: The data to be written.
-        :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
-        :param details: The details of the file to be written.
-        :type details: dict
-        :raises ValueError: If credentials cannot be retrieved
-        """
-        filename = extract_full_filename(details)
-        sheet = extract_sheet(details)
-        log.debug(f"Writing Google sheet named {filename}")
-        
-        # Use secure credential management
-        gconfig = _get_google_sheets_config(details)
-        
-        gsheet = gspd.Spread(
-            spread=filename,
-            sheet=sheet,
-            create_spread=True,
-            config=gconfig,
-        )
-        gsheet.df_to_sheet(
-            df=df,
-            index=False,
-            headers=True,
-            replace=True,
-            sheet=sheet,
-            start=(details["header"] + 1, 1),
-        )
+    # Use secure credential management
+    gconfig = _get_google_sheets_config(details)
+
+    gsheet = gspd.Spread(
+        spread=filename,
+        sheet=sheet,
+        create_spread=True,
+        config=gconfig,
+    )
+    gsheet.df_to_sheet(
+        df=df,
+        index=False,
+        headers=True,
+        replace=True,
+        sheet=sheet,
+        start=(details["header"] + 1, 1),
+    )
 
 
 directory_readers = [

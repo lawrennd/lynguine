@@ -1,5 +1,7 @@
 import pytest
+import io
 import os
+import urllib.error
 
 import numpy as np
 import pandas as pd
@@ -317,6 +319,66 @@ def test_isna() -> None:
     assert isna(np.float16('nan'))
 
 
-def test_get_url_file_returns_empty_string_when_download_fails(mocker):
-    mocker.patch("lynguine.util.misc.wget.download", side_effect=OSError("network down"))
+def _mock_urlopen(mocker, payload=b"payload"):
+    response = mocker.MagicMock()
+    response.__enter__.return_value = io.BytesIO(payload)
+    return mocker.patch("lynguine.util.misc.urllib.request.urlopen", return_value=response)
+
+
+def test_get_url_file_default_filename(mocker, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    urlopen = _mock_urlopen(mocker)
+
+    result = get_url_file("https://example.org/data/report.csv?x=1")
+
+    assert result == "report.csv"
+    assert (tmp_path / "report.csv").read_bytes() == b"payload"
+    assert urlopen.call_args.kwargs["timeout"] > 0
+
+
+def test_get_url_file_does_not_overwrite_existing_file(mocker, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "report.csv").write_bytes(b"original")
+    _mock_urlopen(mocker)
+
+    assert get_url_file("https://example.org/report.csv") == "report (1).csv"
+    assert (tmp_path / "report.csv").read_bytes() == b"original"
+
+
+def test_get_url_file_without_path_uses_download_name(mocker, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _mock_urlopen(mocker)
+
+    assert get_url_file("https://example.org") == "download"
+
+
+def test_get_url_file_custom_directory_filename_and_ext(mocker, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "out").mkdir()
+    _mock_urlopen(mocker)
+
+    result = get_url_file("https://example.org/report.csv", directory="out", filename="renamed")
+    assert result == os.path.join("out", "renamed.csv")
+    assert (tmp_path / "out" / "renamed.csv").read_bytes() == b"payload"
+
+    result = get_url_file("https://example.org/report.csv", filename="other", ext="txt")
+    assert result == "other.txt"
+
+
+def test_get_url_file_returns_empty_string_when_download_fails(mocker, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    mocker.patch(
+        "lynguine.util.misc.urllib.request.urlopen",
+        side_effect=urllib.error.URLError("network down"),
+    )
     assert get_url_file("http://example.invalid/file.txt") == ""
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_get_url_file_removes_partial_file_when_write_fails(mocker, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _mock_urlopen(mocker)
+    mocker.patch("lynguine.util.misc.shutil.copyfileobj", side_effect=OSError("disk full"))
+
+    assert get_url_file("https://example.org/report.csv") == ""
+    assert list(tmp_path.iterdir()) == []

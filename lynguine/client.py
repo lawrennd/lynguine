@@ -59,10 +59,12 @@ class ServerClient:
         :param retry_delay: Base delay between retries in seconds, uses exponential backoff (default: 1.0)
         :raises ImportError: If requests library is not installed
         """
+        self._session = None
+        self._server_process = None  # Track auto-started server process
         if not HAS_REQUESTS:
             raise ImportError(
                 "requests library is required for lynguine server mode. "
-                "Install it with: pip install requests"
+                "Install it with: pip install 'lynguine[server]'"
             )
         
         self.server_url = server_url.rstrip('/')
@@ -72,7 +74,6 @@ class ServerClient:
         self.max_retries = max_retries
         self.retry_delay = retry_delay
         self._session = requests.Session()
-        self._server_process = None  # Track auto-started server process
         
         log.debug(f"Initialized ServerClient for {self.server_url} (auto_start={auto_start}, max_retries={max_retries})")
     
@@ -322,8 +323,9 @@ class ServerClient:
         Auto-started servers remain running for other clients and will
         shut down via idle timeout if configured.
         """
-        if self._session:
+        if getattr(self, "_session", None):
             self._session.close()
+            self._session = None
             log.debug("Closed ServerClient session")
         
         # Note: We intentionally do NOT terminate self._server_process
