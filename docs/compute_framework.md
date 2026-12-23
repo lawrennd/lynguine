@@ -386,6 +386,58 @@ compute.run(data, {"compute": interface["compute"]})
 compute.run(data, {"postcompute": interface["postcompute"]})
 ```
 
+### plan(), call() and apply() (CIP-0034)
+
+`run()` is three steps per compute entry, and callers can drive the steps
+themselves to batch slow calls:
+
+- **`plan(data, compute)`** reads the focused row and returns a `ComputePlan`
+  with fully resolved arguments. It returns `None` when there is nothing to
+  call: a soft-fill skip (outputs present, no `refresh`) or an input-memo hit.
+- **`call(plan)`** runs the function and returns a `ComputeOutcome` holding
+  either the value or the exception. It never reads or writes the frame.
+- **`apply(data, plan, outcome)`** writes the outcome at `plan.index`. Under
+  `on_error: raise` a failed outcome re-raises; under `on_error: empty` it
+  records a notice and stores `{}`, so `refresh: false` does not retry.
+
+`plan` and `apply` touch the frame and must run on one thread. `call` may run
+on a worker thread only when `plan.parallel_safe` is true. That flag is set
+when the registry entry declares an `effect` in `POOLABLE_EFFECTS`, needs no
+compute context, and the compute spec has no `function_args`.
+
+| effect | pooled | reason |
+|--------|--------|--------|
+| `external` | yes | Latency is network or server wait; the call returns a value and does not touch the frame. |
+| `read-io` | yes | Latency is a disk or remote read; same return-value shape. |
+| `pure` | no | CPU-bound in Python, so the GIL gives no speed-up. |
+| `pure-seeded` | no | Seeded random state must be consumed in a fixed order. |
+| `state-passing` | no | Output depends on state threaded between calls. |
+| undeclared | no | Functions are assumed unsafe until they declare an effect. |
+
+Vongole emits `effect` on admitted and candidate entries, so its LLM functions
+(`external`) and `histogram`, `named_store_status` and `segment_dialogue_units`
+(`read-io`) are poolable. Lynguine's own access functions declare no effect
+and stay serial.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+plans = []
+for index in data.index:
+    data.set_index(index)
+    plan = compute.plan(data, entry)
+    if plan is not None:
+        plans.append(plan)
+
+pooled = [p for p in plans if p.parallel_safe]
+with ThreadPoolExecutor(max_workers=8) as pool:
+    pooled_outcomes = iter(list(pool.map(compute.call, pooled)))
+
+for plan in plans:
+    outcome = next(pooled_outcomes) if plan.parallel_safe else compute.call(plan)
+    compute.apply(data, plan, outcome)
+```
+
 ### run_onchange() Method
 
 Runs computations triggered by cell changes (for reactive interfaces):
