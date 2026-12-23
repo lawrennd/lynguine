@@ -2343,13 +2343,19 @@ class DataObject:
                         "keeping existing store."
                     )
                     continue
-            log.info(f"Saving data for flow type '{typ}'")
+            store = (
+                str(Path(str(details.get("directory", ""))) / str(details["filename"]))
+                if isinstance(details, dict) and details.get("filename")
+                else ""
+            )
+            log.info(f"Saving data for flow type '{typ}' to '{store}'")
             # Side-car snapshots use the full parent mapping (including
             # also_materialize); strip it from the primary write.
             also_spec = None
             if isinstance(details, dict) and "also_materialize" in details:
                 also_spec = details.pop("also_materialize")
             access.io.write_data(write_df, details)
+            log.info(f"Saved data for flow type '{typ}' to '{store}'")
             if explode_spec is not None and isinstance(write_df, pd.DataFrame):
                 exp_idx = access.io._store_index_name(details) or explode_spec.get("index")
                 snap = write_df.copy()

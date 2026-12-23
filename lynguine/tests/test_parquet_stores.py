@@ -177,6 +177,28 @@ def test_object_column_to_arrow_missing_str_and_numpy_dict(tmp_path):
     assert plain.to_pylist() == ["keep"]
 
 
+def test_object_column_to_arrow_json_strings_before_new_dicts(tmp_path):
+    """Rows read back as JSON strings, then new dict rows, still write."""
+    pytest.importorskip("pyarrow")
+    table = pd.DataFrame(
+        {
+            "unit_id": ["old0", "old1", "new0"],
+            "payload": [
+                '{"concern": "NO_CONCERN"}',
+                None,
+                {"concern": "phrase one\nphrase two"},
+            ],
+        }
+    )
+    write_data(table, _parquet_details(tmp_path))
+    loaded = read_parquet(_parquet_details(tmp_path))
+    assert json.loads(loaded.iloc[0]["payload"]) == {"concern": "NO_CONCERN"}
+    assert loaded.iloc[1]["payload"] is None
+    assert json.loads(loaded.iloc[2]["payload"]) == {
+        "concern": "phrase one\nphrase two"
+    }
+
+
 def test_parquet_smaller_than_gzip_yaml_for_embeddings(tmp_path):
     pytest.importorskip("pyarrow")
     from lynguine.access.io import write_yaml_file
