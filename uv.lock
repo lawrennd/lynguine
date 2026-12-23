@@ -993,9 +993,6 @@ dependencies = [
     { name = "bibtexparser" },
     { name = "cryptography" },
     { name = "gitpython" },
-    { name = "google-api-python-client" },
-    { name = "google-auth-httplib2" },
-    { name = "gspread-pandas" },
     { name = "markdown" },
     { name = "markdownify" },
     { name = "mimesis" },
@@ -1021,6 +1018,11 @@ assess = [
 documents = [
     { name = "pymupdf" },
     { name = "python-docx" },
+]
+gsheets = [
+    { name = "google-api-python-client" },
+    { name = "google-auth-httplib2" },
+    { name = "gspread-pandas" },
 ]
 keychain = [
     { name = "keyring" },
@@ -1049,9 +1051,9 @@ requires-dist = [
     { name = "bibtexparser", specifier = ">=1.4.3,<2" },
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "gitpython", specifier = ">=3.1.62" },
-    { name = "google-api-python-client" },
-    { name = "google-auth-httplib2" },
-    { name = "gspread-pandas" },
+    { name = "google-api-python-client", marker = "extra == 'gsheets'" },
+    { name = "google-auth-httplib2", marker = "extra == 'gsheets'" },
+    { name = "gspread-pandas", marker = "extra == 'gsheets'" },
     { name = "keyring", marker = "extra == 'keychain'", specifier = ">=25.0.0" },
     { name = "markdown" },
     { name = "markdownify" },
@@ -1073,7 +1075,7 @@ requires-dist = [
     { name = "wget" },
     { name = "xlsxwriter" },
 ]
-provides-extras = ["documents", "parquet", "keychain", "assess"]
+provides-extras = ["documents", "parquet", "gsheets", "keychain", "assess"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -1647,6 +1647,19 @@ def test_write_gsheet(sample_context, mocker):
 
         mock_spread.df_to_sheet.assert_called_once()
 
+
+def test_read_data_gsheet_without_extra_raises_import_error(mocker):
+    mocker.patch.object(io_module, "GSPREAD_AVAILABLE", False)
+    with pytest.raises(ImportError, match=r"pip install 'lynguine\[gsheets\]'"):
+        io_module.read_data({"type": "gsheet", "filename": "sheet_id", "header": 0})
+
+
+def test_write_data_gsheet_without_extra_raises_import_error(mocker):
+    mocker.patch.object(io_module, "GSPREAD_AVAILABLE", False)
+    df = pd.DataFrame({"col1": [1, 2]})
+    with pytest.raises(ImportError, match=r"pip install 'lynguine\[gsheets\]'"):
+        io_module.write_data(df, {"type": "gsheet", "filename": "sheet_id", "header": 0})
+
 # test for gdrf_
 def test_gdrf_(mocker):
     # Example usage of gdrf_

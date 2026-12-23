@@ -38,9 +38,6 @@ dependencies = [
     "pylatexenc",
     "markdown",
     "markdownify",
-    "google-api-python-client",
-    "google-auth-httplib2",
-    "gspread-pandas",
     "mimesis>11",
     "wget",
     # 26+ ships cp313 wheels; 25.1.2 falls back to a source build that fails on
@@ -64,6 +61,13 @@ documents = [
 parquet = [
     # pyarrow 19+ (26 current) requires NumPy 2.0.
     "pyarrow>=19.0.0,<27",
+]
+# CIP-0029 Google Sheets IO (type: gsheet). Install: pip install 'lynguine[gsheets]'
+# or: uv sync --extra gsheets
+gsheets = [
+    "google-api-python-client",
+    "google-auth-httplib2",
+    "gspread-pandas",
 ]
 # CIP-0026 master key in the OS credential store. Install: pip install 'lynguine[keychain]'
 # or: uv sync --extra keychain
