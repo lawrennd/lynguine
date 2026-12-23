@@ -211,3 +211,11 @@ def test_check_server_running_ignores_unremovable_invalid_lockfile(mocker, tmp_p
 
     assert server.check_server_running("127.0.0.1", 1) == (False, "none")
     assert lockfile.is_dir()
+
+
+def test_server_client_without_requests_raises_import_error(mocker):
+    from lynguine import client
+
+    mocker.patch.object(client, "HAS_REQUESTS", False)
+    with pytest.raises(ImportError, match=r"lynguine\[server\]"):
+        client.ServerClient()

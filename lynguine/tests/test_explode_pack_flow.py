@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import gzip
 
 import numpy as np
@@ -11,6 +12,11 @@ import yaml
 
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
+
+requires_pyarrow = pytest.mark.skipif(
+    importlib.util.find_spec("pyarrow") is None,
+    reason="parquet tests need lynguine[parquet] (pyarrow)",
+)
 
 
 def _write_yaml(path, data):
@@ -1108,6 +1114,7 @@ def test_pack_explode_and_source_are_exclusive(tmp_path):
         cdf._write_pack_store()
 
 
+@requires_pyarrow
 def test_parquet_round_trips_embedded_phrase_dicts(tmp_path):
     """Vectors nested in phrase dicts read back as Python lists, not ndarrays."""
     from lynguine.access import io
@@ -1138,6 +1145,7 @@ def test_parquet_round_trips_embedded_phrase_dicts(tmp_path):
     assert all(type(x) is float for x in item["embedding"])
 
 
+@requires_pyarrow
 def test_output_explode_drop_incomplete_and_skip_child_grain_reload(tmp_path):
     """output.explode supports drop_incomplete and skips loading child-grain output on reload."""
     from lynguine.access import io
@@ -1251,6 +1259,7 @@ def test_output_explode_drop_incomplete_and_skip_child_grain_reload(tmp_path):
     assert list(kept_df.index) == ["u0:concern:0"]
 
 
+@requires_pyarrow
 def test_parquet_write_options_skips_dict_and_stats_for_struct_nested_floats():
     """Struct-nested float lists (unit-grain embed caches) skip dictionary/stat pages."""
     import pyarrow as pa
@@ -1268,6 +1277,7 @@ def test_parquet_write_options_skips_dict_and_stats_for_struct_nested_floats():
     assert opts == {"use_dictionary": ["unit_id"], "write_statistics": ["unit_id"]}
 
 
+@requires_pyarrow
 def test_output_explode_resave_preserves_output_only_columns(tmp_path):
     """from_flow -> save_flows -> from_flow keeps columns stored only in exploded output."""
     from lynguine.access import io

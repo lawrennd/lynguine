@@ -17,6 +17,25 @@ lynguine can be installed using pip. Run the following command:
 
     pip install lynguine
 
+The core install covers local YAML, Markdown, CSV, Excel, BibTeX and fake-data
+flows. Other sources need an optional extra; combine several with commas, for
+example ``pip install 'lynguine[gsheets,parquet]'``.
+
+``gsheets``
+    Google Sheets read/write (``type: gsheet``). Without it, gsheet flows raise
+    ``ImportError`` naming the extra.
+``server``
+    HTTP client (``lynguine.client.ServerClient``, ``requests``) for server mode.
+``documents``
+    PDF and Word document readers (PyMuPDF, python-docx).
+``parquet``
+    Parquet stores (``type: parquet``, pyarrow).
+``keychain``
+    OS keyring storage for the credential master key.
+``fake``
+    ``mimesis`` for ``type: fake``. It is currently also a core dependency;
+    declare the extra if you rely on fake data.
+
 Alternatively, if you are installing from source:
 
 .. code-block:: bash

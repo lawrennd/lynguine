@@ -8,6 +8,7 @@ on:
 
 jobs:
   build:
+    name: ${{ matrix.install }} (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -16,6 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.13"]
+        # full: every optional extra. core: plain `pip install lynguine`
+        # (CIP-0029), proving optional-extra tests skip cleanly.
+        install: ["full", "core"]
 
     steps:
     - uses: actions/checkout@v5
@@ -23,12 +27,19 @@ jobs:
       uses: astral-sh/setup-uv@v6
       with:
         python-version: ${{ matrix.python-version }}
-    - name: Install dependencies
+    - name: Install dependencies (full)
+      if: matrix.install == 'full'
       run: |
         # documents extra: PyMuPDF for CIP-0013 PDF reader tests
         # parquet extra: pyarrow for CIP-0015 phase 2 store tests
+        # gsheets extra: Google Sheets IO (CIP-0029)
+        # server extra: requests for CIP-0008 ServerClient tests
         # vongole is a core dep (CIP-0021 Phase 2); [assess] remains a no-op alias
-        uv sync --extra documents --extra parquet --group dev
+        uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
+    - name: Install dependencies (core)
+      if: matrix.install == 'core'
+      run: |
+        uv sync --group dev
     - name: Lint with Ruff
       run: |
         # Stage 2a: enforce correctness rules configured in pyproject.toml
@@ -39,7 +50,7 @@ jobs:
         uv run pytest --cov=lynguine --cov-report=xml
     - name: Upload coverage to Codecov
       # One upload keeps the PR patch report stable across the matrix.
-      if: matrix.python-version == '3.11'
+      if: matrix.python-version == '3.11' && matrix.install == 'full'
       uses: codecov/codecov-action@v7
       with:
         files: ./coverage.xml
