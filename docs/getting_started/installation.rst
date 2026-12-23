@@ -24,6 +24,8 @@ example ``pip install 'lynguine[gsheets,parquet]'``.
 ``gsheets``
     Google Sheets read/write (``type: gsheet``). Without it, gsheet flows raise
     ``ImportError`` naming the extra.
+``server``
+    HTTP client (``lynguine.client.ServerClient``, ``requests``) for server mode.
 ``documents``
     PDF and Word document readers (PyMuPDF, python-docx).
 ``parquet``

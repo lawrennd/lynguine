@@ -10,7 +10,7 @@ Our project uses `uv <https://docs.astral.sh/uv/>`_ for managing dependencies. T
 
 .. code-block:: bash
 
-    uv sync --extra documents --extra parquet --extra gsheets --group dev
+    uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
 
 CI also runs the suite on a core-only install (``uv sync --group dev``). Tests
 that need an optional extra must skip when it is missing, for example with

@@ -14,8 +14,12 @@ import sys
 import time
 import subprocess
 import pytest
-import requests
 from pathlib import Path
+
+requests = pytest.importorskip(
+    "requests",
+    reason="server mode client tests require requests (lynguine[server])",
+)
 
 from lynguine.server import check_server_running, get_lockfile_path
 from lynguine.client import ServerClient

@@ -65,6 +65,11 @@ gsheets = [
     "google-auth-httplib2",
     "gspread-pandas",
 ]
+# CIP-0008 / CIP-0029 HTTP client for server mode (lynguine.client.ServerClient).
+# Install: pip install 'lynguine[server]' or: uv sync --extra server
+server = [
+    "requests>=2.28.0",
+]
 # CIP-0029 fake data (type: fake). mimesis is still a core dependency; declare
 # this extra now so downstream projects are ready when it leaves core.
 fake = [
