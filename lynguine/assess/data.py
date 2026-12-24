@@ -2871,7 +2871,19 @@ class DataObject:
     def empty(self):
         """
         Return True if DataFrame is empty.
+
+        Decided from the column and index metadata, without materialising the
+        joined frame. ``to_pandas`` broadcasts singleton stores (for example a
+        one-row codebook with large embedding cells) onto every row, which
+        costs tens of gigabytes on a phrase-grain flow and is not needed to
+        answer this question.
         """
+        if len(self.columns) == 0:
+            return True
+        if len(self.index) > 0:
+            return False
+        # No rows by the primary index; the outer join could still add rows
+        # from another store, so fall back to the full answer (cheap: no rows).
         return self.to_pandas().empty
     
     @property
@@ -3109,7 +3121,16 @@ class DataObject:
         """
         if isinstance(key, CustomDataFrame):
             key = key.to_pandas()
-        df = self.to_pandas()[key]
+        # Column lookups only need the named columns. Materialising every
+        # store would broadcast singleton outputs (one-row codebooks with large
+        # embedding cells) onto every row.
+        if isinstance(key, str):
+            needed = [key]
+        elif isinstance(key, list) and key and all(isinstance(k, str) for k in key):
+            needed = list(key)
+        else:
+            needed = None
+        df = self.to_pandas(columns=needed)[key]
 
         if isinstance(df, pd.Series):
             return df
@@ -4208,9 +4229,13 @@ class CustomDataFrame(DataObject):
                         else:
                             self._d[typ] = d
 
-    def to_pandas(self):
+    def to_pandas(self, columns=None):
         """
         Convert the CustomDataFrame to a pandas DataFrame.
+
+        :param columns: Optional list of column names. When given, only those
+            columns are materialised (the index is kept), which avoids
+            broadcasting unrelated singleton or wide columns.
 
         Non-parameter flows are joined on the index. When two flows share
         column names, the first flow keeps those columns and duplicates in
@@ -4221,7 +4246,13 @@ class CustomDataFrame(DataObject):
         :rtype: pandas.DataFrame
         """
         df1 = None
+        wanted = None if columns is None else set(columns)
         for typ, data in self._d.items():
+            if wanted is not None:
+                if isinstance(data, pd.Series):
+                    data = data[[k for k in data.index if k in wanted]]
+                elif isinstance(data, pd.DataFrame):
+                    data = data[[c for c in data.columns if c in wanted]]
             if self._is_singleton_store(typ):
                 if df1 is None:
                     ind = data.index.name if data.index.name is not None else 0
