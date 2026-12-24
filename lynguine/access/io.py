@@ -1092,6 +1092,10 @@ def read_directory(
     ``directory`` itself are kept. Set ``False`` for descendants-only
     discovery (e.g. nested ``**/_referia.yml`` without the file in ``.``).
 
+    Opt-in ``payload_field`` (source entry or ``details``) wraps a file whose
+    top level is a list as ``{payload_field: list}``, giving one row per file
+    with a list cell that ``explode`` can consume (CIP-0036).
+
     Opt-in ``exclude`` (source entry or ``details``, list of glob strings)
     drops matches whose path relative to the source directory matches any
     pattern after glob / regexp / ``include_start_directory`` (CIP-0018).
@@ -1141,6 +1145,7 @@ def read_directory(
                 fields = source["fields"]
             else:
                 fields = details.get("fields")
+            payload_field = source.get("payload_field", details.get("payload_field"))
             globname = os.path.join(
                 directory,
                 glob_text,
@@ -1196,20 +1201,20 @@ def read_directory(
                     confine_configured_path(filename, details)
                     for filename in addfiles
                 ]
-                batches.append((confined, fields, directory))
+                batches.append((confined, fields, directory, payload_field))
         if len(batches) == 0:
             log.warning(f'No files in "{sources}".')
     else:
         log.warning(f'No source in "{details}".')
 
-    all_files = [filename for files, _fields, _directory in batches for filename in files]
+    all_files = [filename for files, _fields, _directory, _payload_field in batches for filename in files]
     if len(all_files) != len(set(all_files)):
         errmsg = "There are repeated files listed in the file list."
         log.error(errmsg)
         raise ValueError(errmsg)
 
     frames = []
-    for filelist, fields, directory in batches:
+    for filelist, fields, directory, payload_field in batches:
         frames.append(
             read_files(
                 filelist,
@@ -1218,6 +1223,7 @@ def read_directory(
                 filereader_args,
                 fields=fields,
                 source_directory=directory,
+                payload_field=payload_field,
             )
         )
     if not frames:
@@ -1257,6 +1263,27 @@ def _project_mapping_fields(payload, fields, filename):
     return {key: payload.get(key) for key in fields}
 
 
+def _wrap_list_payload(payload, payload_field, filename):
+    """Wrap a list-valued file payload as ``{payload_field: payload}`` (CIP-0036).
+
+    Mapping payloads are returned unchanged. A list without ``payload_field``,
+    and any other payload type, raises ``ValueError`` naming the file.
+    """
+    if isinstance(payload, dict):
+        return payload
+    if isinstance(payload, list):
+        if not payload_field:
+            raise ValueError(
+                f'File "{filename}" holds a list; set payload_field on the source '
+                "to name the column that will hold it."
+            )
+        return {payload_field: payload}
+    raise ValueError(
+        f'File "{filename}" holds a {type(payload).__name__}, not a mapping'
+        + (" or a list." if payload_field else ".")
+    )
+
+
 def read_files(
     filelist,
     store_fields=None,
@@ -1264,6 +1291,7 @@ def read_files(
     filereader_args=None,
     fields=None,
     source_directory=None,
+    payload_field=None,
 ):
     """
     Read files from a given list.
@@ -1288,6 +1316,10 @@ def read_files(
     :param source_directory: Glob root used to compute ``sourceDirectory``
         relative to the catalog, not cwd (CIP-0018).
     :type source_directory: str or None
+    :param payload_field: Column that holds a list-valued file payload; the list
+        is wrapped as ``{payload_field: list}`` before ``fields`` projection and
+        path stamping (CIP-0036).
+    :type payload_field: str or None
     :return: The data read from the files.
     :rtype: pandas.DataFrame
     """
@@ -1319,6 +1351,8 @@ def read_files(
             payload = current_reader(filename)
         else:
             payload = current_reader(filename, **filereader_args)
+        if payload_field is not None or isinstance(payload, list):
+            payload = _wrap_list_payload(payload, payload_field, filename)
         if fields is not None:
             payload = _project_mapping_fields(payload, fields, filename)
         data.append(payload)
