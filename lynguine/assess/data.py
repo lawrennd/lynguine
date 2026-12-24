@@ -2135,17 +2135,17 @@ class DataObject:
             return pd.DataFrame()
         work = frame.to_pandas() if hasattr(frame, "to_pandas") else frame
         field = spec["field"]
-        if field not in work.columns:
+        if not any(f in work.columns for f in access.io.explode_fields(spec)):
             log.warning(
                 f'pack explode field "{field}" is not on the parent grain '
                 f"(have {list(work.columns)}); writing an empty pack."
             )
             return pd.DataFrame()
-        tall = access.io.explode_list_field(
+        tall = access.io.explode_from_spec(
             work,
-            field=field,
-            inherit=spec.get("inherit"),
+            spec,
             index=index or spec.get("index"),
+            apply_drop_incomplete=False,
         )
         return self._merge_output_columns(tall)
 
@@ -2156,14 +2156,18 @@ class DataObject:
             if not combined.empty:
                 df = combined
             spec = details.get("explode")
-            field = spec.get("field") if isinstance(spec, dict) else None
+            fields = access.io.explode_fields(spec)
             work = df.to_pandas() if hasattr(df, "to_pandas") else df
-            if field and isinstance(work, pd.DataFrame) and field in work.columns:
-                df = access.io.explode_list_field(
+            if (
+                fields
+                and isinstance(work, pd.DataFrame)
+                and any(f in work.columns for f in fields)
+            ):
+                df = access.io.explode_from_spec(
                     work,
-                    field=field,
-                    inherit=spec.get("inherit"),
+                    spec,
                     index=access.io._store_index_name(details) or spec.get("index"),
+                    apply_drop_incomplete=False,
                 )
                 df = self._merge_output_columns(df, typ=typ)
                 if spec.get("drop_incomplete") and not df.empty:
