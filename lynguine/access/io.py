@@ -2926,12 +2926,7 @@ def finalize_data(
             raise ValueError('input explode must be a mapping with "field".')
         # Prefer explode.index (child grain); parent store index is the pre-explode key.
         idx = spec.get("index") or _store_index_name(interface)
-        df = explode_list_field(
-            df,
-            field=spec["field"],
-            inherit=spec.get("inherit"),
-            index=idx,
-        )
+        df = explode_from_spec(df, spec, index=idx, apply_drop_incomplete=False)
         if idx:
             interface["index"] = idx
 
@@ -4249,6 +4244,10 @@ def explode_list_field(
     index=None,
     drop_incomplete=False,
     incomplete_field="embedding",
+    source=None,
+    position=None,
+    key=None,
+    key_separator=":",
 ) -> pd.DataFrame:
     """Expand a list-of-mappings column into one row per item (CIP-0014).
 
@@ -4256,11 +4255,35 @@ def explode_list_field(
     The list field itself is not kept. Child mapping keys become columns.
     When *drop_incomplete* is True, child rows missing *incomplete_field*
     (None/NaN) are omitted so partial runs do not write incomplete rows.
+
+    For items without a key of their own (CIP-0035), *field* may be a list
+    of fields exploded into one grain; *source* names the column recording
+    which field each child came from, *position* the column holding its
+    1-based place in its own list, and *key* the columns joined by
+    *key_separator* to build the *index* column.
     """
+    fields = [field] if isinstance(field, str) else list(field)
+    if not fields or len(set(fields)) != len(fields):
+        raise ValueError(
+            f"explode field must be a string or a non-empty list of distinct "
+            f"strings, got {field!r}."
+        )
+    if len(fields) > 1 and not source:
+        raise ValueError(
+            f'explode over several fields {fields} needs "source" to name the '
+            "column recording which field each child came from."
+        )
+    if key is not None:
+        key = [key] if isinstance(key, str) else list(key)
+        if not key:
+            raise ValueError("explode key must be a non-empty list of columns.")
+        if not index:
+            raise ValueError('explode key needs an index name to build.')
     work = _as_pandas(df).copy()
     if work.index.name and work.index.name not in work.columns:
         work = work.reset_index()
-    if field not in work.columns:
+    present = [f for f in fields if f in work.columns]
+    if not present:
         # Already-tall stores (e.g. DODS chunks.yml after a prior Save) keep
         # ``explode:`` in the interface for the next write path; missing field
         # means the list was materialized earlier — reload as-is (CIP-0020).
@@ -4269,7 +4292,28 @@ def explode_list_field(
             f"(have {list(work.columns)}); skipping explode on read."
         )
         return work
+    if len(present) != len(fields):
+        missing = [f for f in fields if f not in work.columns]
+        errmsg = (
+            f"explode fields {missing} are not columns while {present} are "
+            f"(have {list(work.columns)})."
+        )
+        log.error(errmsg)
+        raise ValueError(errmsg)
     inherit = list(inherit or [])
+    added = [c for c in (source, position) if c]
+    if key is not None:
+        added.append(index)
+    if len(set(added)) != len(added):
+        raise ValueError(
+            f"explode source, position and built index must differ, got {added}."
+        )
+    clash = [c for c in added if c in inherit]
+    if clash:
+        raise ValueError(
+            f"explode columns {clash} are also listed in inherit; "
+            "choose different names."
+        )
     missing_inherit = [c for c in inherit if c not in work.columns]
     if missing_inherit:
         log.warning(
@@ -4280,32 +4324,47 @@ def explode_list_field(
 
     rows = []
     for _, parent in work.iterrows():
-        items = parent[field]
-        if items is None or (isinstance(items, float) and pd.isna(items)):
-            items = []
-        elif isinstance(items, np.ndarray):
-            items = items.tolist()
-        if not isinstance(items, (list, tuple)):
-            errmsg = (
-                f'explode field "{field}" must be a list of mappings, '
-                f"got {type(items).__name__}."
-            )
-            log.error(errmsg)
-            raise ValueError(errmsg)
         parent_vals = {c: parent[c] for c in inherit}
-        for item in items:
-            if hasattr(item, "to_dict"):
-                item = item.to_dict()
-            if not isinstance(item, dict):
+        for fname in fields:
+            items = parent[fname]
+            if items is None or (isinstance(items, float) and pd.isna(items)):
+                items = []
+            elif isinstance(items, np.ndarray):
+                items = items.tolist()
+            if not isinstance(items, (list, tuple)):
                 errmsg = (
-                    f'explode field "{field}" items must be mappings, '
-                    f"got {type(item).__name__}."
+                    f'explode field "{fname}" must be a list of mappings, '
+                    f"got {type(items).__name__}."
                 )
                 log.error(errmsg)
                 raise ValueError(errmsg)
-            row = dict(parent_vals)
-            row.update(item)
-            rows.append(row)
+            for pos, item in enumerate(items, start=1):
+                if hasattr(item, "to_dict"):
+                    item = item.to_dict()
+                if not isinstance(item, dict):
+                    errmsg = (
+                        f'explode field "{fname}" items must be mappings, '
+                        f"got {type(item).__name__}."
+                    )
+                    log.error(errmsg)
+                    raise ValueError(errmsg)
+                item_clash = [c for c in added if c in item]
+                if item_clash:
+                    errmsg = (
+                        f'explode columns {item_clash} are already keys of items '
+                        f'in field "{fname}"; choose different names.'
+                    )
+                    log.error(errmsg)
+                    raise ValueError(errmsg)
+                row = dict(parent_vals)
+                row.update(item)
+                if source:
+                    row[source] = fname
+                if position:
+                    row[position] = pos
+                if key is not None:
+                    row[index] = _explode_key(row, key, key_separator)
+                rows.append(row)
 
     out = pd.DataFrame(rows)
     if drop_incomplete and not out.empty:
@@ -4333,6 +4392,78 @@ def explode_list_field(
         out = out.set_index(index, drop=False)
         out.index.name = index
     return out
+
+
+def _explode_key(row, key, separator) -> str:
+    """Join the *key* columns of an exploded *row* into one index value."""
+    parts = []
+    for col in key:
+        if col not in row:
+            errmsg = f'explode key column "{col}" is not on exploded rows.'
+            log.error(errmsg)
+            raise ValueError(errmsg)
+        val = row[col]
+        if _is_missing_cell(val):
+            errmsg = f'explode key column "{col}" is missing on a row: {row!r}.'
+            log.error(errmsg)
+            raise ValueError(errmsg)
+        parts.append(str(val))
+    return separator.join(parts)
+
+
+EXPLODE_SPEC_KEYS = frozenset(
+    {
+        "field",
+        "inherit",
+        "index",
+        "drop_incomplete",
+        "incomplete_field",
+        "source",
+        "position",
+        "key",
+        "key_separator",
+    }
+)
+
+
+def explode_fields(spec) -> list:
+    """List of list-valued fields named by an ``explode`` mapping's ``field``."""
+    if not isinstance(spec, dict) or "field" not in spec:
+        return []
+    field = spec["field"]
+    return [field] if isinstance(field, str) else list(field or [])
+
+
+def explode_from_spec(df, spec, index=None, *, apply_drop_incomplete=True):
+    """Validate an ``explode`` mapping and apply it to *df* (CIP-0014, CIP-0035).
+
+    *index* is the child index name chosen by the caller (store ``index`` or
+    ``explode.index``). Unknown keys raise so that a misspelt option is not
+    silently ignored.
+    """
+    if not isinstance(spec, dict) or "field" not in spec:
+        raise ValueError('explode must be a mapping with "field".')
+    unknown = sorted(str(k) for k in set(spec) - EXPLODE_SPEC_KEYS)
+    if unknown:
+        raise ValueError(
+            f"Unknown keys in explode: {', '.join(unknown)}. Allowed keys are "
+            f"{', '.join(sorted(EXPLODE_SPEC_KEYS))}."
+        )
+    kwargs = {}
+    if apply_drop_incomplete:
+        kwargs["drop_incomplete"] = bool(spec.get("drop_incomplete", False))
+        kwargs["incomplete_field"] = spec.get("incomplete_field", "embedding")
+    return explode_list_field(
+        df,
+        field=spec["field"],
+        inherit=spec.get("inherit"),
+        index=index,
+        source=spec.get("source"),
+        position=spec.get("position"),
+        key=spec.get("key"),
+        key_separator=spec.get("key_separator", ":"),
+        **kwargs,
+    )
 
 
 def _packable_cell(val):
@@ -4460,15 +4591,11 @@ def reshape_for_write(df, details) -> pd.DataFrame:
     frame = _as_pandas(df)
     if "explode" in details:
         spec = details["explode"]
-        if not isinstance(spec, dict) or "field" not in spec:
-            raise ValueError('explode must be a mapping with "field".')
-        frame = explode_list_field(
+        frame = explode_from_spec(
             frame,
-            field=spec["field"],
-            inherit=spec.get("inherit"),
-            index=_store_index_name(details) or spec.get("index"),
-            drop_incomplete=bool(spec.get("drop_incomplete", False)),
-            incomplete_field=spec.get("incomplete_field", "embedding"),
+            spec,
+            index=_store_index_name(details)
+            or (spec.get("index") if isinstance(spec, dict) else None),
         )
     if "pack" in details and isinstance(details["pack"], dict):
         spec = details["pack"]
