@@ -9,6 +9,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **More options for `type: csv`:** `column_names` for files with no header row,
+  `encoding` (reading and saving) and `missing_values`. Pandas spellings such as
+  `sep`, and likely typos, now log a warning. They are still ignored.
 - **Two-stage `data_resources` flows.** `remote.catalogue` accepts a mapping with
   `directory`, `filename` and its own `remote:` block, so one interface fetches a
   catalogue and then a named dataset. A plain path still works. This replaces the

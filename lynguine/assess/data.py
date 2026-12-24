@@ -1494,6 +1494,18 @@ class DataObject:
                 if (
                     key not in cls.types["input"]
                     and isinstance(item, dict)
+                    and item.get("type") == "csv"
+                    and item.get("column_names") is not None
+                ):
+                    errmsg = (
+                        f'column_names describes an input file with no header row, so it '
+                        f'cannot be declared on "{key}". Use "columns" there.'
+                    )
+                    log.error(errmsg)
+                    raise ValueError(errmsg)
+                if (
+                    key not in cls.types["input"]
+                    and isinstance(item, dict)
                     and access.io.row_number_index_name(item) is not None
                 ):
                     errmsg = (

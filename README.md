@@ -438,10 +438,40 @@ filename: path/to/file.csv
 header: 0  # Optional, default is 0
 delimiter: ","  # Optional, default is ","
 quotechar: '"'  # Optional, default is '"'
+encoding: latin-1  # Optional, default is UTF-8
 dtypes:  # Optional, specify data types for columns
   - field: column_name
     type: str_type
 ```
+
+For a file with no header row, give the names in order. There must be one for each column. If `header` is also set, these names replace that header row:
+
+```yaml
+type: csv
+filename: olympicMarathonTimes.csv
+column_names: [year, pace]
+```
+
+`missing_values` lists values to read as missing, in addition to the usual ones such as an empty cell or `NA`. Use a mapping to apply them to particular columns:
+
+```yaml
+type: csv
+filename: co2_mm_mlo.txt
+delimiter: '\s+'  # any run of spaces or tabs
+missing_values:
+  average: [-99.99]
+```
+
+To keep only some columns, use `select_columns`, which works for every format. Include the `index` column in the list, unless it is a generated row number:
+
+```yaml
+type: csv
+filename: patients.csv
+index: patient_id
+select_columns: [patient_id, age]
+```
+
+`encoding` also applies when saving. `column_names` is for reading only, because lynguine always saves a header row. Pandas names such as `sep` and `na_values`, and likely misspellings of these options, are logged as a warning and ignored.
 
 #### Excel
 

@@ -12,6 +12,8 @@ passed in raw from HTTP or interface YAML. CodeQL ``py/path-injection``
 on those ``open()`` sites is a trusted-caller primitive, not a missing
 jail (CIP-000D cluster A).
 """
+import codecs
+import difflib
 import os
 import errno
 import glob
@@ -1991,21 +1993,94 @@ def write_tex_file(data, filename, content, include_content=True):
     pypandoc.convert_file(tmpfile, "tex", outputfile=filename, extra_args=extra_args)
 
 
+# pandas spellings that lynguine does not read, and what to use instead.
+_CSV_KEY_HINTS = {
+    "sep": "delimiter",
+    "names": "column_names",
+    "na_values": "missing_values",
+    "usecols": "select_columns",
+    "skiprows": "header",
+}
+_CSV_OPTIONS = (
+    "header",
+    "delimiter",
+    "quotechar",
+    "encoding",
+    "column_names",
+    "missing_values",
+)
+
+
+def _warn_unused_csv_keys(details) -> None:
+    """Warn about pandas spellings and likely typos of the csv options.
+
+    Specifications are open: applications add keys of their own, so an
+    unrecognised key is only reported when it looks like a csv option.
+    """
+    for key in details:
+        if not isinstance(key, str) or key in _CSV_OPTIONS or key == "columns":
+            continue
+        meant = _CSV_KEY_HINTS.get(key)
+        if meant is None:
+            close = difflib.get_close_matches(key, _CSV_OPTIONS, n=1, cutoff=0.85)
+            meant = close[0] if close else None
+        if meant is not None:
+            log.warning(
+                f'"{key}" is not an option for "type: csv" and is ignored. '
+                f'Did you mean "{meant}"?'
+            )
+
+
+def _csv_column_names(details):
+    """Return validated ``column_names``, or None when not declared."""
+    names = details.get("column_names")
+    if names is None:
+        return None
+    if (
+        not isinstance(names, list)
+        or not names
+        or not all(isinstance(name, str) and name.strip() for name in names)
+    ):
+        raise ValueError("column_names must be a list of non-empty strings.")
+    if len(set(names)) != len(names):
+        raise ValueError("column_names must not contain repeated names.")
+    return names
+
+
+def _csv_encoding(details):
+    """Return a validated ``encoding``, or None when not declared."""
+    encoding = details.get("encoding")
+    if encoding is None:
+        return None
+    try:
+        codecs.lookup(encoding)
+    except (LookupError, TypeError) as exc:
+        raise ValueError(f"Unknown encoding {encoding!r}.") from exc
+    return encoding
+
+
 def read_csv(details):
     """
     Read data from a csv file.
+
+    ``column_names`` names the columns of a file with no header row. If
+    ``header`` is also set, the names replace that header row. ``encoding``
+    defaults to UTF-8. ``missing_values`` lists values to read as missing, in
+    addition to the pandas defaults, or maps column names to such lists.
 
     :param details: The details of the file to be read.
     :type details: dict
     :return: The data read from the file.
     :rtype: pandas.DataFrame
     """
+    _warn_unused_csv_keys(details)
     dtypes = extract_dtypes(details)
     filename = extract_full_filename(details)
+    column_names = _csv_column_names(details)
     if "header" in details:
         header = details["header"]
     else:
-        header = 0
+        header = 0 if column_names is None else None
 
     if "delimiter" in details:
         delimiter = details["delimiter"]
@@ -2020,12 +2095,37 @@ def read_csv(details):
         f'Reading csv file "{filename}" from row "{header}" with quote character {quotechar} and delimiter "{delimiter}"'
     )
 
+    options = {}
+    encoding = _csv_encoding(details)
+    if encoding is not None:
+        options["encoding"] = encoding
+    if column_names is not None:
+        # pandas pads or shifts columns when the number of names is wrong.
+        first_row = pd.read_csv(
+            filename,
+            header=None,
+            skiprows=header or 0,
+            nrows=1,
+            delimiter=delimiter,
+            quotechar=quotechar,
+            **options,
+        )
+        if first_row.shape[1] != len(column_names):
+            raise ValueError(
+                f'column_names lists {len(column_names)} names but "{filename}" '
+                f"has {first_row.shape[1]} columns."
+            )
+        options["names"] = column_names
+    if details.get("missing_values") is not None:
+        options["na_values"] = details["missing_values"]
+
     data = pd.read_csv(
         filename,
         dtype=dtypes,
         header=header,
         delimiter=delimiter,
         quotechar=quotechar,
+        **options,
     )
     return data
 
@@ -2370,14 +2470,17 @@ def write_csv(df, details):
         f'Writing csv file "{filename}" with quote character {quotechar} and delimiter "{delimiter}"'
     )
 
-    with open(filename, "w") as stream:
-        df.to_csv(
-            stream,
-            sep=delimiter,
-            quotechar=quotechar,
-            header=True,
-            index=False,
-        )
+    options = {"sep": delimiter, "quotechar": quotechar, "header": True, "index": False}
+    if details.get("column_names") is not None:
+        # The saved header row would be read back as data.
+        raise ValueError("column_names is only for reading csv files.")
+    encoding = _csv_encoding(details)
+    if encoding is not None:
+        # Fail before opening, so text that cannot be encoded does not leave an
+        # existing file truncated.
+        df.to_csv(None, **options).encode(encoding)
+    with open(filename, "w", **({"encoding": encoding} if encoding else {})) as stream:
+        df.to_csv(stream, **options)
 
 
 def write_parquet(df, details):
