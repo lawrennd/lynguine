@@ -3359,8 +3359,13 @@ class DataObject:
         Merge CustomDataFrame with another DataFrame or CustomDataFrame.
 
         :param right: Another DataFrame or CustomDataFrame to merge with.
-        :param how, on, left_on, right_on, args, kwargs: Parameters for pandas.DataFrame.merge.
+        :param how: Type of merge, passed to pandas.DataFrame.merge.
+        :param on: Column or index level names to join on.
+        :param left_on: Columns from the left frame to join on.
+        :param right_on: Columns from the right frame to join on.
         :param suffixes: A tuple of string suffixes to apply to overlapping column names.
+        :param args: Additional positional arguments for pandas.DataFrame.merge.
+        :param kwargs: Additional keyword arguments for pandas.DataFrame.merge.
         :return: A new CustomDataFrame resulting from the merge operation.
         """
         # Perform the merge operation

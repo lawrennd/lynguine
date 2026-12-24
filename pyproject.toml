@@ -102,10 +102,12 @@ dev = [
     "deepdiff>=8.6.2,<9",
     "ruff>=0.17.0,<0.18",
 ]
+# docutils>=0.23.1 (security fixes) requires sphinx>=9.2, which requires Python>=3.13.
 docs = [
-    "sphinx>=7.2.6,<8",
-    "sphinx-rtd-theme>=2.0.0,<3",
-    "myst-parser>=2.0.0,<3",
+    "sphinx>=9.2,<10; python_version >= '3.13'",
+    "sphinx-rtd-theme>=3.1.1,<4; python_version >= '3.13'",
+    "myst-parser>=5.0,<6; python_version >= '3.13'",
+    "docutils>=0.23.1,<0.24; python_version >= '3.13'",
 ]
 
 [tool.hatch.build.targets.wheel]
