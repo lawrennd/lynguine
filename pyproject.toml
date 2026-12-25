@@ -27,8 +27,8 @@ dependencies = [
     "pyyaml",
     "openpyxl",
     "XlsxWriter",
-    # Stay on pandas 2.x (Poetry lock was 2.3.0); 3.x changes StringDtype/NA behaviour.
-    "pandas>=2.3.0,<3",
+    # CIP-0023: store normalises StringDtype/str columns to object / None.
+    "pandas>=2.3.0,<4",
     "numpy>=2.0.0",
     "pypandoc",
     "gitpython>=3.1.62",

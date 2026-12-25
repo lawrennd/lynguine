@@ -12,6 +12,12 @@ from ..config.context import Context
 from ..config.interface import Interface
 from ..util.misc import remove_nan, to_camel_case, is_valid_var
 from ..util.liquid import liquid_root_identifiers
+from ..util.dataframe import (
+    is_missing_store_value,
+    set_value_with_coercion,
+    to_store_dtypes,
+    upcast_string_column,
+)
 
 from ..assess.compute import Compute
 
@@ -102,7 +108,7 @@ def _parameter_liquid_context(interface):
         else:
             continue
         for name, value in series.items():
-            if isinstance(value, float) and pd.isna(value):
+            if is_missing_store_value(value):
                 continue
             ctx[str(name)] = value
     return ctx
@@ -220,21 +226,10 @@ def _same_value(a, b):
 def _set_value_with_coercion(data, row_label, col_label, value):
     """Set a value in a DataFrame, coercing column dtype when necessary.
 
-    When a column is inferred as float64 (e.g. because some rows were blank on
-    load) and the incoming value is a bool, pandas refuses the assignment with
-    ``raise_on_upcast=True``.  Excel stores booleans as 0/1 numbers, so
-    converting ``True`` → ``1.0`` / ``False`` → ``0.0`` preserves round-trip
-    fidelity and keeps ``visible_if`` truthiness evaluation correct.  For other
-    type mismatches the column is upcast to ``object`` as a fallback.
+    Delegates to :func:`lynguine.util.dataframe.set_value_with_coercion`
+    so access-stage helpers can share the same write policy (CIP-0023).
     """
-    try:
-        data.at[row_label, col_label] = value
-    except (TypeError, ValueError):
-        if isinstance(value, bool) and pd.api.types.is_float_dtype(data[col_label]):
-            data.at[row_label, col_label] = float(value)
-        else:
-            data[col_label] = data[col_label].astype(object)
-            data.at[row_label, col_label] = value
+    set_value_with_coercion(data, row_label, col_label, value)
 
 
 ctxt = Context()
@@ -839,7 +834,7 @@ class DataObject:
                 # `self._d[typ]` (a separate object created by _distribute_data).
                 # Without this, save_flows reads stale values from self._d.
                 if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
-                    self._d[typ].at[index, col] = value
+                    set_value_with_coercion(self._d[typ], index, col, value)
         else:
             if self._selector is None:
                 raise ValueError("A set_value() attempted when selector not set for a series column.")
@@ -861,6 +856,7 @@ class DataObject:
             elif mask.sum() == 1:
                 # If one matching row, update it
                 log.debug(f"One matching row found for index \"{index}\" and subindex \"{self._subindex}\" in selector column \"{self._selector}\". Updating it.")
+                upcast_string_column(series_df, col)
                 series_df.loc[mask, col] = value
             else:
                 # If multiple matching rows, update the last row and warn
@@ -869,6 +865,7 @@ class DataObject:
                 # This code attempts to get around that.
                 index_last_val = pd.Series(range(0, len(mask)))[mask].iloc[-1]
                 log.debug(f"Last position is \"{index_last_val}\".")
+                upcast_string_column(series_df, col)
                 series_df.iloc[index_last_val, series_df.columns.get_loc(col)] = value
                 log.warning(f"Multiple rows found for index \"{index}\" and subindex \"{self._subindex}\" in selector column \"{self._selector}\". Updating only the last occurrence.")
 
@@ -1992,7 +1989,7 @@ class DataObject:
             idx_val = series.name if getattr(series, "name", None) is not None else "default"
         row = {}
         for key, val in series.items():
-            if isinstance(val, float) and pd.isna(val):
+            if is_missing_store_value(val):
                 row[key] = None
             else:
                 row[key] = val
@@ -2035,7 +2032,7 @@ class DataObject:
                         existing_df = existing_df.copy()
                         existing_df.index.name = idx_col
                     existing_df = existing_df.astype(object).map(
-                        lambda v: None if isinstance(v, float) and pd.isna(v) else v
+                        lambda v: None if is_missing_store_value(v) else v
                     )
                     for col in row:
                         if col not in existing_df.columns:
@@ -3638,6 +3635,8 @@ class CustomDataFrame(DataObject):
             data = pd.DataFrame(data)
         if isinstance(data, pd.Series):
             data = data.to_frame(name=data.name).T
+        if isinstance(data, pd.DataFrame):
+            data = to_store_dtypes(data)
 
         self._name_column_map = {}
         self._column_name_map = {}
@@ -4139,6 +4138,8 @@ class CustomDataFrame(DataObject):
                     # Handle setting values for regular data
                     selected_cols = [col for col in col_key if col in data.columns]
                     if len(selected_cols) > 0:
+                        for selected in selected_cols:
+                            upcast_string_column(data, selected)
                         data.loc[row_key, selected_cols] = value
 
                 # Update the data object with the modified data

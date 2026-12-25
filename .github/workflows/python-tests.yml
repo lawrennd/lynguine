@@ -58,3 +58,62 @@ jobs:
         # token on Dependabot PRs / protected-branch rules). Tests remain the gate.
         fail_ci_if_error: false
         token: ${{ secrets.CODECOV_TOKEN }}
+
+  pandas2:
+    name: pandas 2.3 (Python 3.11)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v5
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        python-version: "3.11"
+    - name: Install dependencies
+      run: |
+        uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
+        uv pip install 'pandas>=2.3.0,<3'
+    - name: Run tests on pandas 2.3
+      run: |
+        uv run pytest --cov=lynguine --cov-report=xml
+
+  pandas-future:
+    name: pandas 2.3 future defaults (Python 3.11)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v5
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        python-version: "3.11"
+    - name: Install dependencies
+      run: |
+        uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
+        uv pip install 'pandas>=2.3.0,<3'
+    - name: Run tests with pandas 3 options enabled
+      env:
+        LYNGUINE_PANDAS_FUTURE: "1"
+      run: |
+        uv run pytest --cov=lynguine --cov-report=xml
+
+  pandas3:
+    name: pandas 3 (Python 3.11)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v5
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        python-version: "3.11"
+    - name: Install dependencies
+      run: |
+        uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
+        uv pip install 'pandas>=3,<4'
+    - name: Run tests on pandas 3
+      run: |
+        uv run pytest --cov=lynguine --cov-report=xml

@@ -21,6 +21,111 @@ log = Logger(
     filename=cntxt["logging"]["filename"],
 )
 
+
+def is_missing_store_value(value) -> bool:
+    """True when *value* is a scalar missing marker in the authoritative store.
+
+    Treats ``None``, ``pd.NA``, ``pd.NaT`` and floating ``NaN`` as missing.
+    Lists, dicts and arrays are never missing: ``pd.isna`` on those either
+    raises or returns an array.
+    """
+    if value is None or value is pd.NA:
+        return True
+    try:
+        if value is pd.NaT:
+            return True
+    except (ValueError, TypeError):
+        pass
+    if isinstance(value, (float, np.floating)):
+        try:
+            return bool(np.isnan(value))
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
+def is_pandas_string_dtype(dtype) -> bool:
+    """True for pandas ``StringDtype`` / pandas 3 ``str``, not object strings.
+
+    ``pd.api.types.is_string_dtype`` is True for object columns that happen
+    to hold strings, so it is not used here.
+    """
+    string_dtype_cls = getattr(pd, "StringDtype", None)
+    if string_dtype_cls is None:
+        return False
+    try:
+        return bool(string_dtype_cls.is_dtype(dtype))
+    except (TypeError, ValueError):
+        return False
+
+
+def string_series_to_object(series: pd.Series) -> pd.Series:
+    """Convert a pandas string Series to object dtype with ``None`` missing."""
+    values = [
+        None if is_missing_store_value(value) else value
+        for value in series.tolist()
+    ]
+    return pd.Series(values, index=series.index, name=series.name, dtype=object)
+
+
+def to_store_dtypes(df: pd.DataFrame) -> pd.DataFrame:
+    """Normalise undeclared string columns to the lynguine store default.
+
+    CIP-0023: readers and ``CustomDataFrame`` construction convert any
+    pandas ``StringDtype`` / ``str`` column to ``object``, with ``None`` as
+    the missing marker. Numeric, boolean, datetime and already-object
+    columns are left unchanged. The input frame is not mutated. When no
+    column needs conversion the original frame is returned.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError(
+            f"to_store_dtypes expects a pandas DataFrame, got {type(df).__name__}."
+        )
+    string_cols = [
+        col for col in df.columns if is_pandas_string_dtype(df[col].dtype)
+    ]
+    if not string_cols:
+        return df
+    out = df.copy()
+    for col in string_cols:
+        out[col] = string_series_to_object(out[col])
+    return out
+
+
+def upcast_string_column(data, col_label) -> None:
+    """If *col_label* is a pandas string dtype, rewrite it as object in place."""
+    columns = getattr(data, "columns", None)
+    if columns is None or col_label not in columns:
+        return
+    series = data[col_label]
+    if is_pandas_string_dtype(series.dtype):
+        data[col_label] = string_series_to_object(series)
+
+
+def set_value_with_coercion(data, row_label, col_label, value):
+    """Set a cell, upcasting the column dtype when pandas refuses the write.
+
+    String-dtype columns are upcast to object *before* the write: under
+    pandas 3 a one-element list assigned into a ``str`` column silently
+    stores the element, so catching TypeError is not enough.
+
+    When a column is inferred as float64 (e.g. because some rows were blank
+    on load) and the incoming value is a bool, pandas refuses the assignment
+    with ``raise_on_upcast=True``. Excel stores booleans as 0/1 numbers, so
+    converting ``True`` → ``1.0`` / ``False`` → ``0.0`` preserves round-trip
+    fidelity. For other type mismatches the column is upcast to ``object``.
+    """
+    upcast_string_column(data, col_label)
+    try:
+        data.at[row_label, col_label] = value
+    except (TypeError, ValueError):
+        if isinstance(value, bool) and pd.api.types.is_float_dtype(data[col_label]):
+            data.at[row_label, col_label] = float(value)
+        else:
+            data[col_label] = data[col_label].astype(object)
+            data.at[row_label, col_label] = value
+
+
 def convert_datetime_to_str(df):
     """
     Convert datetime columns to strings in isoformat for ease of writing.

@@ -29,7 +29,7 @@ from lynguine.util.misc import (
     extract_root_directory,
     sub_path_environment,
 )
-from lynguine.util.dataframe import reorder_dataframe
+from lynguine.util.dataframe import reorder_dataframe, to_store_dtypes
 import lynguine.access.io as io_module
 import lynguine.config.context as context
 import lynguine.util.fake
@@ -1736,7 +1736,7 @@ def test_read_json2(mock_read_json_file):
     mock_read_json_file.return_value = sample_dict
     df = read_json(json_details)
     mock_read_json_file.assert_called_once_with(full_filename)
-    assert_frame_equal(df, sample_df)
+    assert_frame_equal(df, to_store_dtypes(sample_df))
 
 def test_write_json2(mock_write_json_file):
     full_filename = extract_full_filename(json_details)
@@ -1759,7 +1759,7 @@ def test_write_read_csv(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     write_csv(data, details)
     read_data = read_csv(details)
-    assert_frame_equal(data, read_data)
+    assert_frame_equal(to_store_dtypes(data), read_data)
 
 def test_write_read_excel(tmpdir):
     details = {
@@ -1771,7 +1771,7 @@ def test_write_read_excel(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     write_excel(data, details)
     read_data = read_excel(details)
-    assert_frame_equal(data, read_data)
+    assert_frame_equal(to_store_dtypes(data), read_data)
 
 def test_write_read_json(tmpdir):
     details = {
@@ -1781,7 +1781,7 @@ def test_write_read_json(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     write_json(data, details)
     read_data = read_json(details)
-    assert_frame_equal(data, read_data)
+    assert_frame_equal(to_store_dtypes(data), read_data)
 
 def test_write_read_yaml(tmpdir):
     details = {
@@ -1791,7 +1791,7 @@ def test_write_read_yaml(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     write_yaml(data, details)
     read_data = read_yaml(details)
-    assert_frame_equal(read_data, data)
+    assert_frame_equal(read_data, to_store_dtypes(data))
 
    
 def test_write_bibtex_with_unique_ids(tmpdir):
@@ -1887,7 +1887,7 @@ def test_write_read_bibtex(tmpdir):
     
     write_bibtex(data, details)
     read_data, details = read_bibtex(details)
-    assert_frame_equal(read_data, data)
+    assert_frame_equal(read_data, to_store_dtypes(data))
 
 
 def _glob_store_fields(directory):
@@ -1914,7 +1914,7 @@ def test_write_read_json_directory(tmpdir):
     write_json_directory(data, details)
     read_data = read_json_directory(details)
     read_data = read_data.sort_values(by="sourceFilename").reset_index(drop=True)
-    assert_frame_equal(data, read_data)
+    assert_frame_equal(to_store_dtypes(data), read_data)
 
 def test_write_read_yaml_directory(tmpdir):
     extension = ".yaml"
@@ -1934,7 +1934,7 @@ def test_write_read_yaml_directory(tmpdir):
     data = data.sort_values(by="sourceFilename").reset_index(drop=True)
     write_yaml_directory(data, details)
     read_data = read_yaml_directory(details)
-    assert_frame_equal(data, read_data)
+    assert_frame_equal(to_store_dtypes(data), read_data)
 
 def test_write_read_markdown_directory(tmpdir):
     extension = ".md"
@@ -1954,7 +1954,7 @@ def test_write_read_markdown_directory(tmpdir):
     data = data.sort_values(by="sourceFilename").reset_index(drop=True)
     write_markdown_directory(data, details)
     read_data = read_markdown_directory(details)
-    assert_frame_equal(data, read_data)
+    assert_frame_equal(to_store_dtypes(data), read_data)
 
 # test finalize_data
 def test_finalize_data_index_name():

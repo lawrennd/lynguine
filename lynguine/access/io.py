@@ -67,7 +67,12 @@ from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     unknown_io_type_message,
 )
 from ..config.context import Context
-from ..util.dataframe import reorder_dataframe
+from ..util.dataframe import (
+    is_missing_store_value,
+    reorder_dataframe,
+    set_value_with_coercion,
+    to_store_dtypes,
+)
 from ..log import Logger
 
 from ..config.interface import Interface
@@ -510,17 +515,15 @@ def _json_cell_default(value):
 
 
 def _is_missing_cell(value) -> bool:
-    if value is None:
-        return True
-    try:
-        if value is pd.NA:
-            return True
-    except (ValueError, TypeError):
-        pass
-    try:
-        return bool(isinstance(value, float) and np.isnan(value))
-    except TypeError:
-        return False
+    """True for a missing store cell (``None`` / ``pd.NA`` / ``NaN``)."""
+    return is_missing_store_value(value)
+
+
+def _store_frame(df):
+    """Apply CIP-0023 store dtypes to a reader result when it is a frame."""
+    if isinstance(df, pd.DataFrame):
+        return to_store_dtypes(df)
+    return df
 
 
 def _object_column_to_arrow(series, pa):
@@ -853,7 +856,7 @@ def read_json(details):
     """
     filename = extract_full_filename(details)
     data = read_json_file(filename, **_compress_kwargs(details, write=False))
-    return pd.DataFrame(data)
+    return _store_frame(pd.DataFrame(data))
 
 
 def write_json(df, details):
@@ -934,10 +937,10 @@ def _yaml_mapping_to_frame(data, details):
 
     if all(not isinstance(v, (list, dict)) for v in data.values()):
         index_name = details.get("index", "value")
-        return pd.DataFrame(data, index=[index_name])
+        return _store_frame(pd.DataFrame(data, index=[index_name]))
 
     # Nested values remain as cell objects (same pattern as read_markdown).
-    return pd.DataFrame([data])
+    return _store_frame(pd.DataFrame([data]))
 
 
 def read_yaml(details):
@@ -967,7 +970,7 @@ def read_yaml(details):
         return _yaml_mapping_to_frame(data, details)
 
     if isinstance(data, list):
-        return pd.DataFrame(data)
+        return _store_frame(pd.DataFrame(data))
 
     raise ValueError(
         f'YAML file "{filename}" must contain a mapping or a sequence of '
@@ -985,7 +988,7 @@ def read_markdown(details):
     """
     filename = extract_full_filename(details)
     data = read_markdown_file(filename)
-    return pd.DataFrame([data])
+    return _store_frame(pd.DataFrame([data]))
 
 def write_markdown(df, details):
     """
@@ -1045,9 +1048,12 @@ def read_bibtex(details):
     data = read_bibtex_file(filename)
 
     return (
-        reorder_dataframe(pd.DataFrame(data), bibtex_column_order)
-        .sort_values(by=bibtex_sort_by)
-        .reset_index(drop=True), details
+        _store_frame(
+            reorder_dataframe(pd.DataFrame(data), bibtex_column_order)
+            .sort_values(by=bibtex_sort_by)
+            .reset_index(drop=True)
+        ),
+        details,
     )
 
 
@@ -1312,8 +1318,8 @@ def read_directory(
     if not frames:
         return pd.DataFrame()
     if len(frames) == 1:
-        return frames[0]
-    return pd.concat(frames, ignore_index=True)
+        return _store_frame(frames[0])
+    return _store_frame(pd.concat(frames, ignore_index=True))
 
 
 def read_list(filelist):
@@ -1457,7 +1463,7 @@ def read_files(
                 f'The field "{filename_field}" is already in the data and is registered for setting as the filename field.'
             )
         data[-1][filename_field] = basename
-    return pd.json_normalize(data)
+    return _store_frame(pd.json_normalize(data))
 
 
 def read_parquet_files(
@@ -1563,7 +1569,7 @@ def read_parquet_files(
         frames.append(frame)
     if not frames:
         return pd.DataFrame()
-    return pd.concat(frames, ignore_index=True)
+    return _store_frame(pd.concat(frames, ignore_index=True))
 
 
 def read_parquet_directory(details):
@@ -2044,7 +2050,7 @@ def read_docx(details):
     """
     filename = extract_full_filename(details)
     data = read_docx_file(filename)
-    return pd.DataFrame([data])
+    return _store_frame(pd.DataFrame([data]))
 
 
 def read_talk_file(filename, include_content=True):
@@ -2389,7 +2395,7 @@ def read_csv(details):
         quotechar=quotechar,
         **options,
     )
-    return data
+    return _store_frame(data)
 
 
 def read_parquet(details):
@@ -2403,7 +2409,7 @@ def read_parquet(details):
     else:
         log.debug(f'Reading {len(columns)} projected columns from "{filename}"')
         table = pq.read_table(filename, columns=columns)
-    return _python_lists_from_parquet(table.to_pandas())
+    return _store_frame(_python_lists_from_parquet(table.to_pandas()))
 
 
 PROJECTION_PARTIAL = "partial"
@@ -2706,7 +2712,7 @@ def read_excel(details):
         header=header,
     )
 
-    return data
+    return _store_frame(data)
 
 
 def _uniquify_index_values(values):
@@ -2814,7 +2820,7 @@ def read_fake(details):
                 f"\"{', '.join(duplicate_names)}\". Disambiguating later copies."
             )
             df[index_column] = _uniquify_index_values(df[index_column])
-    return df
+    return _store_frame(df)
     
     
 def read_local(details):
@@ -2858,7 +2864,7 @@ def read_local(details):
         log.debug('Index name not set in data frame. Setting to "index".')
         df.index.name = "index"
 
-    return df
+    return _store_frame(df)
 
 
 def read_gsheet(details):
@@ -2891,7 +2897,7 @@ def read_gsheet(details):
         header_rows=details["header"] + 1,
         start_row=details["header"] + 1,
     )
-    return data
+    return _store_frame(data)
 
 
 def write_excel(df, details):
@@ -3298,6 +3304,8 @@ def finalize_data(
     # (and other renderings) are too integrated with assess. They need
     # to be pulled out and not so dependent on the data structure.
 
+    df = _store_frame(df)
+
     if df.index.name is None:
         if "index" in interface:
             index = interface["index"]
@@ -3411,8 +3419,10 @@ def finalize_data(
                     else:
                         df[field] = df[field].astype(object)
                     for ind in df.index:
-                        df.at[ind, field] = compute_prep["function"](
-                            df.loc[ind], **fargs
+                        set_value_with_coercion(
+                            df, ind, field, compute_prep["function"](
+                                df.loc[ind], **fargs
+                            )
                         )
 
                 else:
@@ -3431,7 +3441,7 @@ def finalize_data(
         if idx:
             interface["index"] = idx
 
-    return df, interface
+    return _store_frame(df), interface
 
 
 def _propagate_path_context(parent_details, child_specs):
@@ -3596,7 +3606,7 @@ def read_hstack(details):
                         **merge_kwargs,
                     )
 
-    return final_df
+    return _store_frame(final_df)
 
 
 def _hstack_normalize_mode(specs):
@@ -3806,7 +3816,7 @@ def read_stack(details):
     if len(final_df.columns) == 0:
         raise ValueError('No data sources provided for stack.')
 
-    return final_df
+    return _store_frame(final_df)
     
 
 def read_vstack(details):
@@ -3840,7 +3850,7 @@ def read_vstack(details):
     # Perform vertical stacking
     stacked_df = pd.concat(dfs, axis=0, ignore_index=reset_index)
     
-    return stacked_df
+    return _store_frame(stacked_df)
 
 def read_series(details):
     """
@@ -3869,15 +3879,19 @@ def read_series(details):
     for ind in unique_index:
         # Compute how many times the index should be repeated.
         ind_length = len(df.loc[ind].index)
-        newdf.at[ind, details["index"]] = ind
+        set_value_with_coercion(newdf, ind, details["index"], ind)
         for col in df.columns:
             if isinstance(df.loc[ind, col], pd.Series):
-                newdf.at[ind, col] = df.loc[ind, col].to_list()
+                set_value_with_coercion(
+                    newdf, ind, col, df.loc[ind, col].to_list()
+                )
             else:
-                newdf.at[ind, col] = [df.loc[ind, col]]
+                set_value_with_coercion(
+                    newdf, ind, col, [df.loc[ind, col]]
+                )
             
     newdf.reset_index(drop=True, inplace=True)
-    return newdf
+    return _store_frame(newdf)
 
 
 def _validate_wide_flatten_order(order: str) -> None:
@@ -4188,8 +4202,8 @@ def wide_unflatten_dataframe(
         key, field = parse_wide_column_name(
             col, separator=separator, order=order, keys=keys, fields=field_names
         )
-        tall.at[key, field] = row[col]
-    return tall
+        set_value_with_coercion(tall, key, field, row[col])
+    return _store_frame(tall)
 
 
 def wide_view_get(
@@ -4243,7 +4257,7 @@ def wide_view_set(
         data.set_column(field)
         data.set_value(value)
         return data
-    data.at[key, field] = value
+    set_value_with_coercion(data, key, field, value)
     return data
 
 
