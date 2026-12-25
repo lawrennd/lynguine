@@ -433,17 +433,67 @@ def _dataframe_to_arrow_table(df, details, pa):
     if idx_name and idx_name not in frame.columns:
         frame = frame.reset_index()
     list_types = _list_column_arrow_types(frame, details, pa)
+    declared = _declared_parquet_types(details, pa)
     arrays = []
     names = []
     for col in frame.columns:
         names.append(str(col))
-        if col in list_types:
+        if col in declared:
+            arrays.append(_declared_column_to_arrow(frame[col], declared[col], pa))
+        elif col in list_types:
             arrays.append(
                 _numeric_list_array(frame[col].tolist(), list_types[col], pa)
             )
         else:
-            arrays.append(_object_column_to_arrow(frame[col], pa))
+            try:
+                arrays.append(_object_column_to_arrow(frame[col], pa))
+            except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+                raise ValueError(
+                    f'Cannot write column "{col}" to parquet: {exc}. If the '
+                    "column mixes types (for example integers and strings), "
+                    "declare its type in the output details, e.g. "
+                    f'dtypes: [{{field: {col}, type: str_type}}].'
+                ) from exc
     return pa.Table.from_arrays(arrays, names=names)
+
+
+_PARQUET_DTYPES = {
+    "str_type": "string",
+    "int_type": "int64",
+    "float_type": "float64",
+    "bool_type": "bool_",
+}
+
+
+def _declared_parquet_types(details, pa) -> dict:
+    """Arrow types for columns declared under ``dtypes`` (same form as for csv reads)."""
+    declared = {}
+    entries = details.get("dtypes") if isinstance(details, dict) else None
+    for entry in entries or []:
+        name = entry.get("type")
+        if name not in _PARQUET_DTYPES:
+            raise ValueError(
+                f'Unknown dtype "{name}" for field "{entry.get("field")}" in '
+                f"parquet output; expected one of {sorted(_PARQUET_DTYPES)}."
+            )
+        declared[entry["field"]] = getattr(pa, _PARQUET_DTYPES[name])()
+    return declared
+
+
+def _declared_column_to_arrow(series, arrow_type, pa):
+    """Cast a column to its declared type; ``str_type`` stringifies every present cell."""
+    values = series.tolist()
+    if pa.types.is_string(arrow_type):
+        values = [None if _is_missing_cell(v) else str(v) for v in values]
+    else:
+        values = [None if _is_missing_cell(v) else v for v in values]
+    try:
+        return pa.array(values, type=arrow_type)
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+        raise ValueError(
+            f'Cannot write column "{series.name}" to parquet as declared '
+            f"type {arrow_type}: {exc}"
+        ) from exc
 
 
 def _json_cell_default(value):
@@ -2522,6 +2572,11 @@ def write_parquet(df, details):
 
     Requires ``lynguine[parquet]``. Default codec is snappy; set
     ``compress: zstd`` (or gzip/brotli/lz4/none) to override.
+
+    ``dtypes: [{field: volume, type: str_type}]`` fixes a column's stored
+    type (``str_type``, ``int_type``, ``float_type`` or ``bool_type``).
+    Without it, pyarrow infers the type from the values, and an object column
+    that mixes, say, ``362`` and ``"R16"`` cannot be written.
     """
     pa, pq = _import_pyarrow()
     filename = extract_full_filename(details)
