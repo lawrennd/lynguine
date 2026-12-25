@@ -121,6 +121,52 @@ def test_parquet_plotly_dict_column_json_round_trip(tmp_path):
     assert spec["frames"][0]["name"] == "0"
 
 
+def _mixed_volume_table():
+    return pd.DataFrame(
+        {"paper": ["a", "b", "c"], "volume": [362, "R16", None]}
+    ).set_index("paper")
+
+
+def test_parquet_mixed_object_column_error_names_column(tmp_path):
+    """Issue #144: the failure names the column and the dtypes remedy."""
+    pytest.importorskip("pyarrow")
+    with pytest.raises(ValueError, match=r'column "volume".*dtypes'):
+        write_parquet(_mixed_volume_table(), _parquet_details(tmp_path, index="paper"))
+
+
+def test_parquet_declared_str_dtype_writes_mixed_column(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    details = _parquet_details(
+        tmp_path, index="paper", dtypes=[{"field": "volume", "type": "str_type"}]
+    )
+    write_data(_mixed_volume_table(), details)
+
+    path = tmp_path / "phrases.parquet"
+    assert pa.types.is_string(pq.read_schema(str(path)).field("volume").type)
+    loaded = read_parquet(details)
+    assert list(loaded["volume"][:2]) == ["362", "R16"]
+    assert loaded["volume"].iloc[2] is None
+
+
+def test_parquet_declared_int_dtype(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    table = pd.DataFrame({"n": pd.Series([1, None, 3], dtype=object)})
+    details = _parquet_details(tmp_path, dtypes=[{"field": "n", "type": "int_type"}])
+    write_parquet(table, details)
+    assert pa.types.is_int64(
+        pq.read_schema(str(tmp_path / "phrases.parquet")).field("n").type
+    )
+
+
+def test_parquet_unknown_declared_dtype_errors(tmp_path):
+    pytest.importorskip("pyarrow")
+    details = _parquet_details(tmp_path, dtypes=[{"field": "phrase", "type": "text"}])
+    with pytest.raises(ValueError, match='Unknown dtype "text"'):
+        write_parquet(_phrase_table(), details)
+
+
 def test_json_cell_default_numpy_and_reject_unknown():
     assert _json_cell_default(np.array([0.25, 0.75])) == [0.25, 0.75]
     assert _json_cell_default(np.float64(1.5)) == 1.5
