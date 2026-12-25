@@ -462,12 +462,23 @@ def _jsonable_for_memo(value: Any) -> Any:
     return {"__repr__": repr(value), "__type__": type(value).__name__}
 
 
-def _input_memo_digest(fname: str, kwargs: Mapping[str, Any]) -> str:
-    """SHA-256 digest of function identity + resolved/coerced kwargs."""
+def _input_memo_digest(
+    fname: str,
+    kwargs: Mapping[str, Any],
+    stores: Sequence[tuple[str, int | None]] = (),
+) -> str:
+    """SHA-256 digest of function identity + resolved/coerced kwargs.
+
+    ``stores`` lists ``(path, mtime_ns)`` for each store read by
+    ``store_args`` (CIP-0031); it is left out of the payload when empty so
+    digests for entries without stores are unchanged.
+    """
     payload = {
         "function": fname,
         "args": {str(k): _jsonable_for_memo(kwargs[k]) for k in sorted(kwargs, key=str)},
     }
+    if stores:
+        payload["stores"] = [[path, mtime] for path, mtime in stores]
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -894,6 +905,24 @@ class Compute():
             )
         return _store_column_values(series.reindex(align_frame.index))
 
+    def _store_stamps(self, store_args: Mapping) -> list[tuple[str, int | None]]:
+        """Sorted ``(path, mtime_ns)`` for every store a ``store_args`` map reads.
+
+        Covers ``align`` stores too; ``mtime_ns`` is ``None`` for a missing file.
+        """
+        names = set()
+        for spec in store_args.values():
+            if isinstance(spec, Mapping):
+                names.update(
+                    name for name in (spec.get("store"), spec.get("align")) if name
+                )
+        stamps = set()
+        for name in names:
+            _, path = self._store_details(name)
+            mtime = os.stat(path).st_mtime_ns if os.path.exists(path) else None
+            stamps.add((path, mtime))
+        return sorted(stamps, key=lambda stamp: stamp[0])
+
     def prep(self, settings : dict, data : "CustomDataFrame | pd.DataFrame") -> dict:
         """
         Prepare a compute entry for use.
@@ -919,7 +948,7 @@ class Compute():
             compute_prep["field"] = settings["field"]
         return compute_prep
 
-    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
+    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, store_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
         """
         Args generator for compute functions.
 
@@ -941,6 +970,9 @@ class Compute():
         :type subseries_args: dict
         :param column_args: The column arguments to be used.
         :type column_args: dict
+        :param store_args: Argument name → ``{store, column, align?, default?}``
+            reading a column of a declared store (CIP-0031).
+        :type store_args: dict
         :param mode: Write mode for the compute entry (accepted and ignored here).
         :param separator: Append/prepend separator (accepted and ignored here).
         :param on_error: Per-entry error mode (accepted and ignored here; handled in ``run``).
@@ -968,9 +1000,15 @@ class Compute():
                 f"arg_types must be a mapping of argument name to type string, "
                 f"got {type(arg_types).__name__}."
             )
+        if not isinstance(store_args, Mapping):
+            raise ValueError(
+                f"store_args must be a mapping of argument name to store spec, "
+                f"got {type(store_args).__name__}."
+            )
         return {
             "subseries_args" : subseries_args,
             "column_args" : column_args,
+            "store_args" : dict(store_args),
             "row_args" : row_args,
             "view_args" : view_args,
             "function_args" : function_args,
@@ -1004,12 +1042,16 @@ class Compute():
             raise self._lookup_error_for_missing(function, exc) from exc
 
 
-        def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None):
+        def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None, store_args={}):
             """Resolve and coerce kwargs without calling the underlying function."""
             kwargs = default_args.copy()
             kwargs.update(args)
             for key, value in function_args.items():
                 kwargs[key] = self.gcf_(value, data)
+            for key, spec in store_args.items():
+                if key in kwargs:
+                    self.logger.warning(f"Key \"{key}\" from store_args overrides a value already in kwargs.")
+                kwargs[key] = self._store_column(spec, key=key)
             for key, column in column_args.items():
                 orig_col = data.get_column()
                 data.set_column(column)
@@ -1072,7 +1114,7 @@ class Compute():
                 kwargs = _coerce_compute_kwargs(kwargs, type_map)
             return kwargs
 
-        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None):
+        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None, store_args={}):
             """
             Compute a function using arguments found in subseries, columns, or the same row.
             
@@ -1083,6 +1125,7 @@ class Compute():
             - rows: Values from the current row
             - direct args: Values provided directly in the args dictionary
             - function args: Values produced by other compute functions
+            - store args: Columns of declared stores outside the focused frame
             
             :param data: The data frame to operate on.
             :type data: lynguine.assess.data.CustomDataFrame
@@ -1102,6 +1145,8 @@ class Compute():
             :type default_args: dict, optional
             :param arg_types: YAML type map; overrides ``resolve_arg_types`` (CIP-001F).
             :type arg_types: dict, optional
+            :param store_args: Arguments read from columns of declared stores (CIP-0031).
+            :type store_args: dict, optional
             :return: The result of the computation.
             :rtype: Any
             """
@@ -1116,6 +1161,7 @@ class Compute():
                 function_args=function_args,
                 default_args=default_args,
                 arg_types=arg_types,
+                store_args=store_args,
             )
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
@@ -1282,7 +1328,9 @@ class Compute():
             resolved = None
             if columns is not None and memo_on and not accumulating and resolve_kwargs is not None:
                 resolved = resolve_kwargs(data, **fargs)
-                pending_digest = _input_memo_digest(fname, resolved)
+                pending_digest = _input_memo_digest(
+                    fname, resolved, self._store_stamps(fargs.get("store_args") or {})
+                )
                 memo_key = (_memo_index_key(index), fname, tuple(columns))
                 if (
                     not refresh

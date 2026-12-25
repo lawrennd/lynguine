@@ -1,7 +1,7 @@
 ---
 id: "2026-12-25_cip0031-store-args-wiring"
 title: "store_args: accept in gca_, resolve in resolve_kwargs, include in CIP-001F memo key"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-25"
 last_updated: "2026-12-25"
@@ -36,17 +36,17 @@ tags:
 
 ## Acceptance Criteria
 
-- [ ] Entries without `store_args` behave exactly as before
-- [ ] Integration: `store_args` alongside `row_args` in a precompute run
+- [x] Entries without `store_args` behave exactly as before
+- [x] Integration: `store_args` alongside `row_args` in a precompute run
       via `Compute.run`; a toy registered function echoes its kwargs
-- [ ] Override order tested: a name in both `function_args` and
+- [x] Override order tested: a name in both `function_args` and
       `store_args`, and in both `store_args` and `column_args`, logs the
       warning and the later source wins
-- [ ] Memo: unchanged store gives a skip; touching the store file forces a
+- [x] Memo: unchanged store gives a skip; touching the store file forces a
       re-run
-- [ ] Restricted profile: `store_args` with a vongole-admitted function
+- [x] Restricted profile: `store_args` with a vongole-admitted function
       works under the default restricted profile
-- [ ] Focused frame and `colspecs` unchanged after a `store_args` compute
+- [x] Focused frame and `colspecs` unchanged after a `store_args` compute
 
 ## Implementation Notes
 
@@ -65,3 +65,14 @@ line 410. See CIP-0031 *Resolution rules* 6–7 and *Where the code goes*.
 ### 2026-12-25
 
 Task created with Ready status.
+
+Completed. `gca_` accepts and validates `store_args`; `resolve_kwargs` and
+`compute_function` resolve it after `function_args` and before
+`column_args`, warning on override. With memo on, `_input_memo_digest`
+takes `(path, mtime_ns)` for every store and `align` store read
+(`Compute._store_stamps`); entries without `store_args` keep their old
+digests. Stores are read in `plan`, so `call` still never touches disk
+and pooling is unaffected. Eight integration tests added to
+`lynguine/tests/test_cip0031_store_args.py`; full lynguine suite passes
+(1741). vongole's suite shows the same three pre-existing failures
+(missing sklearn, MPPCA golden values) with and without this change.

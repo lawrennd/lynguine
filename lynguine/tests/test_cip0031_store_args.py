@@ -238,3 +238,159 @@ def test_store_args_does_not_touch_interface(stage):
     before = dict(compute._interface["phrases"])
     compute._store_column({"store": "phrases", "column": "quote"})
     assert dict(compute._interface["phrases"]) == before
+
+
+# --- Wiring: gca_, resolve_kwargs, run, memo -------------------------------
+
+from unittest.mock import MagicMock
+
+from lynguine.assess.data import CustomDataFrame
+
+
+def _echo(**kwargs):
+    return dict(kwargs)
+
+
+def _register(mocker, compute, fn, name="echo"):
+    mocker.patch.object(
+        compute,
+        "_compute_functions_list",
+        return_value=[
+            {"name": name, "function": fn, "default_args": {}, "context": False}
+        ],
+    )
+
+
+@pytest.fixture
+def frame():
+    data = pd.DataFrame({"out": [None], "corpus_name": ["dods"]}, index=["c"])
+    return CustomDataFrame(data=data, colspecs="cache")
+
+
+def test_gca_passes_store_args_through(stage, mocker):
+    compute, _ = stage
+    _register(mocker, compute, _echo)
+    spec = {"quotes": {"store": "phrases", "column": "quote"}}
+    assert compute.gca_("echo", store_args=spec)["store_args"] == spec
+    assert compute.gca_("echo")["store_args"] == {}
+
+
+def test_gca_rejects_non_mapping_store_args(stage, mocker):
+    compute, _ = stage
+    _register(mocker, compute, _echo)
+    with pytest.raises(ValueError, match="store_args must be a mapping"):
+        compute.gca_("echo", store_args=["phrases"])
+
+
+def test_store_args_alongside_row_args_in_precompute(stage, frame, mocker):
+    compute, _ = stage
+    _register(mocker, compute, _echo)
+    entry = {
+        "function": "echo",
+        "field": "out",
+        "row_args": {"name": "corpus_name"},
+        "store_args": {
+            "quotes": {"store": "phrases", "column": "quote"},
+            "bases": {"store": "grounds", "column": "basis", "align": "phrases"},
+        },
+    }
+    compute.run(frame, {"precompute": [entry]})
+    assert frame.get_value_column("out") == {
+        "name": "dods",
+        "quotes": ["alpha", "beta", "gamma"],
+        "bases": ["anecdote", None, "evidence"],
+    }
+
+
+def test_store_args_leave_frame_and_colspecs_unchanged(stage, frame, mocker):
+    compute, _ = stage
+    _register(mocker, compute, _echo)
+    columns = list(frame.columns)
+    colspecs = {k: list(v) for k, v in frame.colspecs.items()}
+    entry = {
+        "function": "echo",
+        "field": "out",
+        "store_args": {"quotes": {"store": "phrases", "column": "quote"}},
+    }
+    compute.run(frame, {"compute": [entry]})
+    assert list(frame.columns) == columns
+    assert {k: list(v) for k, v in frame.colspecs.items()} == colspecs
+
+
+def test_store_args_override_order(stage, frame, mocker):
+    compute, _ = stage
+    _register(mocker, compute, _echo)
+    compute.logger = MagicMock()
+    fargs = compute.gca_(
+        "echo",
+        function_args={"quotes": "echo"},
+        store_args={
+            "quotes": {"store": "phrases", "column": "quote"},
+            "name": {"store": "phrases", "column": "format"},
+        },
+        column_args={"name": "corpus_name"},
+    )
+    kwargs = compute.gcf_("echo", frame).resolve_kwargs(frame, **fargs)
+    # store_args beats function_args; column_args beats store_args.
+    assert kwargs["quotes"] == ["alpha", "beta", "gamma"]
+    assert list(kwargs["name"]) == ["dods"]
+    warnings = " ".join(str(c.args[0]) for c in compute.logger.warning.call_args_list)
+    assert "store_args overrides" in warnings
+    assert "column_args" in warnings
+
+
+def test_memo_skips_until_store_file_is_touched(stage, frame, mocker):
+    compute, tmp_path = stage
+    calls = {"n": 0}
+
+    def counted(quotes=()):
+        calls["n"] += 1
+        return f"{len(quotes)}-{calls['n']}"
+
+    _register(mocker, compute, counted, name="counted")
+    entry = {
+        "function": "counted",
+        "field": "out",
+        "skip_if_inputs_unchanged": True,
+        "store_args": {"quotes": {"store": "phrases", "column": "quote"}},
+    }
+    compute.run(frame, {"compute": [entry]})
+    compute.run(frame, {"compute": [entry]})
+    assert calls["n"] == 1
+
+    path = os.path.join(tmp_path, "phrases.yml")
+    stat = os.stat(path)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    compute.run(frame, {"compute": [entry]})
+    assert calls["n"] == 2
+    assert frame.get_value_column("out") == "3-2"
+
+
+def test_store_stamps_cover_align_and_missing_files(stage):
+    compute, tmp_path = stage
+    stamps = compute._store_stamps(
+        {
+            "bases": {"store": "grounds", "column": "basis", "align": "phrases"},
+            "contexts": {"store": "chunks", "column": "context"},
+        }
+    )
+    paths = [os.path.basename(path) for path, _ in stamps]
+    assert sorted(paths) == ["chunks.yml", "grounds.parquet", "phrases.yml"]
+    missing = dict((os.path.basename(p), m) for p, m in stamps)["chunks.yml"]
+    assert missing is None
+
+
+def test_store_args_with_admitted_function_under_restricted_profile(tmp_path, frame, mocker):
+    mocker.patch("lynguine.assess.compute.Compute.load_liquid")
+    mocker.patch("lynguine.assess.compute.Compute.add_liquid_filters")
+    _write_phrases(tmp_path)
+    interface = _interface(_interface_data(str(tmp_path)), tmp_path)
+    compute = Compute(interface, compute_profile="restricted")
+    assert compute.compute_profile == "restricted"
+    entry = {
+        "function": "len",
+        "field": "out",
+        "store_args": {"values": {"store": "phrases", "column": "quote"}},
+    }
+    compute.run(frame, {"compute": [entry]})
+    assert frame.get_value_column("out") == 3
