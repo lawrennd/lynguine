@@ -4,7 +4,7 @@ title: "Tolerant column projection in finalize_data, parquet and CSV readers"
 status: "Ready"
 priority: "High"
 created: "2026-12-23"
-last_updated: "2026-12-23"
+last_updated: "2026-12-25"
 category: "features"
 related_cips: ["0033"]
 owner: "Neil D. Lawrence"
@@ -36,6 +36,11 @@ Default (no `projection` key) behaviour is unchanged.
   metadata columns and keys.
 - `read_csv`: pass `usecols` (a list for select, a callable for ignore)
   derived from the projection, plus keys.
+- `parquet_directory` (CIP-0037): a pushed-down projection on a leaf of
+  this type narrows each source entry's `columns` at read time
+  (intersect with an entry's own `columns`; keep `store_fields` path
+  columns, since `sourceDirectory` is typically the index). Absent
+  names are tolerated as for `type: parquet`.
 
 ## Acceptance Criteria
 
@@ -43,6 +48,8 @@ Default (no `projection` key) behaviour is unchanged.
 - [ ] Parquet: only projected columns passed to `pq.read_table`, for both
       select and exclude forms
 - [ ] CSV: only projected columns passed to `read_csv`
+- [ ] `parquet_directory`: only projected columns passed to
+      `pq.read_table`; path fields always kept
 - [ ] Other formats narrow in `finalize_data` after the read
 - [ ] Projected frame equals the full frame restricted to the requested
       names (or minus the excluded ones)
@@ -65,3 +72,10 @@ sections *Reader behaviour by format* and *Exclude form*.
 ### 2026-12-23
 
 Task created with Ready status.
+
+### 2026-12-25
+
+Re-checked against `main` after CIP-0037. Added `parquet_directory`
+scope. Note: `_CSV_KEY_HINTS` warns on a user-written `usecols` and points
+to `select_columns`; the reader passes `usecols` to pandas internally, so
+that hint stays as it is.

@@ -4,7 +4,7 @@ title: "inherit.select_columns / inherit.ignore_columns: validation, push-down a
 status: "Ready"
 priority: "High"
 created: "2026-12-23"
-last_updated: "2026-12-23"
+last_updated: "2026-12-25"
 category: "features"
 related_cips: ["0033"]
 owner: "Neil D. Lawrence"
@@ -73,3 +73,11 @@ and *Propagation*.
 ### 2026-12-23
 
 Task created with Ready status.
+
+### 2026-12-25
+
+Re-checked against `main`. Composite readers now pass `base_directory`
+and confinement to nested `specifications` (`_propagate_path_context`,
+CIP-0037), so push-down only needs to set projection keys on leaves; it
+must not copy path context. Leaves of type `parquet_directory` are
+treated as read specifications (see the tolerant-reader task).
