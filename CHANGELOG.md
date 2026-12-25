@@ -7,8 +7,28 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-25
+
+This release includes the `data_resources` hook that pods needs, and the
+work that has landed on `main` since 0.1.2.
+
+### Breaking
+
+- **Python 3.11.5 or later** is required (`>=3.11.5,<4.0`). 0.1.2 accepted
+  `>=3.11,<4.0`.
+- **pandas 2.3 or later** is required (`pandas>=2.3.0,<4`). 0.1.2 left pandas
+  unpinned.
+- **`cam_panel_application.v1` is no longer a packaged strategy.** Applications
+  keep their own form strategy file and pass its path as `strategy:`.
+- **Grain-changing `inherit` without `along:` and mismatched child `input` grains now raise `ValueError`** ([CIP-0028](cip/cip0028.md)). Inheriting a parent whose `output` changes grain (`explode`, `pack`, singleton `select`, or a different `index`) requires `inherit.along` or `ignore: [output]`; non-writable parents also detach `pack`, `cache`, `series_cache`, `parameter_cache`, `global_cache`, `writedata`, and `writeseries` (plus `compute` when `along` is set or `output` is ignored) so child saves never overwrite parent stores.
+- **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
+
 ### Added
 
+- **Config-driven remote materialise, including `remote.type: data_resources`**
+  ([CIP-0009](cip/cip0009.md)). `from_flow` can fetch `remote.type: url` or
+  `github` into the item directory. A pods-style catalogue entry is expanded
+  from `data_resources.json`, so one named dataset is downloaded.
 - **More options for `type: csv`:** `column_names` for files with no header row,
   `encoding` (reading and saving) and `missing_values`. Pandas spellings such as
   `sep`, and likely typos, now log a warning. They are still ignored.
@@ -23,11 +43,6 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   how many rows were removed.
 - **Key morphisms on `inherit`, singleton `output` reduction (`select:`), and `save_cache_flows()`** ([CIP-0028](cip/cip0028.md)). `inherit.along` declares explicit grain transitions (`output`, `{key: <fk>}` with default `validate: many_to_one` and optional `normalize: casefold`, `input`, or `pack`). Declaring `select:` alongside an explicit `index:` on `output` (or `cache`) exposes a singleton `pd.Series` reduction target over tall inputs and updates (or appends) only the selected row when saving into a multi-row file. `CustomDataFrame.save_cache_flows()` persists `cache` partitions without rewriting `output`, `parameters`, `also_materialize`, or `pack`. `output.explode` supports `drop_incomplete` and preserves output-only columns across `from_flow` → `save_flows()` re-saves.
 - **Strategy files and `patterns` for `form_fields`** ([CIP-0013](cip/cip0013.md)). `strategy:` accepts a path to a strategy YAML file, which is loaded and registered under its `id`. The `form_fields` engine takes `patterns:` (field name → regex) for extra fields, set in the strategy file or as a compute arg.
-
-### Removed
-
-- **`cam_panel_application.v1` is no longer a packaged strategy.** Applications keep their own form strategy file and pass its path as `strategy:`.
-
 - **OS keyring for the master key, persistent credential writes, and `lynguine-cred`** ([CIP-0026](cip/cip0026.md)). Optional extra `lynguine[keychain]` (`keyring` library). The master key resolves as constructor argument, then `LYNGUINE_MASTER_KEY`, then the OS credential store. Named secrets stay in `~/.lynguine/credentials/`. Console script `lynguine-cred` (also `python -m lynguine.security`) sets the master key and named credentials without a REPL.
 - **Pluggable tabular IO types** ([CIP-0019](cip/cip0019.md)).
   `register_io_type` lets packages outside lynguine implement `type:` for
@@ -62,8 +77,6 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cells stay `None`, on both pandas versions. Callers that build a plain
   `DataFrame` under pandas 3 and then pass it into lynguine will see those
   columns normalised on entry.
-- **Grain-changing `inherit` without `along:` and mismatched child `input` grains now raise `ValueError`** ([CIP-0028](cip/cip0028.md)). Inheriting a parent whose `output` changes grain (`explode`, `pack`, singleton `select`, or a different `index`) requires `inherit.along` or `ignore: [output]`; non-writable parents also detach `pack`, `cache`, `series_cache`, `parameter_cache`, `global_cache`, `writedata`, and `writeseries` (plus `compute` when `along` is set or `output` is ignored) so child saves never overwrite parent stores.
-- **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
 
 ### Fixed
 
@@ -91,6 +104,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   by the caller passing it in `allowed_roots`; YAML cannot enlarge the path jail.
 - `markdown2html` (and Liquid `markdownify`) enable Python-Markdown's
   `tables` extension so GitHub-style pipe tables render as HTML.
+
+### Upgrade
+
+```bash
+pip install -U lynguine
+```
+
+Add extras as needed, for example `lynguine[documents,parquet,keychain]`.
+Flows whose `inherit` changes grain need `inherit.along` or
+`ignore: [output]`. `set_credential` without `provider_name` now needs a
+master key.
 
 ## [0.1.2] — 2026-10-24
 
