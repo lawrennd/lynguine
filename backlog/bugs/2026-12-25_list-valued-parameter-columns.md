@@ -1,7 +1,7 @@
 ---
 id: "2026-12-25_list-valued-parameter-columns"
 title: "List-valued parameter columns fail the 'all the same' check in _distribute_data"
-status: "Ready"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-25"
 last_updated: "2026-12-25"
@@ -51,12 +51,12 @@ all(df["p"] == df["p"].iloc[0])   # False
 
 ## Acceptance Criteria
 
-- [ ] A one-row list-valued parameter column loads without error
-- [ ] A multi-row list-valued parameter column with identical values loads, and the parameter takes the list value
-- [ ] A multi-row list-valued column with differing values still raises the "not all the same" error
-- [ ] Dict-valued cells compare as values in the same way
-- [ ] Scalar and all-missing parameter columns behave as before
-- [ ] Full test suite passes
+- [x] A one-row list-valued parameter column loads without error
+- [x] A multi-row list-valued parameter column with identical values loads, and the parameter takes the list value
+- [x] A multi-row list-valued column with differing values still raises the "not all the same" error
+- [x] Dict-valued cells compare as values in the same way
+- [x] Scalar and all-missing parameter columns behave as before
+- [x] Full test suite passes
 
 ## Implementation Notes
 
@@ -87,3 +87,8 @@ branch of `_distribute_data`.
 ### 2026-12-25
 
 Task created from issue #150. Ready for implementation.
+
+Implemented `_same_value` in `lynguine/assess/data.py` and used it in the
+parameter branch of `_distribute_data`. Added tests in
+`lynguine/tests/test_assess_data.py` (four fail without the fix). Full suite
+passes (1896 passed, 1 skipped). Completed.

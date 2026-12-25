@@ -186,6 +186,37 @@ def _parameter_assign_kwargs(df, data):
     return payload
 
 
+def _is_missing_scalar(value):
+    """True for a scalar missing value (None, NaN, pd.NA, NaT)."""
+    if value is None:
+        return True
+    try:
+        missing = pd.isna(value)
+    except (TypeError, ValueError):
+        return False
+    return missing is True or (isinstance(missing, np.bool_) and bool(missing))
+
+
+def _same_value(a, b):
+    """Compare two cell values as whole values.
+
+    ``Series == value`` compares element-wise, which breaks for list, dict and
+    array cells. This compares the Python objects themselves; missing scalars
+    (None / NaN / pd.NA) are treated as equal to each other.
+    """
+    if _is_missing_scalar(a) or _is_missing_scalar(b):
+        return _is_missing_scalar(a) and _is_missing_scalar(b)
+    try:
+        result = a == b
+        if isinstance(result, (np.ndarray, pd.Series)):
+            return (
+                np.shape(a) == np.shape(b) and bool(np.all(result))
+            )
+        return bool(result)
+    except (TypeError, ValueError):
+        return False
+
+
 def _set_value_with_coercion(data, row_label, col_label, value):
     """Set a value in a DataFrame, coercing column dtype when necessary.
 
@@ -4216,7 +4247,7 @@ class CustomDataFrame(DataObject):
                             self._d[typ][col] = None
                         elif bool(df[col].isna().all()):
                             self._d[typ][col] = df[col].iloc[0]
-                        elif all(df[col] == df[col].iloc[0]):
+                        elif all(_same_value(v, df[col].iloc[0]) for v in df[col]):
                             self._d[typ][col] = df[col].iloc[0]
                         else:
                             raise ValueError(

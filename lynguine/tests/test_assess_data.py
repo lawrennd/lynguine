@@ -236,6 +236,67 @@ def test_parameters_empty_dataframe_sets_none():
     assert cdf._d["parameters"]["model"] is None
 
 
+def _parameter_frame(values, index=None):
+    data = pd.DataFrame({"p": pd.Series(values, dtype=object)})
+    if index is not None:
+        data.index = index
+    return lynguine.assess.data.CustomDataFrame(
+        data, colspecs={"parameters": ["p"]}
+    )
+
+
+def test_parameters_one_row_list_value():
+    """Issue #150: a one-row constants frame with a list cell must load."""
+    cdf = _parameter_frame([["latex_decoded"]], index=["constants"])
+    assert cdf._d["parameters"]["p"] == ["latex_decoded"]
+
+
+def test_parameters_multi_row_identical_list_values():
+    cdf = _parameter_frame([["a", "b"], ["a", "b"], ["a", "b"]])
+    assert cdf._d["parameters"]["p"] == ["a", "b"]
+
+
+def test_parameters_multi_row_differing_list_values_raise():
+    with pytest.raises(ValueError, match="not all the same"):
+        _parameter_frame([["a"], ["b"]])
+
+
+def test_parameters_dict_values_compare_as_values():
+    cdf = _parameter_frame([{"k": 1}, {"k": 1}])
+    assert cdf._d["parameters"]["p"] == {"k": 1}
+    with pytest.raises(ValueError, match="not all the same"):
+        _parameter_frame([{"k": 1}, {"k": 2}])
+
+
+def test_parameters_array_values_compare_as_values():
+    cdf = _parameter_frame([np.array([1, 2]), np.array([1, 2])])
+    assert list(cdf._d["parameters"]["p"]) == [1, 2]
+    with pytest.raises(ValueError, match="not all the same"):
+        _parameter_frame([np.array([1, 2]), np.array([1, 3])])
+    with pytest.raises(ValueError, match="not all the same"):
+        _parameter_frame([np.array([1, 2]), np.array([1, 2, 3])])
+
+
+def test_parameters_scalar_columns_unchanged():
+    data = pd.DataFrame({"p": [3, 3], "q": ["x", "x"]})
+    cdf = lynguine.assess.data.CustomDataFrame(
+        data, colspecs={"parameters": ["p", "q"]}
+    )
+    assert cdf._d["parameters"]["p"] == 3
+    assert cdf._d["parameters"]["q"] == "x"
+    with pytest.raises(ValueError, match="not all the same"):
+        lynguine.assess.data.CustomDataFrame(
+            pd.DataFrame({"p": [3, 4]}), colspecs={"parameters": ["p"]}
+        )
+
+
+def test_parameters_mixed_missing_values_are_equal():
+    cdf = _parameter_frame([None, np.nan])
+    assert pd.isna(cdf._d["parameters"]["p"])
+    with pytest.raises(ValueError, match="not all the same"):
+        _parameter_frame([None, "x"])
+
+
 def test_from_flow_empty_input_then_null_constant(tmp_path):
     """02_embed: empty chunks.yml then constants with embed_pca_dim: null."""
     (tmp_path / "chunks.yml").write_text("[]\n")
