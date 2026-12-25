@@ -1909,7 +1909,7 @@ def test_write_read_json_directory(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     for ind in data.index:
         data.at[ind, "sourceRoot"], data.at[ind, "sourceDirectory"] = _glob_store_fields(tmpdir)
-        data.at[ind, "sourceFilename"] = data.at[ind, "name"] + extension
+        data.at[ind, "sourceFilename"] = f"{ind}_{data.at[ind, 'name']}{extension}"
     data = data.sort_values(by="sourceFilename").reset_index(drop=True)
     write_json_directory(data, details)
     read_data = read_json_directory(details)
@@ -1930,7 +1930,7 @@ def test_write_read_yaml_directory(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     for ind in data.index:
         data.at[ind, "sourceRoot"], data.at[ind, "sourceDirectory"] = _glob_store_fields(tmpdir)
-        data.at[ind, "sourceFilename"] = data.at[ind, "name"] + extension
+        data.at[ind, "sourceFilename"] = f"{ind}_{data.at[ind, 'name']}{extension}"
     data = data.sort_values(by="sourceFilename").reset_index(drop=True)
     write_yaml_directory(data, details)
     read_data = read_yaml_directory(details)
@@ -1950,7 +1950,7 @@ def test_write_read_markdown_directory(tmpdir):
     data = pd.DataFrame(lynguine.util.fake.rows(30))
     for ind in data.index:
         data.at[ind, "sourceRoot"], data.at[ind, "sourceDirectory"] = _glob_store_fields(tmpdir)
-        data.at[ind, "sourceFilename"] = data.at[ind, "name"] + extension
+        data.at[ind, "sourceFilename"] = f"{ind}_{data.at[ind, 'name']}{extension}"
     data = data.sort_values(by="sourceFilename").reset_index(drop=True)
     write_markdown_directory(data, details)
     read_data = read_markdown_directory(details)

@@ -859,11 +859,11 @@ class DataObject:
                 upcast_string_column(series_df, col)
                 series_df.loc[mask, col] = value
             else:
-                # If multiple matching rows, update the last row and warn
-                # This is a chained assignment
-                #series_df.loc[mask, col].iloc[-1] = value
-                # This code attempts to get around that.
-                index_last_val = pd.Series(range(0, len(mask)))[mask].iloc[-1]
+                # If multiple matching rows, update the last row and warn.
+                # Use positional indices: a boolean mask keeps the series
+                # index, which is not aligned with a RangeIndex under pandas 3.
+                positions = np.flatnonzero(np.asarray(mask))
+                index_last_val = int(positions[-1])
                 log.debug(f"Last position is \"{index_last_val}\".")
                 upcast_string_column(series_df, col)
                 series_df.iloc[index_last_val, series_df.columns.get_loc(col)] = value
