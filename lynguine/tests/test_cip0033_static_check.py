@@ -128,6 +128,34 @@ def test_review_field_declared_upstream_warns(tmp_path, caplog):
     assert '"label" used by review' in message
 
 
+def test_ancestor_renames_and_review_fields_count_as_inherited(tmp_path, caplog):
+    child = {
+        "inherit": {"select_columns": ["title"]},
+        "compute": [_compute("summary", args={"a": "heading", "b": "verdict"})],
+    }
+    _write(
+        tmp_path / "00_A.yml",
+        {
+            "input": _spec("docs.yml", rename_columns={"title_raw": "heading"}),
+            "output": _spec("cluster.yml"),
+            "review": [{"field": "verdict", "type": "Text"}],
+        },
+    )
+    _write(
+        tmp_path / "01_B.yml",
+        {"inherit": {"directory": ".", "filename": "00_A.yml"}, "output": _spec("label.yml")},
+    )
+    _write(
+        tmp_path / "02_C.yml",
+        {**child, "inherit": {"directory": ".", "filename": "01_B.yml", **child["inherit"]}},
+    )
+    with caplog.at_level("WARNING"):
+        Interface.from_file(user_file="02_C.yml", directory=str(tmp_path), allowed_roots=[str(tmp_path)])
+    messages = _warnings(caplog)
+    assert any('"heading"' in m for m in messages)
+    assert any('"verdict"' in m for m in messages)
+
+
 def test_nested_review_entries_are_checked(tmp_path, caplog):
     child = {
         "inherit": {"select_columns": ["title"]},

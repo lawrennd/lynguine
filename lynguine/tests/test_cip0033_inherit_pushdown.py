@@ -420,6 +420,32 @@ def test_series_inheritance(tmp_path):
     _assert_restricted(full, df, ["score", "wide", "detail"])
 
 
+# --- Leaf compute and declared columns ---------------------------------------------------
+
+
+def test_leaf_compute_keeps_row_args_and_declares_its_field(tmp_path):
+    a_input = _yaml_spec(
+        "docs.yml",
+        compute={"function": "identity", "field": "derived", "row_args": {"value": "wide"}},
+    )
+    iface = _load(tmp_path, _chain(tmp_path, a_input=a_input, c_inherit={"select_columns": ["title", "derived"]}))
+    spec = iface["input"]
+    [docs] = [n for n in Interface._spec_nodes(spec) if n.get("filename") == "docs.yml"]
+    assert docs["select_columns"] == ["title", "derived", "Name", "wide"]
+    [check] = spec["projection_checks"]
+    assert "derived" in check["declared"]
+
+
+def test_declared_columns_keep_keys(tmp_path):
+    a_output = _yaml_spec("cluster.yml", columns=["Name", "cluster", "pending"])
+    _chain(tmp_path)
+    _write(tmp_path / "00_A.yml", {"input": _yaml_spec("docs.yml"), "output": a_output})
+    iface = _load(tmp_path, _chain_child(tmp_path, {"select_columns": ["title"]}))
+    lists = [n["columns"] for n in Interface._spec_nodes(iface["input"]) if "columns" in n]
+    assert ["Name"] in lists
+    assert not any({"cluster", "pending"} & set(names) for names in lists)
+
+
 # --- Child's own input ---------------------------------------------------------------
 
 

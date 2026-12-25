@@ -90,6 +90,35 @@ def test_without_partial_csv_reads_every_column(tmp_path, mocker):
     assert "usecols" not in spy.call_args.kwargs
 
 
+# --- Ledger ------------------------------------------------------------------
+
+
+def test_ledger_is_shared_by_copies():
+    import copy
+
+    ledger = io._ProjectionLedger()
+    assert copy.copy(ledger) is ledger
+    assert copy.deepcopy({"leaf": ledger})["leaf"] is ledger
+
+
+def test_ledger_reaches_partial_leaves_only():
+    ledger = io._ProjectionLedger()
+    spec = {
+        "type": "hstack",
+        "specifications": [
+            {"type": "yaml", "projection": "partial"},
+            {"type": "yaml"},
+            "not-a-spec",
+        ],
+    }
+    out = io._with_projection_ledger(spec, ledger)
+    first, second, third = out["specifications"]
+    assert first["_projection_ledger"] is ledger
+    assert "_projection_ledger" not in second
+    assert third == "not-a-spec"
+    assert "_projection_ledger" not in spec["specifications"][0]
+
+
 # --- finalize_data (document-like formats narrow after the read) -----------
 
 
