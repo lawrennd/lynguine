@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import os
 import datetime
 import hashlib
@@ -25,7 +26,7 @@ from ..util.text import (
     render_liquid,
     split_paragraph_units,
 )
-from ..util.misc import isna
+from ..util.misc import extract_full_filename, isna
 
 from ..util.liquid import url_escape, markdownify, relative_url, absolute_url, to_i
 from ..access.documents.segment import (
@@ -462,14 +463,52 @@ def _jsonable_for_memo(value: Any) -> Any:
     return {"__repr__": repr(value), "__type__": type(value).__name__}
 
 
-def _input_memo_digest(fname: str, kwargs: Mapping[str, Any]) -> str:
-    """SHA-256 digest of function identity + resolved/coerced kwargs."""
+def _input_memo_digest(
+    fname: str,
+    kwargs: Mapping[str, Any],
+    stores: Sequence[tuple[str, int | None]] = (),
+) -> str:
+    """SHA-256 digest of function identity + resolved/coerced kwargs.
+
+    ``stores`` lists ``(path, mtime_ns)`` for each store read by
+    ``store_args`` (CIP-0031); it is left out of the payload when empty so
+    digests for entries without stores are unchanged.
+    """
     payload = {
         "function": fname,
         "args": {str(k): _jsonable_for_memo(kwargs[k]) for k in sorted(kwargs, key=str)},
     }
+    if stores:
+        payload["stores"] = [[path, mtime] for path, mtime in stores]
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+#: Interface keys that ``store_args`` refuses: the focused frame is reached
+#: through ``row_args`` / ``column_args`` instead (CIP-0031).
+STORE_ARGS_RESERVED = frozenset({"input", "output", "data"})
+
+_STORE_ARGS_SPEC_KEYS = frozenset({"store", "column", "align", "default"})
+
+
+def _is_store_spec(value: Any) -> bool:
+    """Whether an interface value is a store mapping ``store_args`` can read.
+
+    A store has a ``type`` and either a single ``filename`` or a directory
+    ``source``. Only single-file stores are readable; directory stores are
+    recognised so they can be refused by name.
+    """
+    if not isinstance(value, Mapping):
+        return False
+    if not value.get("type"):
+        return False
+    return bool(value.get("filename")) or "source" in value
+
+
+def _store_column_values(series: pd.Series) -> list:
+    """Plain Python list with pandas missing values as ``None``."""
+    values = series.astype(object)
+    return values.where(values.notna(), None).tolist()
 
 
 class Compute():
@@ -553,6 +592,12 @@ class Compute():
             from vongole.candidates import load_candidate_paths
 
             load_candidate_paths(candidate_paths, project_root=project_root)
+
+        # Declared stores are read from this interface only when a compute
+        # entry with ``store_args`` runs (CIP-0031).
+        self._interface = interface
+        # Resolved store path → (mtime_ns, size, frame).
+        self._store_cache: dict[str, tuple[int, int, pd.DataFrame]] = {}
 
         self._computes = {}
         for comptype in ["precompute", "compute", "postcompute"]:
@@ -707,6 +752,178 @@ class Compute():
                 return dict(cand.spec.inputs)
         return None
 
+    def _declared_store_names(self) -> list[str]:
+        """Interface keys ``store_args`` may name (CIP-0031)."""
+        interface = getattr(self, "_interface", None)
+        if interface is None:
+            return []
+        return sorted(
+            str(key)
+            for key, value in interface.items()
+            if key not in STORE_ARGS_RESERVED and _is_store_spec(value)
+        )
+
+    def _store_details(self, name: str) -> tuple[dict, str]:
+        """Return read details and the confined file path for declared store ``name``.
+
+        ``directory`` is resolved against the interface directory. Path roots
+        come from the Interface, never from the store's YAML; with no roots the
+        read is confined to the interface directory (REQ-000A).
+
+        :raises ValueError: If ``name`` is reserved, undeclared, a directory
+            store, or resolves outside the allowed roots.
+        """
+        interface = getattr(self, "_interface", None)
+        if interface is None:
+            raise ValueError(
+                "store_args needs the interface this Compute was constructed with."
+            )
+        declared = self._declared_store_names()
+        if name in STORE_ARGS_RESERVED:
+            raise ValueError(
+                f"store_args cannot read {name!r}; use row_args or column_args "
+                f"for the focused frame. Declared stores: {declared}."
+            )
+        if not isinstance(name, str) or name not in declared:
+            raise ValueError(
+                f"store_args store {name!r} is not a declared store. "
+                f"Declared stores: {declared}."
+            )
+        details = copy.deepcopy(dict(interface[name]))
+        if not details.get("filename"):
+            raise ValueError(
+                f"store_args store {name!r} is a directory store; only "
+                "single-file stores (type and filename) can be read."
+            )
+        if "base_directory" in interface:
+            base_directory = interface["base_directory"]
+        else:
+            base_directory = getattr(interface, "directory", None)
+        if not isinstance(base_directory, str) or not base_directory:
+            base_directory = "."
+        details.setdefault("base_directory", base_directory)
+        if details.get("directory") is None:
+            details["directory"] = "."
+        details.pop("allowed_roots", None)
+        details.pop("unbounded_paths", None)
+        if getattr(interface, "unbounded_paths", False) is True:
+            details["unbounded_paths"] = True
+        else:
+            roots = getattr(interface, "allowed_roots", None)
+            if isinstance(roots, (list, tuple)) and roots:
+                details["allowed_roots"] = list(roots)
+            else:
+                details["allowed_roots"] = [details["base_directory"]]
+        return details, extract_full_filename(details)
+
+    def _read_store(self, name: str) -> tuple["pd.DataFrame | None", str]:
+        """Read declared store ``name``, or ``None`` if its file does not exist.
+
+        The frame is indexed by the store's declared ``index``. Reads are cached
+        per path and invalidated when the file's mtime or size changes.
+        """
+        from ..access import io as access_io
+
+        details, path = self._store_details(name)
+        if not os.path.exists(path):
+            self._store_cache.pop(path, None)
+            return None, path
+        stat = os.stat(path)
+        cached = self._store_cache.get(path)
+        if cached is not None and cached[:2] == (stat.st_mtime_ns, stat.st_size):
+            return cached[2], path
+        frame, _ = access_io.read_data(details)
+        index = details.get("index")
+        if isinstance(index, Mapping):
+            index_name = access_io.row_number_index_name(details) or index.get("name")
+        else:
+            index_name = index
+        if isinstance(index_name, str) and index_name in frame.columns:
+            frame = frame.set_index(index_name)
+        self._store_cache[path] = (stat.st_mtime_ns, stat.st_size, frame)
+        return frame, path
+
+    def _store_column(self, spec: Mapping, key: str | None = None) -> list:
+        """Resolve one ``store_args`` spec to a list (CIP-0031).
+
+        ``spec`` has ``store`` and ``column`` (a column or the store's index
+        name), and optionally ``align`` (another store with the same index
+        name, whose row order is used; missing rows become ``None``) and
+        ``default`` (returned when a store file does not exist; ``[]``).
+
+        :raises ValueError: For a malformed spec, an undeclared or reserved
+            store, a missing column, or stores that cannot be aligned.
+        """
+        label = f"store_args[{key!r}]" if key is not None else "store_args"
+        if not isinstance(spec, Mapping):
+            raise ValueError(
+                f"{label} must be a mapping with 'store' and 'column', "
+                f"got {type(spec).__name__}."
+            )
+        unknown = sorted(str(k) for k in set(spec) - _STORE_ARGS_SPEC_KEYS)
+        if unknown:
+            raise ValueError(
+                f"{label} has unknown keys {unknown}; expected "
+                f"{sorted(_STORE_ARGS_SPEC_KEYS)}."
+            )
+        for required in ("store", "column"):
+            if not spec.get(required):
+                raise ValueError(f"{label} is missing {required!r}.")
+        store, column, align = spec["store"], spec["column"], spec.get("align")
+        default = spec.get("default", [])
+
+        frame, path = self._read_store(store)
+        if frame is None:
+            self.logger.debug(f"{label}: store {store!r} has no file at {path!r}; using default.")
+            return copy.deepcopy(default)
+        if column in frame.columns:
+            series = frame[column]
+        elif column == frame.index.name:
+            series = pd.Series(frame.index, index=frame.index)
+        else:
+            raise ValueError(
+                f"{label}: store {store!r} has no column {column!r}. "
+                f"Columns: {[str(c) for c in frame.columns]}; "
+                f"index: {frame.index.name!r}."
+            )
+        if align is None:
+            return _store_column_values(series)
+
+        align_frame, align_path = self._read_store(align)
+        if align_frame is None:
+            self.logger.debug(f"{label}: align store {align!r} has no file at {align_path!r}; using default.")
+            return copy.deepcopy(default)
+        if frame.index.name is None or frame.index.name != align_frame.index.name:
+            raise ValueError(
+                f"{label}: cannot align store {store!r} (index "
+                f"{frame.index.name!r}) to store {align!r} (index "
+                f"{align_frame.index.name!r}); the index names must match."
+            )
+        if not frame.index.is_unique:
+            raise ValueError(
+                f"{label}: store {store!r} has duplicate {frame.index.name!r} "
+                f"values, so it cannot be aligned to store {align!r}."
+            )
+        return _store_column_values(series.reindex(align_frame.index))
+
+    def _store_stamps(self, store_args: Mapping) -> list[tuple[str, int | None]]:
+        """Sorted ``(path, mtime_ns)`` for every store a ``store_args`` map reads.
+
+        Covers ``align`` stores too; ``mtime_ns`` is ``None`` for a missing file.
+        """
+        names = set()
+        for spec in store_args.values():
+            if isinstance(spec, Mapping):
+                names.update(
+                    name for name in (spec.get("store"), spec.get("align")) if name
+                )
+        stamps = set()
+        for name in names:
+            _, path = self._store_details(name)
+            mtime = os.stat(path).st_mtime_ns if os.path.exists(path) else None
+            stamps.add((path, mtime))
+        return sorted(stamps, key=lambda stamp: stamp[0])
+
     def prep(self, settings : dict, data : "CustomDataFrame | pd.DataFrame") -> dict:
         """
         Prepare a compute entry for use.
@@ -732,7 +949,7 @@ class Compute():
             compute_prep["field"] = settings["field"]
         return compute_prep
 
-    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
+    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, store_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
         """
         Args generator for compute functions.
 
@@ -754,6 +971,9 @@ class Compute():
         :type subseries_args: dict
         :param column_args: The column arguments to be used.
         :type column_args: dict
+        :param store_args: Argument name → ``{store, column, align?, default?}``
+            reading a column of a declared store (CIP-0031).
+        :type store_args: dict
         :param mode: Write mode for the compute entry (accepted and ignored here).
         :param separator: Append/prepend separator (accepted and ignored here).
         :param on_error: Per-entry error mode (accepted and ignored here; handled in ``run``).
@@ -781,9 +1001,15 @@ class Compute():
                 f"arg_types must be a mapping of argument name to type string, "
                 f"got {type(arg_types).__name__}."
             )
+        if not isinstance(store_args, Mapping):
+            raise ValueError(
+                f"store_args must be a mapping of argument name to store spec, "
+                f"got {type(store_args).__name__}."
+            )
         return {
             "subseries_args" : subseries_args,
             "column_args" : column_args,
+            "store_args" : dict(store_args),
             "row_args" : row_args,
             "view_args" : view_args,
             "function_args" : function_args,
@@ -817,12 +1043,16 @@ class Compute():
             raise self._lookup_error_for_missing(function, exc) from exc
 
 
-        def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None):
+        def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None, store_args={}):
             """Resolve and coerce kwargs without calling the underlying function."""
             kwargs = default_args.copy()
             kwargs.update(args)
             for key, value in function_args.items():
                 kwargs[key] = self.gcf_(value, data)
+            for key, spec in store_args.items():
+                if key in kwargs:
+                    self.logger.warning(f"Key \"{key}\" from store_args overrides a value already in kwargs.")
+                kwargs[key] = self._store_column(spec, key=key)
             for key, column in column_args.items():
                 orig_col = data.get_column()
                 data.set_column(column)
@@ -885,7 +1115,7 @@ class Compute():
                 kwargs = _coerce_compute_kwargs(kwargs, type_map)
             return kwargs
 
-        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None):
+        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None, store_args={}):
             """
             Compute a function using arguments found in subseries, columns, or the same row.
             
@@ -896,6 +1126,7 @@ class Compute():
             - rows: Values from the current row
             - direct args: Values provided directly in the args dictionary
             - function args: Values produced by other compute functions
+            - store args: Columns of declared stores outside the focused frame
             
             :param data: The data frame to operate on.
             :type data: lynguine.assess.data.CustomDataFrame
@@ -915,6 +1146,8 @@ class Compute():
             :type default_args: dict, optional
             :param arg_types: YAML type map; overrides ``resolve_arg_types`` (CIP-001F).
             :type arg_types: dict, optional
+            :param store_args: Arguments read from columns of declared stores (CIP-0031).
+            :type store_args: dict, optional
             :return: The result of the computation.
             :rtype: Any
             """
@@ -929,6 +1162,7 @@ class Compute():
                 function_args=function_args,
                 default_args=default_args,
                 arg_types=arg_types,
+                store_args=store_args,
             )
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
@@ -1096,7 +1330,9 @@ class Compute():
             resolved = None
             if columns is not None and memo_on and not accumulating and resolve_kwargs is not None:
                 resolved = resolve_kwargs(data, **fargs)
-                pending_digest = _input_memo_digest(fname, resolved)
+                pending_digest = _input_memo_digest(
+                    fname, resolved, self._store_stamps(fargs.get("store_args") or {})
+                )
                 memo_key = (_memo_index_key(index), fname, tuple(columns))
                 if (
                     not refresh
