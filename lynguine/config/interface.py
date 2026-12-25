@@ -1126,6 +1126,88 @@ c        Expand the environment variables in the configuration.
             }
         )
         composed_input["projection_checks"] = checks
+        return keys
+
+    _COLUMN_LIST_KEYS = ("columns", "add_columns", "select_columns")
+    _COLUMN_ARG_KINDS = ("row_args", "column_args")
+
+    def _declared_column_names(self, data):
+        """Column names ``data`` declares: spec lists, renames, compute and review fields."""
+        names = set()
+        for key in ("input", "output", "series", "cache"):
+            for node in self._spec_nodes(data.get(key)):
+                for list_key in self._COLUMN_LIST_KEYS:
+                    if isinstance(node.get(list_key), list):
+                        names.update(n for n in node[list_key] if isinstance(n, str))
+                if isinstance(node.get("rename_columns"), dict):
+                    names.update(v for v in node["rename_columns"].values() if isinstance(v, str))
+        names.update(
+            entry["field"] for entry in self._compute_entries(data) if isinstance(entry.get("field"), str)
+        )
+        if "review" in data:
+            names.update(self._extract_fields(data["review"]))
+        return names
+
+    def _upstream_declared_names(self):
+        names = set()
+        hop = self._parent
+        while hop is not None:
+            if isinstance(hop._data, dict):
+                names |= self._declared_column_names(hop._data)
+            hop = hop._parent
+        return names
+
+    def _column_references(self):
+        """``(name, entry)`` for each column the child's compute and review use."""
+        refs = []
+        for i, entry in enumerate(self._compute_entries(self._data)):
+            label = f"compute[{i}]" + (f" (field {entry['field']!r})" if isinstance(entry.get("field"), str) else "")
+            for kind in self._COLUMN_ARG_KINDS + ("args",):
+                values = entry.get(kind)
+                if isinstance(values, dict):
+                    refs.extend(
+                        (value, f"{label} {kind}.{arg}", kind)
+                        for arg, value in values.items()
+                        if isinstance(value, str)
+                    )
+        if "review" in self._data:
+            refs.extend((field, "review", "review") for field in self._extract_fields(self._data["review"]))
+        return refs
+
+    def _warn_projected_references(self, projection, keys, upstream_names):
+        """Warn for each column the child uses that its inherit projection removes.
+
+        Static and incomplete by design (CIP-0033 *What the child must list*):
+        Liquid templates can name any column, so this never raises. A name
+        is reported only when it is identifiably inherited: declared by an
+        ancestor, named in this child's ``ignore_columns``, or a compute
+        ``row_args`` / ``column_args`` column in a child with no ``input`` of
+        its own. Names the child defines (its own spec columns, compute
+        fields) are never reported.
+        """
+        key, names = projection
+        selecting = key == "select_columns"
+        own = {k: v for k, v in self._data.items() if k != "review"}
+        child_defined = self._declared_column_names(own)
+        has_own_input = "input" in self._data
+        reported = set()
+        for name, entry, kind in self._column_references():
+            if name in keys or name in child_defined or (name, entry) in reported:
+                continue
+            if selecting:
+                removed = name not in names
+                inherited = name in upstream_names or (
+                    kind in self._COLUMN_ARG_KINDS and not has_own_input
+                )
+            else:
+                removed = inherited = name in names
+            if removed and inherited:
+                reported.add((name, entry))
+                fix = "add it to the list" if selecting else "remove it from the list"
+                log.warning(
+                    f'Column "{name}" used by {entry} is removed by inherit.{key} in '
+                    f"{self._inherit_edge_label()}; {fix} if it is inherited."
+                )
 
     def _process_parent(self):
         """
@@ -1148,6 +1230,7 @@ c        Expand the environment variables in the configuration.
         ignore_keys = list(self._data["inherit"].get("ignore", []))
         along = self._data["inherit"].get("along")
         projection = self._inherit_projection()
+        upstream_names = self._upstream_declared_names() if projection is not None else set()
 
         # Snapshot multi-hop inherited input and constants BEFORE mutating parent chain.
         parent_input = None
@@ -1400,7 +1483,8 @@ c        Expand the environment variables in the configuration.
                     f"inherit.{projection[0]} in {self._inherit_edge_label()} has no "
                     "inherited input to project."
                 )
-            self._push_down_projection(composed_input, projection)
+            keys = self._push_down_projection(composed_input, projection)
+            self._warn_projected_references(projection, keys, upstream_names)
 
         # Materialise composed_input and composed_constants directly on self._parent._data
         # after detaching ancestor copies so multi-hop chains do not re-stack stale grains.

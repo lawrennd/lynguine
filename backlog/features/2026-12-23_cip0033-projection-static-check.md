@@ -1,10 +1,10 @@
 ---
 id: "2026-12-23_cip0033-projection-static-check"
 title: "Warn when a declared field uses an inherited column that projection removes"
-status: "Ready"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-23"
-last_updated: "2026-12-23"
+last_updated: "2026-12-25"
 category: "features"
 related_cips: ["0033"]
 owner: "Neil D. Lawrence"
@@ -31,12 +31,12 @@ templates can reference arbitrary columns, so it cannot be complete.
 
 ## Acceptance Criteria
 
-- [ ] A used-but-projected-out column logs one warning naming the column
+- [x] A used-but-projected-out column logs one warning naming the column
       and the entry
-- [ ] No warning when the column is kept, or when it is defined by the
+- [x] No warning when the column is kept, or when it is defined by the
       child's own stores
-- [ ] No warning and no cost when no `inherit` projection is declared
-- [ ] Tests for compute `field` / `args` / `row_args` and review `field`
+- [x] No warning and no cost when no `inherit` projection is declared
+- [x] Tests for compute `field` / `args` / `row_args` and review `field`
 
 ## Implementation Notes
 
@@ -54,3 +54,19 @@ list*.
 ### 2026-12-23
 
 Task created with Ready status.
+
+### 2026-12-25
+
+Implemented as `Interface._warn_projected_references`, run by
+`_process_parent` after push-down. References checked: compute
+`row_args`, `column_args` and string `args` values, and review `field`
+(including nested `entries`). Names the child defines (its own spec
+`columns` / `select_columns` / renames, compute fields) and join keys are
+never reported. To avoid a warning on every new review field or literal
+argument, a name is reported only when it is identifiably inherited:
+declared by an ancestor (spec column lists, renames, compute and review
+fields), named in the child's `ignore_columns`, or a `row_args` /
+`column_args` column in a child with no `input` of its own. One warning
+per column and entry; never raises. Tests:
+`lynguine/tests/test_cip0033_static_check.py` (14). Full suite 1884
+passed.
