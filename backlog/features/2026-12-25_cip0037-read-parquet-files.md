@@ -67,6 +67,10 @@ Keep the tests next to `test_directory_list_payload.py` in style.
 
 ### 2026-12-25
 
+Later (dispatch task): the top-level `columns` fallback was removed;
+projection is per source entry only.
+
+
 Task created with Ready status.
 
 Completed. `read_directory` gains `columns` (source entry over details) in

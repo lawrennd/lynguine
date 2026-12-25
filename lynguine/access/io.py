@@ -1151,9 +1151,12 @@ def read_directory(
     top level is a list as ``{payload_field: list}``, giving one row per file
     with a list cell that ``explode`` can consume (CIP-0036).
 
-    ``columns`` (source entry or ``details``; the source entry wins) is read
-    only when ``batch_reader`` is given. It is passed to that reader as a
-    column projection (CIP-0037); the other directory readers ignore it.
+    ``columns`` on a source entry is read only when ``batch_reader`` is given,
+    and is passed to that reader as a column projection (CIP-0037). It is
+    never taken from ``details``: a store's top-level ``columns`` already
+    declares columns that finalisation creates when missing, and the
+    Interface appends mapped names to it. The other directory readers ignore
+    ``columns``.
 
     Opt-in ``exclude`` (source entry or ``details``, list of glob strings)
     drops matches whose path relative to the source directory matches any
@@ -1210,10 +1213,7 @@ def read_directory(
             else:
                 fields = details.get("fields")
             payload_field = source.get("payload_field", details.get("payload_field"))
-            if "columns" in source:
-                columns = source["columns"]
-            else:
-                columns = details.get("columns")
+            columns = source.get("columns")
             globname = os.path.join(
                 directory,
                 glob_text,
@@ -1561,8 +1561,10 @@ def read_parquet_directory(details):
     Takes the same ``source`` entries as the other directory readers
     (``directory``, ``glob``, ``recursive``, ``regexp``, ``exclude``,
     ``include_start_directory``); ``glob`` defaults to ``*.parquet``. An
-    optional ``columns`` list, on a source entry or on ``details``, projects
-    each file at read time. Read-only; use ``type: parquet`` to write.
+    optional ``columns`` list on a source entry projects that entry's files at
+    read time. Top-level ``columns`` keeps its usual meaning (columns to
+    create when missing) and is not a projection. Read-only; use
+    ``type: parquet`` to write.
     """
     details = update_store_fields(details)
     globname = details.get("glob")
@@ -4266,6 +4268,8 @@ def _read_and_finalize(details, row_number_name=None):
         df = read_bibtex_directory(details)
     elif ftype == "docx_directory":
         df = read_docx_directory(details)
+    elif ftype == "parquet_directory":
+        df = read_parquet_directory(details)
     elif ftype == "local":
         df = read_local(details)
     elif ftype == "fake":
@@ -4906,6 +4910,14 @@ def write_data(df, details):
     else:
         log.error('Field "type" missing in data source details for write_data.')
         return
+
+    if ftype == "parquet_directory":
+        errmsg = (
+            'Type "parquet_directory" is read-only; write each file with '
+            '"type: parquet" (CIP-0037).'
+        )
+        log.error(errmsg)
+        raise ReadOnlyIOTypeError(errmsg)
 
     df = reshape_for_write(df, details)
     df = omit_nested_keys_frame(df, details)
