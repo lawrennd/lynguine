@@ -29,7 +29,8 @@ def _write_phrases(directory, rows=PHRASES):
 
 
 def _write_grounds(directory, frame=GROUNDS):
-    frame.to_parquet(os.path.join(directory, "grounds.parquet"), index=False)
+    with open(os.path.join(directory, "grounds.yml"), "w") as handle:
+        yaml.safe_dump(frame.to_dict(orient="records"), handle)
 
 
 def _interface_data(directory, **extra):
@@ -41,8 +42,13 @@ def _interface_data(directory, **extra):
             "index": "phrase_id",
         },
         "grounds": {
+            "type": "yaml",
+            "filename": "grounds.yml",
+            "index": "phrase_id",
+        },
+        "codebook": {
             "type": "parquet",
-            "filename": "grounds.parquet",
+            "filename": "codebook.parquet",
             "index": "phrase_id",
         },
         "chunks": {"type": "yaml", "filename": "chunks.yml", "index": "unit_id"},
@@ -74,12 +80,20 @@ def test_column_in_store_order(stage):
     ]
 
 
-def test_parquet_store_column(stage):
+def test_second_store_column(stage):
     compute, _ = stage
     assert compute._store_column({"store": "grounds", "column": "basis"}) == [
         "evidence",
         "anecdote",
     ]
+
+
+def test_parquet_store_column(stage):
+    pytest.importorskip("pyarrow")
+    compute, tmp_path = stage
+    GROUNDS.to_parquet(os.path.join(tmp_path, "codebook.parquet"), index=False)
+    spec = {"store": "codebook", "column": "basis", "align": "phrases"}
+    assert compute._store_column(spec) == ["anecdote", None, "evidence"]
 
 
 def test_index_name_as_column(stage):
@@ -139,8 +153,10 @@ def test_missing_column_raises(stage):
 
 def test_unknown_store_lists_declared(stage):
     compute, _ = stage
-    with pytest.raises(ValueError, match=r"not a declared store.*'chunks', 'grounds', 'phrases'"):
-        compute._store_column({"store": "codebook", "column": "code"})
+    with pytest.raises(
+        ValueError, match=r"not a declared store.*'chunks', 'codebook', 'grounds', 'phrases'"
+    ):
+        compute._store_column({"store": "lexicon", "column": "code"})
 
 
 @pytest.mark.parametrize("name", ["input", "output", "data"])
@@ -375,12 +391,13 @@ def test_store_stamps_cover_align_and_missing_files(stage):
         }
     )
     paths = [os.path.basename(path) for path, _ in stamps]
-    assert sorted(paths) == ["chunks.yml", "grounds.parquet", "phrases.yml"]
+    assert sorted(paths) == ["chunks.yml", "grounds.yml", "phrases.yml"]
     missing = dict((os.path.basename(p), m) for p, m in stamps)["chunks.yml"]
     assert missing is None
 
 
 def test_store_args_with_admitted_function_under_restricted_profile(tmp_path, frame, mocker):
+    pytest.importorskip("vongole")
     mocker.patch("lynguine.assess.compute.Compute.load_liquid")
     mocker.patch("lynguine.assess.compute.Compute.add_liquid_filters")
     _write_phrases(tmp_path)
