@@ -2417,26 +2417,142 @@ class _PartialProjection:
     them. ``keep`` lists the columns a partial projection never drops: the
     declared index and, for directory readers, the ``store_fields`` path
     columns.
+
+    Both lists may be present: a leaf can carry an upstream exclusion and a
+    later edge's selection, and both apply. A ``ledger`` (attached by
+    :func:`read_data` for a specification with ``projection_checks``)
+    records every name the leaf saw and kept, so the composed check can run
+    after the read.
     """
 
-    def __init__(self, select, ignore, keep):
+    def __init__(self, select, ignore, keep, rename=None, ledger=None):
         self.select = select
         self.ignore = ignore
         self.keep = keep
+        self.rename = rename or {}
+        self.ledger = ledger
 
-    def narrow(self, names, extra=()):
+    def narrow(self, names, extra=(), renamed=False):
         """Return the members of ``names`` to read, in their original order.
 
         ``extra`` names are always kept when present: columns that
         finalisation validates strictly, such as ``rename_columns`` keys.
+        ``select_columns`` and ``ignore_columns`` name columns after
+        ``rename_columns``; set ``renamed`` when ``names`` are already renamed.
         """
-        if self.select is not None:
-            wanted = set(self.select) | set(self.keep) | set(extra)
-            return [name for name in names if name in wanted]
-        if self.ignore is not None:
-            dropped = set(self.ignore) - set(self.keep) - set(extra)
-            return [name for name in names if name not in dropped]
-        return list(names)
+        names = list(names)
+        final = names if renamed else [self.rename.get(name, name) for name in names]
+        protected = set(self.keep) | set(extra)
+        kept = []
+        for name, label in zip(names, final):
+            if name in protected or label in protected:
+                kept.append((name, label))
+                continue
+            if self.select is not None and label not in self.select:
+                continue
+            if self.ignore is not None and label in self.ignore:
+                continue
+            kept.append((name, label))
+        if self.ledger is not None:
+            self.ledger.record(final, [label for _, label in kept])
+        return [name for name, _ in kept]
+
+
+class _ProjectionLedger:
+    """Column names seen and kept by the partial leaves of one read.
+
+    Shared by reference: copies of a specification during the read must
+    record into the same ledger.
+    """
+
+    def __init__(self):
+        self.seen = set()
+        self.kept = set()
+
+    def record(self, seen, kept):
+        self.seen.update(seen)
+        self.kept.update(kept)
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+_PROJECTION_LEDGER_KEY = "_projection_ledger"
+_COMPOSITE_TYPES = ("hstack", "vstack", "stack", "series")
+
+
+def _with_projection_ledger(details, ledger):
+    """Copy of ``details`` whose partial specifications record into ``ledger``."""
+    if isinstance(details, list):
+        return [_with_projection_ledger(item, ledger) for item in details]
+    if not isinstance(details, dict):
+        return details
+    out = dict(details)
+    if out.get("type") in _COMPOSITE_TYPES and "specifications" in out:
+        out["specifications"] = _with_projection_ledger(out["specifications"], ledger)
+    if out.get("projection") is not None:
+        out[_PROJECTION_LEDGER_KEY] = ledger
+    return out
+
+
+def _check_projection(checks, ledger):
+    """Raise when an inherit edge's projection names no column of any source.
+
+    Each check is written by ``Interface`` push-down (CIP-0033) and names its
+    inherit ``edge``. A ``select_columns`` name must be kept by some source,
+    or be ``declared`` (padded ``columns``, compute fields). An
+    ``ignore_columns`` name must appear in some source; names an upstream
+    hop already removed are still seen, so they pass.
+    """
+    for check in checks:
+        edge = check.get("edge", "inherit")
+        declared = set(check.get("declared") or ())
+        if "select_columns" in check:
+            missing = [
+                name
+                for name in check["select_columns"]
+                if name not in ledger.kept and name not in declared
+            ]
+            if missing:
+                raise ValueError(_projection_missing_message(check, edge, missing, ledger))
+        if "ignore_columns" in check:
+            unseen = [name for name in check["ignore_columns"] if name not in ledger.seen]
+            if unseen:
+                raise ValueError(
+                    f"inherit.ignore_columns on {edge} names {unseen}, which no "
+                    "inherited source has. Check the spelling against the "
+                    "parent's columns."
+                )
+
+
+def _projection_missing_message(check, edge, missing, ledger):
+    upstream = check.get("upstream") or {}
+    suffixes = tuple(check.get("suffixes") or ("_right",))
+    parts = []
+    for name in missing:
+        if name in ledger.seen:
+            hops = upstream.get(name)
+            where = f" by {', '.join(hops)}" if hops else " upstream"
+            parts.append(
+                f'"{name}" is in an inherited source but was projected out{where}; '
+                "a hop's list is a ceiling for its children, so add it there"
+            )
+            continue
+        base = next(
+            (name[: -len(s)] for s in suffixes if s and name.endswith(s) and len(name) > len(s)),
+            None,
+        )
+        if base is not None and base in ledger.seen:
+            parts.append(
+                f'"{name}" is an hstack suffix name, not a source column; '
+                f'request "{base}" (every copy of it is kept)'
+            )
+            continue
+        parts.append(f'"{name}" is not a column of any inherited source')
+    return f"inherit.select_columns on {edge}: " + "; ".join(parts) + "."
 
 
 def _projection_names(details, key):
@@ -2478,7 +2594,14 @@ def _partial_projection(details):
     store_fields = details.get("store_fields")
     if isinstance(store_fields, dict):
         keep.extend(name for name in store_fields.values() if isinstance(name, str))
-    return _PartialProjection(select, ignore, keep)
+    rename = details.get("rename_columns")
+    return _PartialProjection(
+        select,
+        ignore,
+        keep,
+        rename={str(k): v for k, v in rename.items()} if isinstance(rename, dict) else None,
+        ledger=details.get(_PROJECTION_LEDGER_KEY),
+    )
 
 
 def _rename_keys(details):
@@ -3206,13 +3329,14 @@ def finalize_data(
     if partial is not None:
         # CIP-0033: names absent from this source are not an error, and the
         # index and path columns are never dropped.
-        if partial.ignore is not None:
-            df = df.drop(columns=[col for col in partial.ignore if col in df.columns and col not in partial.keep])
+        kept = partial.narrow(df.columns, renamed=True)
         if partial.select is not None:
-            present = [col for col in partial.select if col in df.columns]
-            present += [col for col in df.columns if col in partial.keep and col not in present]
-            df = df.loc[:, present]
+            kept = [col for col in partial.select if col in kept] + [
+                col for col in kept if col not in partial.select
+            ]
             del interface["select_columns"]
+        if len(kept) != len(df.columns) or list(kept) != list(df.columns):
+            df = df.loc[:, kept]
     else:
         # drop these columns
         if "ignore_columns" in interface:
@@ -4330,6 +4454,16 @@ def read_data(details):
     :return: The data read in.
     :rtype: pandas.DataFrame
     """
+    checks = details.get("projection_checks") if isinstance(details, dict) else None
+    if checks:
+        # CIP-0033: the composed check needs what every partial leaf saw.
+        ledger = _ProjectionLedger()
+        unchecked = {k: v for k, v in details.items() if k != "projection_checks"}
+        df, finalized = read_data(_with_projection_ledger(unchecked, ledger))
+        _check_projection(checks, ledger)
+        if isinstance(finalized, dict):
+            finalized.pop(_PROJECTION_LEDGER_KEY, None)
+        return df, finalized
     row_number_name = row_number_index_name(details)
     if row_number_name is None:
         df, finalized = _read_and_finalize(details)

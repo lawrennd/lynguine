@@ -1,7 +1,7 @@
 ---
 id: "2026-12-23_cip0033-inherit-chain-benchmark"
 title: "Benchmark a multi-hop inherit chain with a wide parquet store"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-23"
 last_updated: "2026-12-25"
@@ -34,7 +34,7 @@ before and after in the CIP.
 - [x] Benchmark builds its fixtures in a temporary directory and is not
       part of the default test run
 - [x] Baseline timing for stage C recorded in the CIP (min of 3 runs)
-- [ ] Re-run with `inherit.select_columns` and with `inherit.ignore_columns`
+- [x] Re-run with `inherit.select_columns` and with `inherit.ignore_columns`
       recorded in the CIP after the push-down task lands
 - [x] Memory (frame width) reported alongside time
 
@@ -64,3 +64,9 @@ C adds `note`. Baseline for `from_flow` on C, min of 3: about 1.0 s,
 127 MB, width 6, for all three variants (`select` and `ignore` are not yet
 honoured). Load average was about 11 on 8 CPUs. Stays In Progress until
 the re-run after the push-down task.
+
+Re-run after the push-down task (load average about 3.5 on 8 CPUs), min
+of 3: `full` 0.85 s, 127.1 MB, width 6; `select` (`[title, score, label]`)
+0.28 s, 3.5 MB, width 4; `ignore` (`[embedding]`) 0.28 s, 3.5 MB, width 5.
+The parquet read drops to `Name`, `title`, `score`; the remaining time is
+parsing the two 10,000-row YAML stores. Recorded in the CIP.

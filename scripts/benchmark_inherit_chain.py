@@ -17,9 +17,7 @@ It times ``CustomDataFrame.from_flow`` on C for three variants of C's
 * ``select``: ``select_columns: [title, score, label]``;
 * ``ignore``: ``ignore_columns: [embedding]``.
 
-Until CIP-0033's push-down lands, ``select`` and ``ignore`` read everything,
-so all three variants show the baseline. Frame width and memory are reported
-alongside time.
+Frame width and memory are reported alongside time.
 
 Run from the repository root so the checked-out ``lynguine`` is imported::
 

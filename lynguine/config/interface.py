@@ -576,6 +576,9 @@ class Interface(_HConfig):
                 grain = {"index": self._parent["input"]["index"]}
                 if "on_duplicate_index" in self._parent["input"]:
                     grain["on_duplicate_index"] = self._parent["input"]["on_duplicate_index"]
+                if self._parent["input"]["type"] == "hstack" and "projection_checks" in self._parent["input"]:
+                    # CIP-0033: the flattened hstack replaces the parent root.
+                    grain["projection_checks"] = self._parent["input"]["projection_checks"]
                 if self._parent["input"]["type"] == "hstack" and self._data["input"]["type"] == "hstack":
                     
 
@@ -920,6 +923,210 @@ c        Expand the environment variables in the configuration.
                 "or set 'on: <foreign_key>' on child 'input'."
             )
 
+    _COMPOSITE_SPEC_TYPES = ("hstack", "vstack", "stack", "series")
+
+    def _inherit_edge_label(self):
+        return f"the inherit block of {os.path.join(self.directory, self.user_file)}"
+
+    def _inherit_projection(self):
+        """Validated ``inherit.select_columns`` / ``inherit.ignore_columns`` (CIP-0033).
+
+        :return: ``(key, names)`` or None when neither key is declared.
+        """
+        inherit = self._data["inherit"]
+        declared = [key for key in ("select_columns", "ignore_columns") if inherit.get(key) is not None]
+        if not declared:
+            return None
+        edge = self._inherit_edge_label()
+        if len(declared) == 2:
+            raise ValueError(
+                f"inherit.select_columns and inherit.ignore_columns are mutually "
+                f"exclusive; {edge} declares both."
+            )
+        key = declared[0]
+        names = inherit[key]
+        if (
+            not isinstance(names, list)
+            or not names
+            or not all(isinstance(name, str) and name.strip() for name in names)
+        ):
+            raise ValueError(
+                f"inherit.{key} in {edge} must be a non-empty list of column names, "
+                f"got {names!r}."
+            )
+        if len(set(names)) != len(names):
+            raise ValueError(f"inherit.{key} in {edge} repeats a column name: {names!r}.")
+        if inherit.get("writable"):
+            raise ValueError(
+                f"inherit.{key} cannot be combined with inherit.writable: true in "
+                f"{edge}: projecting a store that is saved would drop columns from it."
+            )
+        return key, list(names)
+
+    @classmethod
+    def _spec_nodes(cls, spec):
+        """Every specification dict in ``spec``, composites before their parts."""
+        if isinstance(spec, list):
+            for item in spec:
+                yield from cls._spec_nodes(item)
+            return
+        if not isinstance(spec, dict):
+            return
+        yield spec
+        if spec.get("type") in cls._COMPOSITE_SPEC_TYPES and "specifications" in spec:
+            yield from cls._spec_nodes(spec["specifications"])
+
+    @classmethod
+    def _is_leaf_spec(cls, spec):
+        return not (spec.get("type") in cls._COMPOSITE_SPEC_TYPES and "specifications" in spec)
+
+    @staticmethod
+    def _projection_keys(nodes):
+        """Join keys of a composed input: every ``index`` and non-index ``on``."""
+        keys = []
+
+        def add(name):
+            if isinstance(name, str) and name and name not in keys:
+                keys.append(name)
+
+        for node in nodes:
+            index = node.get("index")
+            add(index.get("name") if isinstance(index, dict) else index)
+            on = node.get("on")
+            for name in on if isinstance(on, list) else [on]:
+                if name != "index":
+                    add(name)
+        return keys
+
+    @staticmethod
+    def _compute_entries(spec):
+        compute = spec.get("compute")
+        if compute is None:
+            return []
+        return [entry for entry in (compute if isinstance(compute, list) else [compute]) if isinstance(entry, dict)]
+
+    @staticmethod
+    def _leaf_can_supply(leaf, name):
+        select = leaf.get("select_columns")
+        ignore = leaf.get("ignore_columns")
+        if isinstance(select, list) and name not in select:
+            return False
+        if isinstance(ignore, list) and name in ignore:
+            return False
+        return True
+
+    def _upstream_exclusions(self, names):
+        """Map each name to the upstream inherit blocks whose lists exclude it."""
+        upstream = {}
+        hop = self._parent
+        while hop is not None:
+            inherit = hop._data.get("inherit") if isinstance(hop._data, dict) else None
+            if isinstance(inherit, dict):
+                select = inherit.get("select_columns")
+                ignore = inherit.get("ignore_columns")
+                for name in names:
+                    if (isinstance(select, list) and name not in select) or (
+                        isinstance(ignore, list) and name in ignore
+                    ):
+                        upstream.setdefault(name, []).append(hop._inherit_edge_label())
+            hop = hop._parent
+        return upstream
+
+    def _push_down_projection(self, composed_input, projection):
+        """Narrow every leaf of ``composed_input`` to this edge's projection (CIP-0033).
+
+        Each leaf gets the edge's list plus the join keys, marked
+        ``projection: partial`` so a leaf without a name drops it silently. A
+        leaf's own ``select_columns`` is intersected, its ``ignore_columns``
+        extended. Declared ``columns`` / ``add_columns`` are filtered the same
+        way so the projected frame equals the full frame restricted. Checks
+        that need the read (a name no source has) are recorded on the root as
+        ``projection_checks``; checks from earlier edges are hoisted there and
+        narrowed to what this edge still reads. No file is opened here.
+        """
+        key, names = projection
+        edge = self._inherit_edge_label()
+        nodes = list(self._spec_nodes(composed_input))
+        leaves = [node for node in nodes if self._is_leaf_spec(node)]
+        keys = self._projection_keys(nodes)
+        selecting = key == "select_columns"
+
+        if not selecting:
+            excluded_keys = [name for name in names if name in keys]
+            if excluded_keys:
+                raise ValueError(
+                    f"inherit.ignore_columns in {edge} names join key(s) "
+                    f"{excluded_keys}; excluding a key would change the rows joined."
+                )
+
+        compute_fields = []
+        for leaf in leaves:
+            for entry in self._compute_entries(leaf):
+                if isinstance(entry.get("field"), str):
+                    compute_fields.append(entry["field"])
+
+        def wanted(name):
+            if name in keys:
+                return True
+            return name in names if selecting else name not in names
+
+        declared = list(compute_fields)
+        for node in nodes:
+            for list_key in ("columns", "add_columns"):
+                if isinstance(node.get(list_key), list):
+                    node[list_key] = [name for name in node[list_key] if wanted(name)]
+                    declared.extend(node[list_key])
+
+        upstream = self._upstream_exclusions(names) if selecting else {}
+        if selecting:
+            for name in names:
+                if name in keys or name in declared:
+                    continue
+                if not any(self._leaf_can_supply(leaf, name) for leaf in leaves):
+                    hops = upstream.get(name)
+                    where = f" by {', '.join(hops)}" if hops else " by a parent's select_columns"
+                    raise ValueError(
+                        f'inherit.select_columns in {edge} requests "{name}", which is '
+                        f"projected out{where}. A hop's list is a ceiling for its "
+                        "children: add the column there."
+                    )
+
+        checks = []
+        for node in nodes:
+            checks.extend(node.pop("projection_checks", None) or [])
+        for check in checks:
+            if "select_columns" in check:
+                check["select_columns"] = [n for n in check["select_columns"] if wanted(n)]
+
+        for leaf in leaves:
+            if selecting:
+                request = names + [k for k in keys if k not in names]
+                for entry in self._compute_entries(leaf):
+                    row_args = entry.get("row_args")
+                    if isinstance(row_args, dict):
+                        request += [v for v in row_args.values() if isinstance(v, str) and v not in request]
+                own = leaf.get("select_columns")
+                if isinstance(own, list):
+                    request = [name for name in request if name in own or name in keys]
+                leaf["select_columns"] = request
+            else:
+                own = leaf.get("ignore_columns")
+                own = list(own) if isinstance(own, list) else []
+                leaf["ignore_columns"] = own + [name for name in names if name not in own]
+            leaf["projection"] = "partial"
+
+        suffixes = sorted({leaf.get("rsuffix", "_right") for leaf in leaves} | {"_right"})
+        checks.append(
+            {
+                "edge": edge,
+                key: list(names),
+                "declared": sorted(set(declared)),
+                "upstream": upstream,
+                "suffixes": suffixes,
+            }
+        )
+        composed_input["projection_checks"] = checks
+
     def _process_parent(self):
         """
         Process the parent interface to establish inheritance relationships.
@@ -940,6 +1147,7 @@ c        Expand the environment variables in the configuration.
         """
         ignore_keys = list(self._data["inherit"].get("ignore", []))
         along = self._data["inherit"].get("along")
+        projection = self._inherit_projection()
 
         # Snapshot multi-hop inherited input and constants BEFORE mutating parent chain.
         parent_input = None
@@ -1185,6 +1393,14 @@ c        Expand the environment variables in the configuration.
                 mapping=mapping,
                 columns=columns,
             )
+
+        if projection is not None:
+            if composed_input is None or "input" in ignore_keys:
+                raise ValueError(
+                    f"inherit.{projection[0]} in {self._inherit_edge_label()} has no "
+                    "inherited input to project."
+                )
+            self._push_down_projection(composed_input, projection)
 
         # Materialise composed_input and composed_constants directly on self._parent._data
         # after detaching ancestor copies so multi-hop chains do not re-stack stale grains.
