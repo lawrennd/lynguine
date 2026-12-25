@@ -19,6 +19,7 @@ import errno
 import glob
 import gzip
 import fnmatch
+import functools
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -1459,7 +1460,9 @@ def read_files(
     return pd.json_normalize(data)
 
 
-def read_parquet_files(filelist, store_fields=None, source_directory=None, columns=None):
+def read_parquet_files(
+    filelist, store_fields=None, source_directory=None, columns=None, narrow=None
+):
     """Read Parquet files as rows, stamped with their path fields (CIP-0037).
 
     Every row of every file becomes a row of the result, in sorted path order,
@@ -1490,6 +1493,11 @@ def read_parquet_files(filelist, store_fields=None, source_directory=None, colum
     :type source_directory: str or None
     :param columns: Optional list of column names to read from each file.
     :type columns: list or None
+    :param narrow: Optional callable taking a file's column names (after
+        ``columns``) and returning those to read; names it drops are never
+        decoded. :func:`read_parquet_directory` passes one under
+        ``projection: partial`` (CIP-0033).
+    :type narrow: callable or None
     :return: The rows of every file.
     :rtype: pandas.DataFrame
     :raises ValueError: For duplicate files, a malformed ``columns``, a column
@@ -1533,18 +1541,21 @@ def read_parquet_files(filelist, store_fields=None, source_directory=None, colum
                         f'Parquet file "{filename}" has no column "{name}"; '
                         f"its columns are {list(available)}."
                     )
-        else:
+        read_columns = columns
+        if narrow is not None:
+            read_columns = narrow(list(available) if columns is None else columns)
+        if columns is None:
             for field in path_fields:
-                if field in available:
+                if field in (available if read_columns is None else read_columns):
                     raise ValueError(
                         f'The field "{field}" is already in the data and is registered '
                         "for setting as a source path field."
                     )
         log.debug(
             f'Reading parquet file "{filename}"'
-            + (f" columns={columns}" if columns is not None else "")
+            + (f" columns={read_columns}" if read_columns is not None else "")
         )
-        frame = pq.read_table(filename, columns=columns).to_pandas()
+        frame = pq.read_table(filename, columns=read_columns).to_pandas()
         root, direc, basename = _store_path_fields(filename, source_directory)
         frame[root_field] = root
         frame[directory_field] = direc
@@ -1565,16 +1576,27 @@ def read_parquet_directory(details):
     read time. Top-level ``columns`` keeps its usual meaning (columns to
     create when missing) and is not a projection. Read-only; use
     ``type: parquet`` to write.
+
+    Under ``projection: partial`` (CIP-0033), ``select_columns`` or
+    ``ignore_columns`` on ``details`` further narrows each file at read time;
+    names a file lacks are skipped, and the path fields are always kept.
     """
     details = update_store_fields(details)
     globname = details.get("glob")
     if globname is None or globname == "":
         globname = "*.parquet"
+    batch_reader = read_parquet_files
+    partial = _partial_projection(details)
+    if partial is not None:
+        extra = _rename_keys(details)
+        batch_reader = functools.partial(
+            read_parquet_files, narrow=lambda names: partial.narrow(names, extra)
+        )
     return read_directory(
         details=details,
         default_glob=globname,
         source=details.get("source"),
-        batch_reader=read_parquet_files,
+        batch_reader=batch_reader,
     )
 
 
@@ -2353,6 +2375,11 @@ def read_csv(details):
         options["names"] = column_names
     if details.get("missing_values") is not None:
         options["na_values"] = details["missing_values"]
+    partial = _partial_projection(details)
+    if partial is not None:
+        # A callable, so names absent from this file are not an error.
+        extra = _rename_keys(details)
+        options["usecols"] = lambda name: bool(partial.narrow([name], extra))
 
     data = pd.read_csv(
         filename,
@@ -2379,6 +2406,211 @@ def read_parquet(details):
     return _python_lists_from_parquet(table.to_pandas())
 
 
+PROJECTION_PARTIAL = "partial"
+
+
+class _PartialProjection:
+    """``select_columns`` / ``ignore_columns`` under ``projection: partial``.
+
+    Names may be absent from a given source (CIP-0033): a pushed-down list
+    names columns of the composed input, and each leaf holds only some of
+    them. ``keep`` lists the columns a partial projection never drops: the
+    declared index and, for directory readers, the ``store_fields`` path
+    columns.
+
+    Both lists may be present: a leaf can carry an upstream exclusion and a
+    later edge's selection, and both apply. A ``ledger`` (attached by
+    :func:`read_data` for a specification with ``projection_checks``)
+    records every name the leaf saw and kept, so the composed check can run
+    after the read.
+    """
+
+    def __init__(self, select, ignore, keep, rename=None, ledger=None):
+        self.select = select
+        self.ignore = ignore
+        self.keep = keep
+        self.rename = rename or {}
+        self.ledger = ledger
+
+    def narrow(self, names, extra=(), renamed=False):
+        """Return the members of ``names`` to read, in their original order.
+
+        ``extra`` names are always kept when present: columns that
+        finalisation validates strictly, such as ``rename_columns`` keys.
+        ``select_columns`` and ``ignore_columns`` name columns after
+        ``rename_columns``; set ``renamed`` when ``names`` are already renamed.
+        """
+        names = list(names)
+        final = names if renamed else [self.rename.get(name, name) for name in names]
+        protected = set(self.keep) | set(extra)
+        kept = []
+        for name, label in zip(names, final):
+            if name in protected or label in protected:
+                kept.append((name, label))
+                continue
+            if self.select is not None and label not in self.select:
+                continue
+            if self.ignore is not None and label in self.ignore:
+                continue
+            kept.append((name, label))
+        if self.ledger is not None:
+            self.ledger.record(final, [label for _, label in kept])
+        return [name for name, _ in kept]
+
+
+class _ProjectionLedger:
+    """Column names seen and kept by the partial leaves of one read.
+
+    Shared by reference: copies of a specification during the read must
+    record into the same ledger.
+    """
+
+    def __init__(self):
+        self.seen = set()
+        self.kept = set()
+
+    def record(self, seen, kept):
+        self.seen.update(seen)
+        self.kept.update(kept)
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+_PROJECTION_LEDGER_KEY = "_projection_ledger"
+_COMPOSITE_TYPES = ("hstack", "vstack", "stack", "series")
+
+
+def _with_projection_ledger(details, ledger):
+    """Copy of ``details`` whose partial specifications record into ``ledger``."""
+    if isinstance(details, list):
+        return [_with_projection_ledger(item, ledger) for item in details]
+    if not isinstance(details, dict):
+        return details
+    out = dict(details)
+    if out.get("type") in _COMPOSITE_TYPES and "specifications" in out:
+        out["specifications"] = _with_projection_ledger(out["specifications"], ledger)
+    if out.get("projection") is not None:
+        out[_PROJECTION_LEDGER_KEY] = ledger
+    return out
+
+
+def _check_projection(checks, ledger):
+    """Raise when an inherit edge's projection names no column of any source.
+
+    Each check is written by ``Interface`` push-down (CIP-0033) and names its
+    inherit ``edge``. A ``select_columns`` name must be kept by some source,
+    or be ``declared`` (padded ``columns``, compute fields). An
+    ``ignore_columns`` name must appear in some source; names an upstream
+    hop already removed are still seen, so they pass.
+    """
+    for check in checks:
+        edge = check.get("edge", "inherit")
+        declared = set(check.get("declared") or ())
+        if "select_columns" in check:
+            missing = [
+                name
+                for name in check["select_columns"]
+                if name not in ledger.kept and name not in declared
+            ]
+            if missing:
+                raise ValueError(_projection_missing_message(check, edge, missing, ledger))
+        if "ignore_columns" in check:
+            unseen = [name for name in check["ignore_columns"] if name not in ledger.seen]
+            if unseen:
+                raise ValueError(
+                    f"inherit.ignore_columns on {edge} names {unseen}, which no "
+                    "inherited source has. Check the spelling against the "
+                    "parent's columns."
+                )
+
+
+def _projection_missing_message(check, edge, missing, ledger):
+    upstream = check.get("upstream") or {}
+    suffixes = tuple(check.get("suffixes") or ("_right",))
+    parts = []
+    for name in missing:
+        if name in ledger.seen:
+            hops = upstream.get(name)
+            where = f" by {', '.join(hops)}" if hops else " upstream"
+            parts.append(
+                f'"{name}" is in an inherited source but was projected out{where}; '
+                "a hop's list is a ceiling for its children, so add it there"
+            )
+            continue
+        base = next(
+            (name[: -len(s)] for s in suffixes if s and name.endswith(s) and len(name) > len(s)),
+            None,
+        )
+        if base is not None and base in ledger.seen:
+            parts.append(
+                f'"{name}" is an hstack suffix name, not a source column; '
+                f'request "{base}" (every copy of it is kept)'
+            )
+            continue
+        parts.append(f'"{name}" is not a column of any inherited source')
+    return f"inherit.select_columns on {edge}: " + "; ".join(parts) + "."
+
+
+def _projection_names(details, key):
+    names = details.get(key)
+    if names is None:
+        return None
+    if isinstance(names, str) or not isinstance(names, (list, tuple)) or not all(
+        isinstance(name, str) for name in names
+    ):
+        raise ValueError(
+            f'With "projection: {PROJECTION_PARTIAL}", {key} must be a list of '
+            f"column names, got {names!r}."
+        )
+    return list(names)
+
+
+def _partial_projection(details):
+    """Return the partial projection declared by ``details``, or None.
+
+    :raises ValueError: For a ``projection`` value other than ``partial``, or
+        a malformed ``select_columns`` / ``ignore_columns`` under it.
+    """
+    mode = details.get("projection") if hasattr(details, "get") else None
+    if mode is None:
+        return None
+    if mode != PROJECTION_PARTIAL:
+        raise ValueError(
+            f'Unknown projection {mode!r}; the supported value is '
+            f'"{PROJECTION_PARTIAL}" (CIP-0033).'
+        )
+    select = _projection_names(details, "select_columns")
+    ignore = _projection_names(details, "ignore_columns")
+    if select is None and ignore is None:
+        return None
+    keep = []
+    index = _index_column(details)
+    if isinstance(index, str):
+        keep.append(index)
+    store_fields = details.get("store_fields")
+    if isinstance(store_fields, dict):
+        keep.extend(name for name in store_fields.values() if isinstance(name, str))
+    rename = details.get("rename_columns")
+    return _PartialProjection(
+        select,
+        ignore,
+        keep,
+        rename={str(k): v for k, v in rename.items()} if isinstance(rename, dict) else None,
+        ledger=details.get(_PROJECTION_LEDGER_KEY),
+    )
+
+
+def _rename_keys(details):
+    rename = details.get("rename_columns")
+    if isinstance(rename, dict):
+        return [str(key) for key in rename]
+    return []
+
+
 def _parquet_projection(pq, filename, details):
     """Columns of a parquet file that the interface can actually use (CIP-001D).
 
@@ -2395,7 +2627,23 @@ def _parquet_projection(pq, filename, details):
     Names absent from the file are dropped from the projection so that the
     existing ``df.loc`` / validation errors are raised as before. Returns
     ``None`` (read everything) when there is nothing to project.
+
+    Under ``projection: partial`` (CIP-0033) the exclude form projects too:
+    the file's columns minus ``ignore_columns``. Both forms keep the declared
+    index column and the pandas index columns.
     """
+    partial = _partial_projection(details)
+    if partial is not None:
+        schema = pq.ParquetFile(filename).schema_arrow
+        metadata = schema.pandas_metadata or {}
+        extra = _rename_keys(details) + [
+            entry for entry in metadata.get("index_columns", []) if isinstance(entry, str)
+        ]
+        columns = partial.narrow(schema.names, extra)
+        if len(columns) == len(schema.names):
+            return None
+        return columns
+
     select = details.get("select_columns")
     if not isinstance(select, (list, tuple)) or not select:
         return None
@@ -3077,19 +3325,32 @@ def finalize_data(
                 )
         df.rename(columns=interface["rename_columns"], inplace=True)
 
-    # drop these columns
-    if "ignore_columns" in interface:
-        for col in interface["ignore_columns"]:
-            cols = df.columns
-            if col not in cols:
-                raise ValueError(
-                    f'ignore_columns contains key "{col}" which is not a column in the loaded DataFrame. Columns are "{cols}"'
-                )
-        df.drop(columns=interface["ignore_columns"], inplace=True)
+    partial = _partial_projection(interface)
+    if partial is not None:
+        # CIP-0033: names absent from this source are not an error, and the
+        # index and path columns are never dropped.
+        kept = partial.narrow(df.columns, renamed=True)
+        if partial.select is not None:
+            kept = [col for col in partial.select if col in kept] + [
+                col for col in kept if col not in partial.select
+            ]
+            del interface["select_columns"]
+        if len(kept) != len(df.columns) or list(kept) != list(df.columns):
+            df = df.loc[:, kept]
+    else:
+        # drop these columns
+        if "ignore_columns" in interface:
+            for col in interface["ignore_columns"]:
+                cols = df.columns
+                if col not in cols:
+                    raise ValueError(
+                        f'ignore_columns contains key "{col}" which is not a column in the loaded DataFrame. Columns are "{cols}"'
+                    )
+            df.drop(columns=interface["ignore_columns"], inplace=True)
 
-    if "select_columns" in interface:
-        df = df.loc[:, interface["select_columns"]]
-        del interface["select_columns"]
+        if "select_columns" in interface:
+            df = df.loc[:, interface["select_columns"]]
+            del interface["select_columns"]
 
     # Add missing columns declared in "columns" before compute runs,
     # so that row_args referencing sparse or all-NaN columns don't KeyError.
@@ -4193,6 +4454,16 @@ def read_data(details):
     :return: The data read in.
     :rtype: pandas.DataFrame
     """
+    checks = details.get("projection_checks") if isinstance(details, dict) else None
+    if checks:
+        # CIP-0033: the composed check needs what every partial leaf saw.
+        ledger = _ProjectionLedger()
+        unchecked = {k: v for k, v in details.items() if k != "projection_checks"}
+        df, finalized = read_data(_with_projection_ledger(unchecked, ledger))
+        _check_projection(checks, ledger)
+        if isinstance(finalized, dict):
+            finalized.pop(_PROJECTION_LEDGER_KEY, None)
+        return df, finalized
     row_number_name = row_number_index_name(details)
     if row_number_name is None:
         df, finalized = _read_and_finalize(details)
