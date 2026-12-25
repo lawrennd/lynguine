@@ -55,6 +55,7 @@ RESERVED_IO_TYPES = frozenset(
         "meta_directory",
         "bibtex_directory",
         "docx_directory",
+        "parquet_directory",
         "local",
         "fake",
     }

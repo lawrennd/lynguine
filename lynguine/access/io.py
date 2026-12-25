@@ -1123,7 +1123,12 @@ def _matches_exclude(rel_posix, patterns):
 
 
 def read_directory(
-    details, filereader=None, filereader_args={}, default_glob="*", source=None
+    details,
+    filereader=None,
+    filereader_args={},
+    default_glob="*",
+    source=None,
+    batch_reader=None,
 ):
     """
     Read data from a directory of files.
@@ -1146,6 +1151,13 @@ def read_directory(
     top level is a list as ``{payload_field: list}``, giving one row per file
     with a list cell that ``explode`` can consume (CIP-0036).
 
+    ``columns`` on a source entry is read only when ``batch_reader`` is given,
+    and is passed to that reader as a column projection (CIP-0037). It is
+    never taken from ``details``: a store's top-level ``columns`` already
+    declares columns that finalisation creates when missing, and the
+    Interface appends mapped names to it. The other directory readers ignore
+    ``columns``.
+
     Opt-in ``exclude`` (source entry or ``details``, list of glob strings)
     drops matches whose path relative to the source directory matches any
     pattern after glob / regexp / ``include_start_directory`` (CIP-0018).
@@ -1162,9 +1174,14 @@ def read_directory(
     :type default_glob: str
     :param source: The source information for the data.
     :type source: dict
+    :param batch_reader: Optional replacement for ``read_files``. Called as
+        ``batch_reader(filelist, store_fields, source_directory=..., columns=...)``
+        once per source entry and returns a frame (CIP-0037).
+    :type batch_reader: function or None
     :raises ValueError: if the same filename is specified multiple times.
     """
-    # Batches of (confined paths, fields) so per-source field lists apply.
+    # Batches of (confined paths, fields, directory, payload_field, columns)
+    # so per-source options apply.
     batches = []
     if "source" in details:
         sources = details["source"]
@@ -1196,6 +1213,7 @@ def read_directory(
             else:
                 fields = details.get("fields")
             payload_field = source.get("payload_field", details.get("payload_field"))
+            columns = source.get("columns")
             globname = os.path.join(
                 directory,
                 glob_text,
@@ -1251,20 +1269,34 @@ def read_directory(
                     confine_configured_path(filename, details)
                     for filename in addfiles
                 ]
-                batches.append((confined, fields, directory, payload_field))
+                batches.append((confined, fields, directory, payload_field, columns))
         if len(batches) == 0:
             log.warning(f'No files in "{sources}".')
     else:
         log.warning(f'No source in "{details}".')
 
-    all_files = [filename for files, _fields, _directory, _payload_field in batches for filename in files]
+    all_files = [
+        filename
+        for files, _fields, _directory, _payload_field, _columns in batches
+        for filename in files
+    ]
     if len(all_files) != len(set(all_files)):
         errmsg = "There are repeated files listed in the file list."
         log.error(errmsg)
         raise ValueError(errmsg)
 
     frames = []
-    for filelist, fields, directory, payload_field in batches:
+    for filelist, fields, directory, payload_field, columns in batches:
+        if batch_reader is not None:
+            frames.append(
+                batch_reader(
+                    filelist,
+                    details["store_fields"],
+                    source_directory=directory,
+                    columns=columns,
+                )
+            )
+            continue
         frames.append(
             read_files(
                 filelist,
@@ -1425,6 +1457,125 @@ def read_files(
             )
         data[-1][filename_field] = basename
     return pd.json_normalize(data)
+
+
+def read_parquet_files(filelist, store_fields=None, source_directory=None, columns=None):
+    """Read Parquet files as rows, stamped with their path fields (CIP-0037).
+
+    Every row of every file becomes a row of the result, in sorted path order,
+    with the root, directory and filename fields appended exactly as
+    :func:`read_files` does for text files. A one-row file gives one row.
+
+    ``columns`` projects each file at read time, so unread columns are not
+    decoded. A name that a file does not have raises ``ValueError`` naming the
+    file. Cells are kept as ``pyarrow`` converts them: array cells stay
+    ``numpy`` arrays (``type: parquet`` converts them to lists), and the
+    frames are concatenated rather than passed through ``pd.json_normalize``,
+    which would flatten nested values.
+
+    Trusted-caller API: this function does not apply ``allowed_roots``;
+    :func:`read_directory` confines each path first (CIP-000A).
+
+    :param filelist: The Parquet files to be read.
+    :type filelist: list
+    :param store_fields: Names of the ``root``, ``directory`` and ``filename``
+        fields to append. When ``None`` they are ``sourceRoot`` /
+        ``sourceDirectory`` / ``sourceFile``, as for :func:`read_files`.
+        :func:`read_parquet_directory` passes the same ``store_fields`` as the
+        other directory readers, so its filename field defaults to
+        ``sourceFilename`` and follows a ``store_fields`` override.
+    :type store_fields: dict or None
+    :param source_directory: Glob root used to compute the directory field
+        (CIP-0018).
+    :type source_directory: str or None
+    :param columns: Optional list of column names to read from each file.
+    :type columns: list or None
+    :return: The rows of every file.
+    :rtype: pandas.DataFrame
+    :raises ValueError: For duplicate files, a malformed ``columns``, a column
+        a file lacks, or a column that collides with a path field.
+    """
+    _pa, pq = _import_pyarrow()
+    if store_fields is not None:
+        directory_field = store_fields["directory"]
+        filename_field = store_fields["filename"]
+        root_field = store_fields["root"]
+    else:
+        directory_field = "sourceDirectory"
+        filename_field = "sourceFile"
+        root_field = "sourceRoot"
+    path_fields = (root_field, directory_field, filename_field)
+
+    if len(filelist) != len(set(filelist)):
+        errmsg = "There are repeated files listed in the file list."
+        log.error(errmsg)
+        raise ValueError(errmsg)
+    if columns is not None:
+        if isinstance(columns, str) or not all(isinstance(c, str) for c in columns):
+            raise ValueError(
+                f"columns must be a list of column names, got {columns!r}."
+            )
+        columns = list(columns)
+        for field in path_fields:
+            if field in columns:
+                raise ValueError(
+                    f'The field "{field}" is already in the data and is registered '
+                    "for setting as a source path field."
+                )
+
+    frames = []
+    for filename in sorted(filelist):
+        available = pq.ParquetFile(filename).schema_arrow.names
+        if columns is not None:
+            for name in columns:
+                if name not in available:
+                    raise ValueError(
+                        f'Parquet file "{filename}" has no column "{name}"; '
+                        f"its columns are {list(available)}."
+                    )
+        else:
+            for field in path_fields:
+                if field in available:
+                    raise ValueError(
+                        f'The field "{field}" is already in the data and is registered '
+                        "for setting as a source path field."
+                    )
+        log.debug(
+            f'Reading parquet file "{filename}"'
+            + (f" columns={columns}" if columns is not None else "")
+        )
+        frame = pq.read_table(filename, columns=columns).to_pandas()
+        root, direc, basename = _store_path_fields(filename, source_directory)
+        frame[root_field] = root
+        frame[directory_field] = direc
+        frame[filename_field] = basename
+        frames.append(frame)
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+def read_parquet_directory(details):
+    """Read every Parquet file under the ``source`` entries as rows (CIP-0037).
+
+    Takes the same ``source`` entries as the other directory readers
+    (``directory``, ``glob``, ``recursive``, ``regexp``, ``exclude``,
+    ``include_start_directory``); ``glob`` defaults to ``*.parquet``. An
+    optional ``columns`` list on a source entry projects that entry's files at
+    read time. Top-level ``columns`` keeps its usual meaning (columns to
+    create when missing) and is not a projection. Read-only; use
+    ``type: parquet`` to write.
+    """
+    details = update_store_fields(details)
+    globname = details.get("glob")
+    if globname is None or globname == "":
+        globname = "*.parquet"
+    return read_directory(
+        details=details,
+        default_glob=globname,
+        source=details.get("source"),
+        batch_reader=read_parquet_files,
+    )
 
 
 def write_directory(df, details, filewriter=None, filewriter_args={}):
@@ -3022,6 +3173,37 @@ def finalize_data(
     return df, interface
 
 
+def _propagate_path_context(parent_details, child_specs):
+    """Carry ``base_directory`` and confinement onto a nested specification.
+
+    ``base_directory`` is inherited only when absent on ``child_specs`` so an
+    ``inherit``-bound directory on the child is kept. Confinement keys on
+    ``parent_details`` always govern the child so a nested specification
+    cannot widen the allowed roots.
+    """
+    if not isinstance(parent_details, dict) or not isinstance(child_specs, dict):
+        return child_specs
+    has_confinement = (
+        "allowed_roots" in parent_details or "unbounded_paths" in parent_details
+    )
+    needs_base = (
+        "base_directory" in parent_details and "base_directory" not in child_specs
+    )
+    if not has_confinement and not needs_base:
+        return child_specs
+    merged = dict(child_specs)
+    if needs_base:
+        merged["base_directory"] = parent_details["base_directory"]
+    if has_confinement:
+        merged.pop("allowed_roots", None)
+        merged.pop("unbounded_paths", None)
+        if parent_details.get("unbounded_paths"):
+            merged["unbounded_paths"] = True
+        elif "allowed_roots" in parent_details:
+            merged["allowed_roots"] = parent_details["allowed_roots"]
+    return merged
+
+
 def read_hstack(details):
     """
     Read data from a horizontal stack of data sources.
@@ -3052,7 +3234,7 @@ def read_hstack(details):
     # Iterate over each data source in the details
     for specs in details['specifications']:
         # Read each DataFrame using the read_data function
-        df, _ = read_data(specs)        
+        df, _ = read_data(_propagate_path_context(details, specs))        
         dfs.append(df)
 
         # Set default values if not provided in specs
@@ -3348,7 +3530,7 @@ def read_stack(details):
     # Iterate over each data source in the details
     for specs in details['specifications']:
         # Read each DataFrame using the read_data function
-        df, _ = read_data(specs)
+        df, _ = read_data(_propagate_path_context(details, specs))
         
         # Verify we have a DataFrame with exactly one row
         if not isinstance(df, pd.DataFrame):
@@ -3385,7 +3567,7 @@ def read_vstack(details):
 
     dfs = []
     for specs in details['specifications']:
-        df, _ = read_data(specs)
+        df, _ = read_data(_propagate_path_context(details, specs))
         dfs.append(df)
 
     if not dfs:
@@ -3416,7 +3598,9 @@ def read_series(details):
     if "index" not in details:
         raise ValueError('Field "index" missing in data source details for read_series.')
     
-    df, _ = read_data(details=details["specifications"])
+    df, _ = read_data(
+        details=_propagate_path_context(details, details["specifications"])
+    )
 
     df.set_index(details["index"], inplace=True)
     unique_index = df.index.unique()
@@ -3845,7 +4029,7 @@ def read_wide_flatten(details):
         raise ValueError('Details must include "specifications".')
 
     specs = details["specifications"]
-    df, _ = read_data(details=specs)
+    df, _ = read_data(details=_propagate_path_context(details, specs))
 
     # Tall identity (Phase 3 / REQ-000C): nested index column, not outer index.
     tall_col = _nested_tall_index_column(specs)
@@ -4117,6 +4301,8 @@ def _read_and_finalize(details, row_number_name=None):
         df = read_bibtex_directory(details)
     elif ftype == "docx_directory":
         df = read_docx_directory(details)
+    elif ftype == "parquet_directory":
+        df = read_parquet_directory(details)
     elif ftype == "local":
         df = read_local(details)
     elif ftype == "fake":
@@ -4757,6 +4943,14 @@ def write_data(df, details):
     else:
         log.error('Field "type" missing in data source details for write_data.')
         return
+
+    if ftype == "parquet_directory":
+        errmsg = (
+            'Type "parquet_directory" is read-only; write each file with '
+            '"type: parquet" (CIP-0037).'
+        )
+        log.error(errmsg)
+        raise ReadOnlyIOTypeError(errmsg)
 
     df = reshape_for_write(df, details)
     df = omit_nested_keys_frame(df, details)
