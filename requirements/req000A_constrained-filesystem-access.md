@@ -1,10 +1,10 @@
 ---
 id: "000A"
 title: "Constrained Filesystem Access"
-status: "In Progress"
+status: "Validated"
 priority: "High"
 created: "2026-08-19"
-last_updated: "2026-08-19"
+last_updated: "2026-12-25"
 related_tenets:
 - explicit-infrastructure
 - flow-based-processing
@@ -37,12 +37,12 @@ Today the access layer treats a path as an opaque string and opens it. That is a
 
 ## Acceptance Criteria
 
-- [ ] Every file open, existence check, or write that consumes a configured or caller-supplied path is either confined to an explicit allowed root, or the unbounded case is an explicit, documented opt-out
-- [ ] Server/session creation cannot load an interface file or data file outside the session's allowed roots
-- [ ] Config-driven reads and writes (including future remote-source caches from REQ-0009) cannot traverse out of the declared root with `..`, symlink escape, or absolute paths unless that root allows them
-- [ ] Errors name the rejected path and the allowed root; they do not fail silently
-- [ ] Primitive I/O helpers that remain trusted-caller APIs have a recorded rationale if static analysis still flags them
-- [ ] High-severity path-injection alerts are either resolved by confinement CodeQL can see, or dismissed with that recorded rationale
+- [x] Every file open, existence check, or write that consumes a configured or caller-supplied path is either confined to an explicit allowed root, or the unbounded case is an explicit, documented opt-out
+- [x] Server/session creation cannot load an interface file or data file outside the session's allowed roots
+- [x] Config-driven reads and writes (including future remote-source caches from REQ-0009) cannot traverse out of the declared root with `..`, symlink escape, or absolute paths unless that root allows them
+- [x] Errors name the rejected path and the allowed root; they do not fail silently
+- [x] Primitive I/O helpers that remain trusted-caller APIs have a recorded rationale if static analysis still flags them
+- [x] High-severity path-injection alerts are either resolved by confinement CodeQL can see, or dismissed with that recorded rationale
 
 ## Notes
 
@@ -69,3 +69,7 @@ Accepted. CIP-000A accepted as the implementation plan. Status moved to In Progr
 ### 2026-08-19 (CIP-000D cluster A)
 
 Primitive I/O helpers stay trusted-caller APIs. That contract is documented on `lynguine.access.io` and `extract_full_filename` (CIP-000D).
+
+### 2026-12-25
+
+CIP-000A jail verified. CIP-000D re-scan: no open `py/path-injection` alerts; leftovers dismissed with recorded rationale. Status Validated.

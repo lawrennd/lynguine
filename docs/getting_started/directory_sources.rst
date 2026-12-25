@@ -63,6 +63,7 @@ Defaults preserve existing behaviour:
 * Field projection applies to **mapping-valued** readers. Non-mapping
   payloads warn and yield nulls for the listed fields.
 * Path confinement (allowed roots) still applies to every matched path.
+  See :doc:`path_confinement`.
 * ``payload_field`` (CIP-0036) wraps a file whose top level is a list as
   ``{payload_field: list}``, so the file is one row whose named cell
   holds the list. Mapping payloads are unchanged. Without

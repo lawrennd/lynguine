@@ -2,8 +2,8 @@
 id: "REQ-0004"
 title: "Secure Credential Management"
 created: "2026-01-03"
-last_updated: "2026-10-30"
-status: "In Progress"
+last_updated: "2026-12-25"
+status: "Validated"
 priority: "High"
 owner: "lawrennd"
 stakeholders: "Security team, Users, Compliance officers"
@@ -44,7 +44,7 @@ The system must securely store, access, and manage sensitive credentials (API ke
 - [x] End-to-end encryption (AES with PBKDF2HMAC key derivation)
 - [x] Access control with RBAC policies
 - [x] Comprehensive audit logging
-- [ ] Automatic credential sanitization in logs and errors (gap: CodeQL 2026-08-13; CIP-000B)
+- [x] Automatic credential sanitization in logs and errors (CIP-000B; CodeQL alerts 3–19 fixed 2026-12-25)
 - [x] Users can unlock encrypted storage without putting the master key in the process environment (OS keyring via CIP-0026)
 - [x] Users can store and list named credentials from a CLI without a Python REPL (CIP-0026)
 - [x] Migration tools for legacy credentials
@@ -97,8 +97,8 @@ The system must securely store, access, and manage sensitive credentials (API ke
 ## Related
 
 - CIP: [CIP-0005](../cip/cip0005.md) (Closed)
-- CIP: [CIP-000B](../cip/cip000B.md) (In Progress) — remaining log/audit sanitization
-- CIP: [CIP-0026](../cip/cip0026.md) (Implemented) — OS keyring for the master key, persistent writes, CLI
+- CIP: [CIP-000B](../cip/cip000B.md) (Closed) — log/audit sanitization
+- CIP: [CIP-0026](../cip/cip0026.md) (Closed) — OS keyring for the master key, persistent writes, CLI
 - Backlog Items:
   - `2025-12-03_document-secure-credential-usage.md` (Completed)
   - `2025-12-22_os-keychain-master-key-storage.md` (High — promoted under CIP-0026)
@@ -111,9 +111,13 @@ The system must securely store, access, and manage sensitive credentials (API ke
 - [x] Not Started
 - [x] In Progress
 - [x] Implemented
-- [ ] Validated
+- [x] Validated
 
 ## Progress Updates
+
+### 2026-12-25
+
+CIP-000B verified: CodeQL alerts 3–19 fixed; audit JSON and security logs fingerprint credential identifiers. CIP-0026 already Closed. Status Validated. Caller-facing exception messages still include the identifier the caller passed; secret values stay sanitized.
 
 ### 2026-10-30
 

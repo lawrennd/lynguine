@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-08-19"
 id: "000A"
-last_updated: "2026-10-24"
-status: "In Progress"
-compressed: false
+last_updated: "2026-12-25"
+status: "Closed"
+compressed: true
 related_requirements: ["000A", "0002", "0009"]
 related_cips: ["0008", "0009", "000D"]
 tags:
@@ -26,8 +26,8 @@ title: "Explicit path confinement in the access flow"
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Implemented - Work complete, awaiting verification (2026-12-25)
+- [x] Closed - Verified and complete (2026-12-25)
 - [ ] Rejected - Will not be implemented (add reason, use superseded_by if replaced)
 - [ ] Deferred - Postponed (use blocked_by field to indicate blocker)
 
@@ -180,7 +180,7 @@ GitHub's `py/path-injection` query treats a realpath-plus-prefix check as a sani
 - [x] SessionManager confinement
 - [x] Access-stage configured path confinement
 - [x] Inherit extends allowed_roots with inherit.directory and unions parent roots; YAML cannot enlarge the jail; inherited filename specs bind relative directories to inherit.directory
-- [ ] CodeQL re-check and recorded dismissals — moved to [CIP-000D](cip000D.md)
+- [x] CodeQL re-check and recorded dismissals — completed in [CIP-000D](cip000D.md) (2026-12-25)
 - [x] Release-note note on absolute paths outside the interface directory — [CHANGELOG.md](../CHANGELOG.md) 0.1.2 Breaking
 
 ## References
@@ -223,3 +223,16 @@ them against the child. HTTP/`from_cwd_file` inherit outside CWD still
 PathEscapes. Release notes for 0.1.2 record the absolute-path
 `PathEscapeError` behaviour in `CHANGELOG.md`. CIP remains In Progress
 (CodeQL dismissals on 000D).
+
+### 2026-12-25
+
+Verified: `resolve_under_roots`, `Interface.from_file` / `from_cwd_file`,
+session confinement, and access-stage `confine_configured_path` with
+`test_access_paths.py`, `test_config_interface.py`, and
+`test_server_http_confinement.py`. HTTP handlers do not call `from_file`.
+CIP-000D recorded leftover `py/path-injection` dismissals. Closed.
+REQ-000A marked Validated. Formal `allowed_roots` docs stay for compression.
+
+### 2026-12-25 (compression)
+
+Compressed into `docs/getting_started/path_confinement.rst`.

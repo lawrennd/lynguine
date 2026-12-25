@@ -9,6 +9,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Optional `remote:` materialise before local read** ([CIP-0009](cip/cip0009.md)).
+  An interface item can fetch a URL, clone a Git repository, or expand a
+  `data_resources` catalogue into a local cache, then read with the existing
+  `type:`. A filename that looks like a URL is not fetched. Directory
+  discovery keeps CIP-000F `source:` lists. Live readers (`gsheet`, CIP-0019
+  plugins) stay readers. See the getting-started page for remote materialise.
 - **`store_args` reads a column of a declared store** ([CIP-0031](cip/cip0031.md)).
   A compute entry can pass `quotes: {store: phrases, column: quote}` and receive
   a list from that sidecar. Optional `align` reindexes to another store;
@@ -96,6 +102,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   by the caller passing it in `allowed_roots`; YAML cannot enlarge the path jail.
 - `markdown2html` (and Liquid `markdownify`) enable Python-Markdown's
   `tables` extension so GitHub-style pipe tables render as HTML.
+
+### Documentation
+
+- Getting-started pages for `remote:` materialise and path confinement,
+  compressed from CIP-0009, CIP-000A, and CIP-000D.
+- Credential docs record CIP-000B identifier fingerprints in logs and
+  `audit.log`.
 
 ## [0.1.2] — 2026-10-24
 

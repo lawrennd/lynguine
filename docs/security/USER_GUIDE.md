@@ -713,10 +713,15 @@ except AccessDeniedError as e:
 
 ### Audit Logging
 
-Track all credential access for compliance:
+Track all credential access for compliance. Security-module logs and
+`~/.lynguine/audit.log` store a fingerprint of the credential identifier
+(`id:` plus a truncated digest), not the raw key (CIP-000B). Secret
+values stay out of those files. In-memory `AuditEvent.credential_key`
+remains the raw key for access-control decisions.
 
 ```python
 from lynguine.security import get_access_controller
+from lynguine.security.secure_logging import redact_credential_identifier
 
 controller = get_access_controller()
 
@@ -728,7 +733,8 @@ events = controller.audit_logger.query_events(
 )
 
 for event in events:
-    print(f"{event.timestamp}: {event.event_type} - {event.credential_key} by {event.user}")
+    fingerprint = redact_credential_identifier(event.credential_key)
+    print(f"{event.timestamp}: {event.event_type} - {fingerprint} by {event.user}")
 ```
 
 ### Credential Rotation

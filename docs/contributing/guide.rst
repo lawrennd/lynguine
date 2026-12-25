@@ -32,7 +32,19 @@ Where to look
 - :doc:`setup` — uv development install
 - :doc:`testing` — running the test suite
 - :doc:`style_guide` — Ruff and PEP 8
+- :doc:`../getting_started/path_confinement` — allowed roots and trusted-caller I/O
 - GitHub issues: https://github.com/lawrennd/lynguine/issues
+
+CodeQL path-injection alerts
+----------------------------
+
+GitHub CodeQL ``py/path-injection`` does not treat
+``resolve_under_roots`` as a sanitizer. Flow boundaries still confine
+configured names (CIP-000A). Primitive ``open()`` helpers stay
+trusted-caller APIs. Remaining alerts of that rule are dismissed with
+the rationale recorded in CIP-000D. New HTTP handlers load interfaces
+with ``Interface.from_cwd_file`` and leave unbounded session loads on
+``create_session_unbounded``.
 
 Git commit messages
 -------------------

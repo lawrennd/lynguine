@@ -22,7 +22,24 @@ Minimal example
 
    google_oauth: ${credential:GOOGLE_SHEETS}
 
-The same key is what ``lynguine.security.get_credential`` looks up. Log lines fingerprint identifiers rather than printing them (CIP-000B).
+The same key is what ``lynguine.security.get_credential`` looks up.
+
+Logs and the audit file (CIP-000B)
+----------------------------------
+
+Secret **values** stay out of logs: ``SanitizingFormatter`` redacts
+password-like patterns, and ``lynguine.log.Logger`` attaches that
+formatter by default.
+
+Credential **identifiers** (the key names, such as ``GOOGLE_SHEETS``)
+are fingerprinted with ``redact_credential_identifier`` before they
+appear in security-module logs or in ``~/.lynguine/audit.log``. The
+stored form is ``id:`` plus a truncated PBKDF2 hex digest. The raw key
+stays in memory for access-control decisions. Anyone grepping
+``audit.log`` for a raw credential name needs the fingerprint instead.
+
+Caller-facing exception messages can still name the identifier the
+caller passed. Those strings are not secret values.
 
 Further reading
 ---------------

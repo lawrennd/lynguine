@@ -1,10 +1,10 @@
 ---
 id: "0009"
 title: "Config-driven remote data access before local read"
-status: "In Progress"
+status: "Validated"
 priority: "High"
 created: "2026-08-18"
-last_updated: "2026-11-06"
+last_updated: "2026-12-25"
 related_tenets:
 - explicit-infrastructure
 - flow-based-processing
@@ -73,3 +73,7 @@ Progress note recovered onto `main`; requirement unchanged (Proposed). Directory
 ### 2026-11-06
 
 CIP-0009 Accepted then implemented on worktree: `remote:` materialise wired through `from_flow`. Acceptance criteria checked; validate before marking Validated.
+
+### 2026-12-25
+
+CIP-0009 verified and closed. `test_access_download.py` covers the acceptance criteria. lynguine#20 closed. Status Validated.

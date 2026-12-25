@@ -104,9 +104,10 @@ Logging
 .. code-block:: python
 
    from lynguine.security import (
-       SecureLogger,            # Secure logging wrapper
-       SanitizingFormatter,     # Log sanitization
-       SecureExceptionHandler,  # Exception sanitization
+       SecureLogger,                    # Secure logging wrapper
+       SanitizingFormatter,             # Log sanitization
+       SecureExceptionHandler,          # Exception sanitization
+       redact_credential_identifier,    # Identifier fingerprint (CIP-000B)
    )
 
 Migration

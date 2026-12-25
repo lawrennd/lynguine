@@ -28,4 +28,13 @@ Download Module
 .. automodule:: lynguine.access.download
    :members:
    :undoc-members:
-   :show-inheritance: 
+   :show-inheritance:
+
+Path confinement (CIP-000A)
+---------------------------
+
+.. automodule:: lynguine.access.paths
+   :members:
+   :undoc-members:
+   :show-inheritance:
+ 
