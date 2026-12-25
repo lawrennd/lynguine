@@ -3,9 +3,9 @@ id: "2026-12-21_yaml-prep-sha256-dtype-parse"
 title: "YAML save fails when a value is a sha256 starting with 08 (pandas 3 dtype parse)"
 class: 1
 owner: "Neil D. Lawrence"
-status: "Analysed"
+status: "Closed"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-25"
 incident_date: "2026-12-21"
 spawned_cips: ["0023"]
 spawned_backlog:
@@ -170,4 +170,4 @@ declared pandas range, exposing that assumption.
 - [x] Missing/incorrect traceability artifacts identified
 - [x] Follow-up outputs listed with owners (and created)
 - [x] CoE status updated to Analysed once outputs are created
-- [ ] CoE status updated to Closed once outputs are implemented
+- [x] CoE status updated to Closed once outputs are implemented (CIP-0023 Closed 2026-12-25)

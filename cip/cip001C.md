@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-11-22"
 id: "001C"
-last_updated: "2026-11-22"
-status: "Implemented"
-compressed: false
+last_updated: "2026-12-25"
+status: "Closed"
+compressed: true
 effort: small
 priority: medium
 related_requirements: ["0002"]
@@ -31,7 +31,7 @@ title: "Opt-in case-insensitive join keys on hstack / additional"
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
 - [x] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Closed - Verified and complete (2026-12-25)
 - [ ] Rejected - Will not be implemented
 - [ ] Deferred - Postponed
 
@@ -197,7 +197,7 @@ Informs tenets: **explicit-infrastructure**, **authoritative-store-and-views** (
 - [x] `additional` path verified / wired if separate (flow `additional` / list inputs become `hstack` via `read_data` → `read_hstack`)
 - [x] Unit tests (default, opt-in, collision policy)
 - [x] Stacking docs updated
-- [ ] Close backlog `2026-11-22_join-case-sensitive-flag` after review
+- [x] Close backlog `2026-11-22_join-case-sensitive-flag` after review (CIP Closed 2026-12-25; stacking docs already cover `normalize: casefold`)
 
 ## References
 
