@@ -56,6 +56,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **pandas 2.3 and 3.x are both supported** ([CIP-0023](cip/cip0023.md)). The
+  dependency range is `pandas>=2.3.0,<4`, and the lockfile resolves pandas
+  3.1.2. Undeclared string columns in the store stay `object`, and missing
+  cells stay `None`, on both pandas versions. Callers that build a plain
+  `DataFrame` under pandas 3 and then pass it into lynguine will see those
+  columns normalised on entry.
 - **Grain-changing `inherit` without `along:` and mismatched child `input` grains now raise `ValueError`** ([CIP-0028](cip/cip0028.md)). Inheriting a parent whose `output` changes grain (`explode`, `pack`, singleton `select`, or a different `index`) requires `inherit.along` or `ignore: [output]`; non-writable parents also detach `pack`, `cache`, `series_cache`, `parameter_cache`, `global_cache`, `writedata`, and `writeseries` (plus `compute` when `along` is set or `output` is ignored) so child saves never overwrite parent stores.
 - **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
 

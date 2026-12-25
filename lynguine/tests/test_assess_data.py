@@ -415,14 +415,15 @@ def create_sample_dataframes():
 def test_dtypes_with_consistent_columns():
     data = create_sample_dataframes()
     custom_df = lynguine.assess.data.CustomDataFrame(data["df1"])
-    expected_dtypes = pd.Series({'A': np.dtype('int64'), 'B': np.dtype('object')})
-    diff = DeepDiff(custom_df.dtypes, expected_dtypes)
-    assert not diff, "The df dtypes don't match expectations"
+    # CIP-0023: undeclared string columns in the store are object, independent
+    # of whether pandas inferred object or StringDtype on construction.
+    assert custom_df.dtypes["A"] == np.dtype("int64")
+    assert custom_df.dtypes["B"] == object
+    assert list(custom_df.to_pandas()["B"]) == ["x", "y", "z"]
 
     custom_df = lynguine.assess.data.CustomDataFrame(data["df2"])
-    expected_dtypes = pd.Series({'B': np.dtype('float64'), 'C': np.dtype('bool')})
-    diff = DeepDiff(custom_df.dtypes, expected_dtypes)
-    assert not diff, "The df dtypes don't match expectations"
+    assert custom_df.dtypes["B"] == np.dtype("float64")
+    assert custom_df.dtypes["C"] == np.dtype("bool")
 
 
 def test_dtypes_with_empty_dataframe():

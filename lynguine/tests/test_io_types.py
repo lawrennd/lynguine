@@ -8,6 +8,7 @@ import pytest
 from pandas.testing import assert_frame_equal
 
 from lynguine.access.io import read_data, write_data
+from lynguine.util.dataframe import to_store_dtypes
 from lynguine.access.io_types import (
     MissingIOCredentialError,
     PluginImportError,
@@ -77,7 +78,9 @@ def test_read_data_dispatches_registered_type(empty_io_registry):
     df, details = read_data(
         {"type": "memtable", "rows": [{"id": 2, "title": "beta"}]}
     )
-    assert_frame_equal(df, pd.DataFrame([{"id": 2, "title": "beta"}]))
+    assert_frame_equal(
+        df, to_store_dtypes(pd.DataFrame([{"id": 2, "title": "beta"}]))
+    )
     assert details["type"] == "memtable"
 
 

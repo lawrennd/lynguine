@@ -148,9 +148,9 @@ declared pandas range, exposing that assumption.
 
 ### CIPs
 
-- [ ] Support pandas 3 and relax the pin rather than realign `py311` to
+- [x] Support pandas 3 and relax the pin rather than realign `py311` to
       pandas 2 (decided 2026-12-21) — owner: Neil D. Lawrence —
-      `cip/cip0023.md` (Accepted)
+      `cip/cip0023.md` (Implemented 2026-12-25)
 
 ### Validation tripwires
 
