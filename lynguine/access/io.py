@@ -3173,6 +3173,37 @@ def finalize_data(
     return df, interface
 
 
+def _propagate_path_context(parent_details, child_specs):
+    """Carry ``base_directory`` and confinement onto a nested specification.
+
+    ``base_directory`` is inherited only when absent on ``child_specs`` so an
+    ``inherit``-bound directory on the child is kept. Confinement keys on
+    ``parent_details`` always govern the child so a nested specification
+    cannot widen the allowed roots.
+    """
+    if not isinstance(parent_details, dict) or not isinstance(child_specs, dict):
+        return child_specs
+    has_confinement = (
+        "allowed_roots" in parent_details or "unbounded_paths" in parent_details
+    )
+    needs_base = (
+        "base_directory" in parent_details and "base_directory" not in child_specs
+    )
+    if not has_confinement and not needs_base:
+        return child_specs
+    merged = dict(child_specs)
+    if needs_base:
+        merged["base_directory"] = parent_details["base_directory"]
+    if has_confinement:
+        merged.pop("allowed_roots", None)
+        merged.pop("unbounded_paths", None)
+        if parent_details.get("unbounded_paths"):
+            merged["unbounded_paths"] = True
+        elif "allowed_roots" in parent_details:
+            merged["allowed_roots"] = parent_details["allowed_roots"]
+    return merged
+
+
 def read_hstack(details):
     """
     Read data from a horizontal stack of data sources.
@@ -3203,7 +3234,7 @@ def read_hstack(details):
     # Iterate over each data source in the details
     for specs in details['specifications']:
         # Read each DataFrame using the read_data function
-        df, _ = read_data(specs)        
+        df, _ = read_data(_propagate_path_context(details, specs))        
         dfs.append(df)
 
         # Set default values if not provided in specs
@@ -3499,7 +3530,7 @@ def read_stack(details):
     # Iterate over each data source in the details
     for specs in details['specifications']:
         # Read each DataFrame using the read_data function
-        df, _ = read_data(specs)
+        df, _ = read_data(_propagate_path_context(details, specs))
         
         # Verify we have a DataFrame with exactly one row
         if not isinstance(df, pd.DataFrame):
@@ -3536,7 +3567,7 @@ def read_vstack(details):
 
     dfs = []
     for specs in details['specifications']:
-        df, _ = read_data(specs)
+        df, _ = read_data(_propagate_path_context(details, specs))
         dfs.append(df)
 
     if not dfs:
@@ -3567,7 +3598,9 @@ def read_series(details):
     if "index" not in details:
         raise ValueError('Field "index" missing in data source details for read_series.')
     
-    df, _ = read_data(details=details["specifications"])
+    df, _ = read_data(
+        details=_propagate_path_context(details, details["specifications"])
+    )
 
     df.set_index(details["index"], inplace=True)
     unique_index = df.index.unique()
@@ -3996,7 +4029,7 @@ def read_wide_flatten(details):
         raise ValueError('Details must include "specifications".')
 
     specs = details["specifications"]
-    df, _ = read_data(details=specs)
+    df, _ = read_data(details=_propagate_path_context(details, specs))
 
     # Tall identity (Phase 3 / REQ-000C): nested index column, not outer index.
     tall_col = _nested_tall_index_column(specs)

@@ -319,3 +319,301 @@ def test_paths_inside_allowed_roots_are_read(tmp_path, pq):
     }
     df, _ = io.read_data(details)
     assert list(df["x"]) == [1]
+
+
+# --- Study-shaped variant-gather flow (CIP-0037) ----------------------------
+
+import yaml
+
+from lynguine.assess.compute import Compute
+from lynguine.assess.data import CustomDataFrame
+from lynguine.config.interface import Interface
+
+PROJECTED_CODEBOOK_COLUMNS = [
+    "concern_centroids",
+    "benefit_centroids",
+    "concern_labels",
+    "benefit_labels",
+]
+
+
+def _study_codebook_frame(scale, concern_labels, benefit_labels):
+    """One-row codebook with vector-array centroids and heavy unprojected columns."""
+    concern_vecs = [
+        np.arange(4, dtype=float) * scale + idx for idx in range(len(concern_labels))
+    ]
+    benefit_vecs = [
+        np.ones(4, dtype=float) * (scale + idx) for idx in range(len(benefit_labels))
+    ]
+    return pd.DataFrame(
+        {
+            "concern_centroids": [concern_vecs],
+            "benefit_centroids": [benefit_vecs],
+            "concern_labels": [list(concern_labels)],
+            "benefit_labels": [list(benefit_labels)],
+            "concern_assignments": [np.zeros(200, dtype=int)],
+            "vq_spec": ["vq-spec-" * 500],
+        }
+    )
+
+
+def _write_study_tree(root):
+    """Write primary + two variant branches under ``root`` plus distractors."""
+    branches = {
+        ".": (
+            root / "_data" / "corpus",
+            1.0,
+            ["privacy", "trust", "cost"],
+            ["speed", "clarity"],
+        ),
+        "k60/_data/corpus": (
+            root / "_variants" / "k60" / "_data" / "corpus",
+            10.0,
+            ["privacy", "governance"],
+            ["speed"],
+        ),
+        "k90/_data/corpus": (
+            root / "_variants" / "k90" / "_data" / "corpus",
+            20.0,
+            ["privacy", "trust", "cost", "safety"],
+            ["speed", "clarity", "reach"],
+        ),
+    }
+    for _, (corpus_dir, scale, concerns, benefits) in branches.items():
+        _write(
+            corpus_dir / "codebook.parquet",
+            _study_codebook_frame(scale, concerns, benefits),
+        )
+    # Distractors that the two source globs must ignore.
+    _write(root / "_data" / "corpus" / "phrases.parquet", pd.DataFrame({"x": [1]}))
+    _write(
+        root / "_variants" / "draft" / "_data" / "corpus" / "notes.parquet",
+        pd.DataFrame({"x": [2]}),
+    )
+    return branches
+
+
+def _branch_name(source_directory):
+    return "primary" if source_directory == "." else source_directory.split("/")[0]
+
+
+def test_variant_gather_interface_flow(tmp_path, pq, mocker):
+    branches = _write_study_tree(tmp_path)
+    flow = {
+        "input": {
+            "type": "parquet_directory",
+            "index": "sourceDirectory",
+            "source": [
+                {
+                    "directory": "_data/corpus",
+                    "glob": "codebook.parquet",
+                    "columns": PROJECTED_CODEBOOK_COLUMNS,
+                },
+                {
+                    "directory": "_variants",
+                    "glob": "*/_data/corpus/codebook.parquet",
+                    "columns": PROJECTED_CODEBOOK_COLUMNS,
+                },
+            ],
+        }
+    }
+    (tmp_path / "_lynguine.yml").write_text(yaml.safe_dump(flow), encoding="utf-8")
+
+    spy = mocker.spy(pq, "read_table")
+    interface = Interface.from_file(user_file="_lynguine.yml", directory=str(tmp_path))
+    cdf = CustomDataFrame.from_flow(interface)
+
+    # Projection happened at read time on all three files.
+    assert spy.call_count == 3
+    for call in spy.call_args_list:
+        assert call.kwargs["columns"] == PROJECTED_CODEBOOK_COLUMNS
+
+    # One row per branch, indexed by sourceDirectory; primary is distinct.
+    assert cdf.index.name == "sourceDirectory"
+    assert list(cdf.index) == [".", "k60/_data/corpus", "k90/_data/corpus"]
+    assert [_branch_name(d) for d in cdf.index] == ["primary", "k60", "k90"]
+
+    # Unprojected columns never enter the frame.
+    for dropped in ("concern_assignments", "vq_spec"):
+        assert dropped not in cdf.columns
+        assert dropped not in cdf._d["input"].columns
+
+    # Array-valued centroid and label cells survive intact for every branch.
+    for source_dir, (_, scale, concerns, benefits) in branches.items():
+        cdf.set_index(source_dir)
+        c_vecs = cdf.get_value_column("concern_centroids")
+        b_vecs = cdf.get_value_column("benefit_centroids")
+        c_labels = cdf.get_value_column("concern_labels")
+        b_labels = cdf.get_value_column("benefit_labels")
+
+        assert isinstance(c_vecs, np.ndarray) and len(c_vecs) == len(concerns)
+        assert isinstance(c_vecs[0], np.ndarray)
+        np.testing.assert_array_equal(c_vecs[0], np.arange(4, dtype=float) * scale)
+        assert isinstance(b_vecs, np.ndarray) and len(b_vecs) == len(benefits)
+        np.testing.assert_array_equal(b_vecs[0], np.ones(4, dtype=float) * scale)
+        assert isinstance(c_labels, np.ndarray) and list(c_labels) == concerns
+        assert isinstance(b_labels, np.ndarray) and list(b_labels) == benefits
+
+
+def test_variant_gather_exclude_skips_variant_branch(tmp_path, pq):
+    _write_study_tree(tmp_path)
+    _write(
+        tmp_path / "_variants" / "archived" / "_data" / "corpus" / "codebook.parquet",
+        _study_codebook_frame(99.0, ["stale"], ["stale"]),
+    )
+    flow = {
+        "input": {
+            "type": "parquet_directory",
+            "index": "sourceDirectory",
+            "source": [
+                {
+                    "directory": "_data/corpus",
+                    "glob": "codebook.parquet",
+                    "columns": PROJECTED_CODEBOOK_COLUMNS,
+                },
+                {
+                    "directory": "_variants",
+                    "glob": "*/_data/corpus/codebook.parquet",
+                    "exclude": ["archived/**"],
+                    "columns": PROJECTED_CODEBOOK_COLUMNS,
+                },
+            ],
+        }
+    }
+    (tmp_path / "_lynguine.yml").write_text(yaml.safe_dump(flow), encoding="utf-8")
+    interface = Interface.from_file(user_file="_lynguine.yml", directory=str(tmp_path))
+    cdf = CustomDataFrame.from_flow(interface)
+    assert [_branch_name(d) for d in cdf.index] == ["primary", "k60", "k90"]
+
+
+def test_variant_gather_hstack_with_yaml_stores_and_compute(tmp_path, pq, mocker):
+    """Gather codebook.parquet + lenses.yml + multiverse_arms.yml across branches."""
+    branches = _write_study_tree(tmp_path)
+    for idx, (_, (corpus_dir, _, concerns, _)) in enumerate(branches.items(), start=1):
+        (corpus_dir / "lenses.yml").write_text(
+            yaml.safe_dump({"lens_theme": f"theme-{len(concerns)}"}),
+            encoding="utf-8",
+        )
+        (corpus_dir / "multiverse_arms.yml").write_text(
+            yaml.safe_dump([{"arm": f"a{k}"} for k in range(idx)]),
+            encoding="utf-8",
+        )
+
+    flow = {
+        "input": {
+            "type": "hstack",
+            "index": "sourceDirectory",
+            "specifications": [
+                {
+                    "type": "parquet_directory",
+                    "index": "sourceDirectory",
+                    "source": [
+                        {
+                            "directory": "_data/corpus",
+                            "glob": "codebook.parquet",
+                            "columns": PROJECTED_CODEBOOK_COLUMNS,
+                        },
+                        {
+                            "directory": "_variants",
+                            "glob": "*/_data/corpus/codebook.parquet",
+                            "columns": PROJECTED_CODEBOOK_COLUMNS,
+                        },
+                    ],
+                },
+                {
+                    "type": "yaml_directory",
+                    "index": "sourceDirectory",
+                    "source": [
+                        {"directory": "_data/corpus", "glob": "lenses.yml"},
+                        {"directory": "_variants", "glob": "*/_data/corpus/lenses.yml"},
+                    ],
+                },
+                {
+                    "type": "yaml_directory",
+                    "index": "sourceDirectory",
+                    "payload_field": "arms",
+                    "source": [
+                        {"directory": "_data/corpus", "glob": "multiverse_arms.yml"},
+                        {
+                            "directory": "_variants",
+                            "glob": "*/_data/corpus/multiverse_arms.yml",
+                        },
+                    ],
+                },
+            ],
+        },
+        "output": {
+            "type": "yaml",
+            "directory": ".",
+            "filename": "branch_summary.yml",
+            "index": "sourceDirectory",
+            "columns": ["branch", "n_concerns", "n_arms"],
+        },
+        "compute": [
+            {
+                "function": "summarise_branch",
+                "field": ["branch", "n_concerns", "n_arms"],
+                "row_args": {
+                    "source_dir": "sourceDirectory",
+                    "centroids": "concern_centroids",
+                    "arms": "arms",
+                },
+            }
+        ],
+    }
+    (tmp_path / "_lynguine.yml").write_text(yaml.safe_dump(flow), encoding="utf-8")
+
+    interface = Interface.from_file(user_file="_lynguine.yml", directory=str(tmp_path))
+    cdf = CustomDataFrame.from_flow(interface)
+
+    mocker.patch.object(Compute, "load_liquid")
+    mocker.patch.object(Compute, "add_liquid_filters")
+    compute = Compute(interface)
+    mocker.patch.object(
+        compute,
+        "_compute_functions_list",
+        return_value=[
+            {
+                "name": "summarise_branch",
+                "function": lambda source_dir, centroids, arms: (
+                    _branch_name(source_dir),
+                    int(len(centroids)),
+                    len(arms),
+                ),
+                "default_args": {},
+                "context": False,
+            }
+        ],
+    )
+    compute.run_all(cdf, interface)
+    cdf.save_flows()
+
+    saved = yaml.safe_load((tmp_path / "branch_summary.yml").read_text(encoding="utf-8"))
+    by_branch = {row["branch"]: row for row in saved}
+    assert set(by_branch) == {"primary", "k60", "k90"}
+    assert by_branch["primary"]["n_concerns"] == 3 and by_branch["primary"]["n_arms"] == 1
+    assert by_branch["k60"]["n_concerns"] == 2 and by_branch["k60"]["n_arms"] == 2
+    assert by_branch["k90"]["n_concerns"] == 4 and by_branch["k90"]["n_arms"] == 3
+
+
+def test_hstack_propagates_base_directory_and_confinement(tmp_path):
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.yml").write_text("x: 1\n", encoding="utf-8")
+    details = {
+        "type": "hstack",
+        "base_directory": str(stage),
+        "allowed_roots": [str(stage)],
+        "specifications": [
+            {
+                "type": "yaml",
+                "filename": "../outside/secret.yml",
+                "unbounded_paths": True,
+            }
+        ],
+    }
+    with pytest.raises(PathEscapeError):
+        io.read_data(details)
+

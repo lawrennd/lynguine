@@ -1,7 +1,7 @@
 ---
 id: "2026-12-25_cip0037-variant-gather-flow-test"
 title: "parquet_directory: study-shaped flow test and full-suite check"
-status: "Ready"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-25"
 last_updated: "2026-12-25"
@@ -30,12 +30,12 @@ that includes array-valued centroid columns.
 
 ## Acceptance Criteria
 
-- [ ] The read yields one row per branch (primary plus two variants)
-- [ ] `sourceDirectory` recovers each variant name; the primary row is
+- [x] The read yields one row per branch (primary plus two variants)
+- [x] `sourceDirectory` recovers each variant name; the primary row is
       distinct
-- [ ] Array cells are arrays, and unprojected columns are absent
-- [ ] The test skips without `pyarrow`
-- [ ] Full lynguine suite green, including the core (no pyarrow) job
+- [x] Array cells are arrays, and unprojected columns are absent
+- [x] The test skips without `pyarrow`
+- [x] Full lynguine suite green, including the core (no pyarrow) job
 
 ## Implementation Notes
 
@@ -54,3 +54,25 @@ release.
 ### 2026-12-25
 
 Task created with Ready status.
+
+Completed. Added study-shaped flow tests in
+`lynguine/tests/test_parquet_directory_reader.py`:
+
+- `test_variant_gather_interface_flow`: `_data/corpus/codebook.parquet`
+  plus `_variants/{k60,k90}/_data/corpus/codebook.parquet` (and distractors),
+  read via `Interface.from_file` and `CustomDataFrame.from_flow` with
+  `index: sourceDirectory` and projected vector-array centroid columns.
+- `test_variant_gather_exclude_skips_variant_branch`: `exclude` omits an
+  archived variant branch.
+- `test_variant_gather_hstack_with_yaml_stores_and_compute`: joins
+  `parquet_directory` (`codebook.parquet`) with `yaml_directory`
+  (`lenses.yml` and list-valued `multiverse_arms.yml` under `payload_field`),
+  runs a compute step over `sourceDirectory` and the array/list columns, and
+  saves a branch summary YAML.
+- Propagated `base_directory` and confinement onto nested `specifications` in
+  `read_hstack` (and `read_stack`, `read_vstack`, `read_series`,
+  `read_wide_flatten`) so multi-store gather flows resolve relative source
+  directories when invoked from outside the stage directory, and nested specs
+  cannot widen `allowed_roots`.
+- Full suite: 1790 passed, 1 skipped; without `pyarrow`, 28 of 33 tests in
+  `test_parquet_directory_reader.py` skip cleanly and 5 pass.
