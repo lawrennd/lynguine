@@ -433,17 +433,67 @@ def _dataframe_to_arrow_table(df, details, pa):
     if idx_name and idx_name not in frame.columns:
         frame = frame.reset_index()
     list_types = _list_column_arrow_types(frame, details, pa)
+    declared = _declared_parquet_types(details, pa)
     arrays = []
     names = []
     for col in frame.columns:
         names.append(str(col))
-        if col in list_types:
+        if col in declared:
+            arrays.append(_declared_column_to_arrow(frame[col], declared[col], pa))
+        elif col in list_types:
             arrays.append(
                 _numeric_list_array(frame[col].tolist(), list_types[col], pa)
             )
         else:
-            arrays.append(_object_column_to_arrow(frame[col], pa))
+            try:
+                arrays.append(_object_column_to_arrow(frame[col], pa))
+            except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+                raise ValueError(
+                    f'Cannot write column "{col}" to parquet: {exc}. If the '
+                    "column mixes types (for example integers and strings), "
+                    "declare its type in the output details, e.g. "
+                    f'dtypes: [{{field: {col}, type: str_type}}].'
+                ) from exc
     return pa.Table.from_arrays(arrays, names=names)
+
+
+_PARQUET_DTYPES = {
+    "str_type": "string",
+    "int_type": "int64",
+    "float_type": "float64",
+    "bool_type": "bool_",
+}
+
+
+def _declared_parquet_types(details, pa) -> dict:
+    """Arrow types for columns declared under ``dtypes`` (same form as for csv reads)."""
+    declared = {}
+    entries = details.get("dtypes") if isinstance(details, dict) else None
+    for entry in entries or []:
+        name = entry.get("type")
+        if name not in _PARQUET_DTYPES:
+            raise ValueError(
+                f'Unknown dtype "{name}" for field "{entry.get("field")}" in '
+                f"parquet output; expected one of {sorted(_PARQUET_DTYPES)}."
+            )
+        declared[entry["field"]] = getattr(pa, _PARQUET_DTYPES[name])()
+    return declared
+
+
+def _declared_column_to_arrow(series, arrow_type, pa):
+    """Cast a column to its declared type; ``str_type`` stringifies every present cell."""
+    values = series.tolist()
+    if pa.types.is_string(arrow_type):
+        values = [None if _is_missing_cell(v) else str(v) for v in values]
+    else:
+        values = [None if _is_missing_cell(v) else v for v in values]
+    try:
+        return pa.array(values, type=arrow_type)
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+        raise ValueError(
+            f'Cannot write column "{series.name}" to parquet as declared '
+            f"type {arrow_type}: {exc}"
+        ) from exc
 
 
 def _json_cell_default(value):
@@ -1092,6 +1142,10 @@ def read_directory(
     ``directory`` itself are kept. Set ``False`` for descendants-only
     discovery (e.g. nested ``**/_referia.yml`` without the file in ``.``).
 
+    Opt-in ``payload_field`` (source entry or ``details``) wraps a file whose
+    top level is a list as ``{payload_field: list}``, giving one row per file
+    with a list cell that ``explode`` can consume (CIP-0036).
+
     Opt-in ``exclude`` (source entry or ``details``, list of glob strings)
     drops matches whose path relative to the source directory matches any
     pattern after glob / regexp / ``include_start_directory`` (CIP-0018).
@@ -1141,6 +1195,7 @@ def read_directory(
                 fields = source["fields"]
             else:
                 fields = details.get("fields")
+            payload_field = source.get("payload_field", details.get("payload_field"))
             globname = os.path.join(
                 directory,
                 glob_text,
@@ -1196,20 +1251,20 @@ def read_directory(
                     confine_configured_path(filename, details)
                     for filename in addfiles
                 ]
-                batches.append((confined, fields, directory))
+                batches.append((confined, fields, directory, payload_field))
         if len(batches) == 0:
             log.warning(f'No files in "{sources}".')
     else:
         log.warning(f'No source in "{details}".')
 
-    all_files = [filename for files, _fields, _directory in batches for filename in files]
+    all_files = [filename for files, _fields, _directory, _payload_field in batches for filename in files]
     if len(all_files) != len(set(all_files)):
         errmsg = "There are repeated files listed in the file list."
         log.error(errmsg)
         raise ValueError(errmsg)
 
     frames = []
-    for filelist, fields, directory in batches:
+    for filelist, fields, directory, payload_field in batches:
         frames.append(
             read_files(
                 filelist,
@@ -1218,6 +1273,7 @@ def read_directory(
                 filereader_args,
                 fields=fields,
                 source_directory=directory,
+                payload_field=payload_field,
             )
         )
     if not frames:
@@ -1257,6 +1313,27 @@ def _project_mapping_fields(payload, fields, filename):
     return {key: payload.get(key) for key in fields}
 
 
+def _wrap_list_payload(payload, payload_field, filename):
+    """Wrap a list-valued file payload as ``{payload_field: payload}`` (CIP-0036).
+
+    Mapping payloads are returned unchanged. A list without ``payload_field``,
+    and any other payload type, raises ``ValueError`` naming the file.
+    """
+    if isinstance(payload, dict):
+        return payload
+    if isinstance(payload, list):
+        if not payload_field:
+            raise ValueError(
+                f'File "{filename}" holds a list; set payload_field on the source '
+                "to name the column that will hold it."
+            )
+        return {payload_field: payload}
+    raise ValueError(
+        f'File "{filename}" holds a {type(payload).__name__}, not a mapping'
+        + (" or a list." if payload_field else ".")
+    )
+
+
 def read_files(
     filelist,
     store_fields=None,
@@ -1264,6 +1341,7 @@ def read_files(
     filereader_args=None,
     fields=None,
     source_directory=None,
+    payload_field=None,
 ):
     """
     Read files from a given list.
@@ -1288,6 +1366,10 @@ def read_files(
     :param source_directory: Glob root used to compute ``sourceDirectory``
         relative to the catalog, not cwd (CIP-0018).
     :type source_directory: str or None
+    :param payload_field: Column that holds a list-valued file payload; the list
+        is wrapped as ``{payload_field: list}`` before ``fields`` projection and
+        path stamping (CIP-0036).
+    :type payload_field: str or None
     :return: The data read from the files.
     :rtype: pandas.DataFrame
     """
@@ -1319,6 +1401,8 @@ def read_files(
             payload = current_reader(filename)
         else:
             payload = current_reader(filename, **filereader_args)
+        if payload_field is not None or isinstance(payload, list):
+            payload = _wrap_list_payload(payload, payload_field, filename)
         if fields is not None:
             payload = _project_mapping_fields(payload, fields, filename)
         data.append(payload)
@@ -2488,6 +2572,11 @@ def write_parquet(df, details):
 
     Requires ``lynguine[parquet]``. Default codec is snappy; set
     ``compress: zstd`` (or gzip/brotli/lz4/none) to override.
+
+    ``dtypes: [{field: volume, type: str_type}]`` fixes a column's stored
+    type (``str_type``, ``int_type``, ``float_type`` or ``bool_type``).
+    Without it, pyarrow infers the type from the values, and an object column
+    that mixes, say, ``362`` and ``"R16"`` cannot be written.
     """
     pa, pq = _import_pyarrow()
     filename = extract_full_filename(details)
