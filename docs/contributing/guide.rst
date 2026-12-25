@@ -29,7 +29,7 @@ The review may still ask for design, tests, or documentation before merge.
 Where to look
 -------------
 
-- :doc:`setup` — Poetry development install
+- :doc:`setup` — uv development install
 - :doc:`testing` — running the test suite
 - :doc:`style_guide` — Ruff and PEP 8
 - GitHub issues: https://github.com/lawrennd/lynguine/issues

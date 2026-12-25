@@ -1,10 +1,10 @@
 ---
 id: "2026-11-22_join-case-sensitive-flag"
 title: "Opt-in case-insensitive join keys (default case-sensitive)"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2026-11-22"
-last_updated: "2026-11-22"
+last_updated: "2026-12-25"
 category: "features"
 related_cips: ["001C"]
 owner: "Neil D. Lawrence"
@@ -79,3 +79,7 @@ Linked to CIP-001C; canonical API locked as `normalize: casefold` (extensible no
 CIP-001C Accepted → In Progress on branch `cip001C-join-normalize-casefold`. Task → In Progress.
 
 Scrubbed real identifier examples from this task and CIP-001C (fictional `abc123` / `ABC123` only).
+
+### 2026-12-25
+
+CIP-001C Closed. Stacking docs already describe `normalize: casefold`. Task marked Completed.

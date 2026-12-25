@@ -37,3 +37,5 @@ Exploring further
 * :doc:`column_management` — adding and typing columns
 * :doc:`stacking` — ``hstack`` / ``vstack``
 * :doc:`directory_sources` — one row per file
+* :doc:`explode_pack` — explode lists to rows and pack columns
+* :doc:`store_loading` — YAML, gzip, parquet, and store dtypes

@@ -31,6 +31,7 @@ Getting Started
    getting_started/column_management
    getting_started/stacking
    getting_started/directory_sources
+   getting_started/explode_pack
    getting_started/wide_flatten
    getting_started/store_loading
    getting_started/io_plugins
