@@ -1,3 +1,4 @@
+import contextlib
 import os
 import datetime
 import hashlib
@@ -764,7 +765,7 @@ class Compute():
         """
 
         found_function = False
-        for list_function in self._compute_functions_list():
+        for list_function in self._function_list():
             if list_function["name"] == function:
                 found_function = True
                 break
@@ -808,7 +809,7 @@ class Compute():
         :rtype: function
         :raises ValueError: If the specified function is not found in the list of available functions.
         """
-        list_function = next((f for f in self._compute_functions_list() if f["name"] == function), None)
+        list_function = next((f for f in self._function_list() if f["name"] == function), None)
         if not list_function:
             from .select import missing_component_hint
 
@@ -1005,11 +1006,12 @@ class Compute():
 
         self.on_error_notices = []
 
-        for compute in computes:
-            compute_plan = self.plan(data, compute)
-            if compute_plan is None:
-                continue
-            self.apply(data, compute_plan, self.call(compute_plan))
+        with self.function_list_scope():
+            for compute in computes:
+                compute_plan = self.plan(data, compute)
+                if compute_plan is None:
+                    continue
+                self.apply(data, compute_plan, self.call(compute_plan))
 
     def plan(self, data: "CustomDataFrame", compute: dict) -> "ComputePlan | None":
         """Read the focused row and decide what one compute entry should do (CIP-0034).
@@ -1387,22 +1389,23 @@ class Compute():
 
         current_index = data.get_index()
         self.logger.debug(f"Current index is {current_index}.")
-        for index in data.index:
-            self.logger.debug(f"Running all computations for index {index}.")
-            data.set_index(index)
-            if pre or post:
-                ops = []
-                if pre:
-                    ops.extend(self._computes.get("precompute") or [])
-                ops.extend(self._computes.get("compute") or [])
-                if post:
-                    ops.extend(self._computes.get("postcompute") or [])
-                if ops:
-                    self.run(data, {"compute": ops})
-            elif interface is not None:
-                self.run(data, interface)
-            else:
-                self.run_pipeline(data)
+        with self.function_list_scope():
+            for index in data.index:
+                self.logger.debug(f"Running all computations for index {index}.")
+                data.set_index(index)
+                if pre or post:
+                    ops = []
+                    if pre:
+                        ops.extend(self._computes.get("precompute") or [])
+                    ops.extend(self._computes.get("compute") or [])
+                    if post:
+                        ops.extend(self._computes.get("postcompute") or [])
+                    if ops:
+                        self.run(data, {"compute": ops})
+                elif interface is not None:
+                    self.run(data, interface)
+                else:
+                    self.run_pipeline(data)
 
         self.logger.debug(f"Resetting index to {current_index}.")
         data.set_index(current_index)
@@ -1571,6 +1574,34 @@ class Compute():
                     if entry["name"] not in seen:
                         combined.append(entry)
         return combined
+
+    @contextlib.contextmanager
+    def function_list_scope(self):
+        """Resolve the compute registry once for the duration of the block (issue #145).
+
+        ``_compute_functions_list`` rebuilds the registry on every call —
+        access entries, vongole-admitted entries and candidate wrappers — and
+        ``prep`` needs it twice per entry per row. Inside this scope ``gcf_``
+        and ``gca_`` read one snapshot instead. ``run`` and ``run_all`` open
+        the scope themselves; nested scopes reuse the outer snapshot.
+        Functions registered while the scope is open are not seen until it
+        closes.
+        """
+        if self.__dict__.get("_function_list_snapshot") is not None:
+            yield
+            return
+        self._function_list_snapshot = self._compute_functions_list()
+        try:
+            yield
+        finally:
+            self._function_list_snapshot = None
+
+    def _function_list(self) -> list[dict]:
+        """Registry snapshot when ``function_list_scope`` is open, else a fresh build."""
+        snapshot = self.__dict__.get("_function_list_snapshot")
+        if snapshot is not None:
+            return snapshot
+        return self._compute_functions_list()
     
     def filter(self, data : "CustomDataFrame", interface : Interface) -> None:
         """
