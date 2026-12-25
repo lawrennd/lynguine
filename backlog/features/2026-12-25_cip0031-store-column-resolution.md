@@ -1,7 +1,7 @@
 ---
 id: "2026-12-25_cip0031-store-column-resolution"
 title: "store_args: resolve a declared store column (lookup, confinement, cache, align, default)"
-status: "Ready"
+status: "Completed"
 priority: "High"
 created: "2026-12-25"
 last_updated: "2026-12-25"
@@ -29,9 +29,8 @@ spec (`{store, column, align?, default?}`) into a plain Python `list`.
   at construction.
 - Add a helper (in `lynguine/assess/compute.py`, or
   `lynguine/access/stores.py` if it grows) that recognises store mappings:
-  top-level interface keys with `type` and `filename` or
-  `filenames`/`glob`. Keep it consistent with vongole's
-  `named_store_status`.
+  top-level interface keys with `type` and `filename`. Directory stores
+  (`source`) are recognised and refused by name.
 - Lookup: `store` must name a declared store. Unknown names, and `input`,
   `output` and `data`, raise `ValueError` listing the declared stores.
 - Read through `lynguine.access.io.read_data` with `directory` resolved
@@ -46,17 +45,17 @@ spec (`{store, column, align?, default?}`) into a plain Python `list`.
 
 ## Acceptance Criteria
 
-- [ ] Tmp-dir interface with `input`, a `phrases` YAML store and a `grounds`
+- [x] Tmp-dir interface with `input`, a `phrases` YAML store and a `grounds`
       parquet store
-- [ ] Column read returns a list in store order
-- [ ] Index name as `column` returns index values
-- [ ] `align` reorders and fills `None` for missing rows; mismatched index
+- [x] Column read returns a list in store order
+- [x] Index name as `column` returns index values
+- [x] `align` reorders and fills `None` for missing rows; mismatched index
       names raise
-- [ ] Missing file gives `default`; missing column raises `ValueError`
-- [ ] Unknown store and `store: input` raise `ValueError` listing declared
+- [x] Missing file gives `default`; missing column raises `ValueError`
+- [x] Unknown store and `store: input` raise `ValueError` listing declared
       stores
-- [ ] A store path outside the interface directory is refused (REQ-000A)
-- [ ] Cache: a second call does not re-read; touching the file does
+- [x] A store path outside the interface directory is refused (REQ-000A)
+- [x] Cache: a second call does not re-read; touching the file does
 
 ## Implementation Notes
 
@@ -75,3 +74,16 @@ See CIP-0031 *Resolution rules* 1–5.
 ### 2026-12-25
 
 Task created with Ready status.
+
+Completed.
+
+Implemented `STORE_ARGS_RESERVED`, `_is_store_spec`,
+`Compute._declared_store_names`, `_store_details`, `_read_store` and
+`_store_column` in `lynguine/assess/compute.py`, with 23 tests in
+`lynguine/tests/test_cip0031_store_args.py`. Full suite passes.
+
+Deviation from the CIP text: lynguine has no `filenames`/`glob` store
+keys, so only single-file stores (`type` + `filename`) are readable;
+directory stores raise a named error. CIP-0031 updated to match.
+`_read_store` returns the resolved path, for the memo key in
+`2026-12-25_cip0031-store-args-wiring`.
