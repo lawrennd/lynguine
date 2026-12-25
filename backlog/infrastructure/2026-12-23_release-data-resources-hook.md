@@ -1,10 +1,10 @@
 ---
 id: "2026-12-23_release-data-resources-hook"
 title: "Release lynguine with the data_resources hook"
-status: "Proposed"
+status: "In Progress"
 priority: "High"
 created: "2026-12-23"
-last_updated: "2026-12-23"
+last_updated: "2026-12-25"
 category: "infrastructure"
 related_cips: ["0009"]
 owner: "Neil D. Lawrence"
@@ -28,8 +28,8 @@ pods needs a published version before it can depend on lynguine.
 
 ## Acceptance Criteria
 
-- [ ] The blocking items listed under dependencies are complete
-- [ ] The version number is raised and `CHANGELOG.md` updated
+- [x] The blocking items listed under dependencies are complete
+- [x] The version number is raised and `CHANGELOG.md` updated
 - [ ] The release is on PyPI
 - [ ] A clean install from PyPI runs the two-stage `bmi_steps` example
 
@@ -49,3 +49,10 @@ release. The first pods datasets can be ported without them.
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+### 2026-12-25
+
+Dependencies are complete. Version raised to 0.2.0 because 0.1.2 to this
+`main` includes breaking changes (Python 3.11.5, pandas 2.3, grain-changing
+`inherit`, persistent `set_credential`, unpackaged `cam_panel_application.v1`).
+PyPI publish waits on a GitHub Release tagged `v0.2.0`.
