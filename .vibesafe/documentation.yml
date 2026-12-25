@@ -52,3 +52,11 @@ notes: |
     - CIP-001F → docs/compute_framework.md (multi-output / memo / coercion)
     - CIP-0020 → docs/compute_framework.md (A/B/stay-C + explode soft-skip)
     - CIP-0021 → docs/compute_framework.md (registry composition)
+
+  Closed CIP destinations used in the 2026-12-25 compression pass:
+
+    - CIP-0009 → docs/getting_started/remote_materialise.rst
+    - CIP-000A → docs/getting_started/path_confinement.rst
+    - CIP-000B → docs/security/index.rst and USER_GUIDE.md (audit fingerprints)
+    - CIP-000D → docs/getting_started/path_confinement.rst and contributing/guide.rst
+    - CIP-0031 → docs/compute_framework.md (store_args)

@@ -37,5 +37,7 @@ Exploring further
 * :doc:`column_management` — adding and typing columns
 * :doc:`stacking` — ``hstack`` / ``vstack``
 * :doc:`directory_sources` — one row per file
+* :doc:`remote_materialise` — fetch a remote file, then read it
+* :doc:`path_confinement` — allowed roots for configured paths
 * :doc:`explode_pack` — explode lists to rows and pack columns
 * :doc:`store_loading` — YAML, gzip, parquet, and store dtypes

@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-08-19"
 id: "000B"
-last_updated: "2026-08-19"
-status: "In Progress"
-compressed: false
+last_updated: "2026-12-25"
+status: "Closed"
+compressed: true
 related_requirements: ["0004"]
 related_cips: ["0005"]
 tags:
@@ -26,8 +26,8 @@ title: "Make credential logging and audit storage actually secret-safe"
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Implemented - Work complete, awaiting verification (2026-12-25)
+- [x] Closed - Verified and complete (2026-12-25)
 - [ ] Rejected - Will not be implemented (add reason, use superseded_by if replaced)
 - [ ] Deferred - Postponed (use blocked_by field to indicate blocker)
 
@@ -126,7 +126,7 @@ Secret **values** continue to be handled by `SanitizingFormatter` pattern redact
 
 ## Related Requirements
 
-- [REQ-0004](../requirements/req0004_secure-credentials.md) — secure credential management (sanitization criterion not actually met)
+- [REQ-0004](../requirements/req0004_secure-credentials.md) — secure credential management
 
 ## Implementation Status
 
@@ -134,8 +134,8 @@ Secret **values** continue to be handled by `SanitizingFormatter` pattern redact
 - [x] Audit file and log lines use helper
 - [x] Security modules use secure logger
 - [x] `lynguine.log.Logger` sanitizing formatter
-- [ ] CodeQL re-check of alerts 3–19
-- [ ] REQ-0004 status reconciled after verification
+- [x] CodeQL re-check of alerts 3–19
+- [x] REQ-0004 status reconciled after verification
 
 ## References
 
@@ -160,3 +160,18 @@ Started on branch `cip000B-credential-log-sanitization`: `redact_credential_iden
 ### 2026-08-19 (CodeQL py/weak-sensitive-data-hashing)
 
 Bare SHA-256 on `credential_key` was flagged as a weak *password* hash. HMAC-SHA256 was flagged the same way (CodeQL still sees SHA-256 on password-classified taint). Switched to `hashlib.pbkdf2_hmac` with a public salt and 1000 iterations.
+
+### 2026-12-25
+
+Verified: GitHub CodeQL alerts 3–19 are `fixed`. Logs and `audit.log` store
+`redact_credential_identifier` fingerprints; `test_audit_logger` asserts the
+raw identifier is absent. `credentials.py` / `access_control.py` use
+`get_secure_logger`; `lynguine.log.Logger` attaches `SanitizingFormatter`.
+Caller-facing exception strings still name the identifier the caller passed
+(not the secret value). REQ-0004 sanitization criterion checked; REQ-0004
+Validated. Closed.
+
+### 2026-12-25 (compression)
+
+Compressed into `docs/security/index.rst` and the audit-logging section of
+`docs/security/USER_GUIDE.md`.

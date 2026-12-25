@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-08-19"
 id: "000D"
-last_updated: "2026-08-19"
-status: "In Progress"
-compressed: false
+last_updated: "2026-12-25"
+status: "Closed"
+compressed: true
 related_requirements: ["000A"]
 related_cips: ["000A", "0008", "000B"]
 tags:
@@ -26,8 +26,8 @@ title: "Make CodeQL path-injection analysis match the CIP-000A confinement model
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Implemented - Work complete, awaiting verification (2026-12-25)
+- [x] Closed - Verified and complete (2026-12-25)
 - [ ] Rejected - Will not be implemented (add reason, use superseded_by if replaced)
 - [ ] Deferred - Postponed (use blocked_by field to indicate blocker)
 
@@ -153,7 +153,7 @@ This CIP's implementation work is (cluster A dismissals) plus whichever of B/C/D
 - [x] Dismiss GitHub CodeQL alerts 23–33 with the documented rationale
 - [x] Accepted treatment for B/C: inherit isolation (`from_cwd_file`, not `from_file`)
 - [x] Accepted treatment for D: split unbounded off HTTP `create_session`
-- [ ] Re-scan; leftover alerts all have recorded rationale
+- [x] Re-scan; leftover alerts all have recorded rationale
 
 ## References
 
@@ -179,3 +179,28 @@ In Progress. Cluster A accepted as: keep primitives sharp; document the trusted-
 ### 2026-08-19 (B/C/D)
 
 Inherit from a cwd-sandboxed Interface uses `from_cwd_file`, not `from_file`. HTTP `create_session` refuses unbounded managers; operator/CLI uses `create_session_unbounded`. GitHub alerts 23–33 dismissed as trusted-caller I/O.
+
+### 2026-12-25
+
+Re-scanned GitHub code scanning on `main` (fe64591). Open `py/path-injection`
+alerts had no dismissal yet. Each leftover now has a recorded `won't fix`
+rationale; none remain open:
+
+| Alert | Location | Rationale |
+|-------|----------|-----------|
+| 42 | `interface.py` `from_file` unbounded `exists` | Explicit unbounded opt-out on the local/CLI loader; HTTP uses `from_cwd_file` |
+| 43, 58 | `interface.py` `from_file` confined `exists` | Prefix jail before exists/open; parameterized roots are invisible to CodeQL |
+| 59 | `interface.py` `_read_yaml_or_empty` | Same sink class as dismissed alert 56 |
+| 50, 52, 53, 55, 72 | `access/io.py` primitive `open`/`isfile` | Cluster A trusted-caller I/O |
+| 69, 70 | `access/io.py` write after `confine_configured_path` | Jail already applied; helper is not a CodeQL sanitizer |
+| 51 | `tests/test_directory_glob_baseline.py` | Test-only open |
+
+Alerts 20–22, 34, 46–49, 54 fixed earlier. Cluster A 23–33 and 56–57 were
+already dismissed. Other open CodeQL rules (`py/regex-injection`,
+`py/incomplete-url-substring-sanitization`) are outside this CIP. Closed.
+
+### 2026-12-25 (compression)
+
+Compressed the user-facing trusted-caller contract into
+`docs/getting_started/path_confinement.rst` and the CodeQL remainder into
+`docs/contributing/guide.rst`.
