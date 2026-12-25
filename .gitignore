@@ -89,6 +89,10 @@ test.markdown
 *.test
 *.tmp
 
+# Generated CIP-0013 example fixtures and flow output
+examples/document_segment/data/
+examples/document_segment/out/
+
 # Backup files
 *.bak
 *~

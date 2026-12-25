@@ -1,10 +1,10 @@
 ---
 id: "2026-10-17_document-segment-example-yaml"
 title: "Example YAML flows for document_segment (pub-dialogue sketch)"
-status: "Proposed"
+status: "Completed"
 priority: "Low"
 created: "2026-10-17"
-last_updated: "2026-10-17"
+last_updated: "2026-12-25"
 category: "documentation"
 related_cips: ["0013"]
 owner: "Neil D. Lawrence"
@@ -26,10 +26,10 @@ Document example interface YAML for metadata spreadsheet → `document_segment` 
 
 ## Acceptance Criteria
 
-- [ ] At least one worked YAML example committed under `examples/` or docs
-- [ ] Mentions strategy override vs `auto`, explode grain, and scan detection behaviour
-- [ ] Mentions chrome-filter flags once `2026-10-17_document-chunk-chrome-filters` lands (parity default vs filtered)
-- [ ] Links to CIP-0013; does not claim OCR or `pdf_directory` sugar
+- [x] At least one worked YAML example committed under `examples/` or docs
+- [x] Mentions strategy override vs `auto`, explode grain, and scan detection behaviour
+- [x] Mentions chrome-filter flags once `2026-10-17_document-chunk-chrome-filters` lands (parity default vs filtered)
+- [x] Links to CIP-0013; does not claim OCR or `pdf_directory` sugar
 
 ## Implementation Notes
 
@@ -51,3 +51,7 @@ Task created (Proposed) from Accepted CIP-0013 implementation plan step 8.
 ### 2026-10-17 (later)
 
 Linked dependency on chrome-filter task so examples can document filter flags alongside strategy/`auto`.
+
+### 2026-12-25
+
+Completed. Worked flows live under `examples/document_segment/`: metadata YAML, `strategy: auto` vs `pub_dialogue.v1`, `output.explode`, chrome-filter parity vs `filter_chrome: true`, and scan detection via `on_sparse_text: error`. README links CIP-0013 and leaves OCR / `pdf_directory` as follow-on. Sphinx compression waits for CIP close.
