@@ -1,7 +1,7 @@
 ---
 id: "2026-12-25_cip0031-store-args-docs"
 title: "Document store_args in the compute framework docs"
-status: "Ready"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-25"
 last_updated: "2026-12-25"
@@ -33,11 +33,11 @@ Add `store_args` to the argument-source section of
 
 ## Acceptance Criteria
 
-- [ ] `store_args` listed with the other argument sources, including its
+- [x] `store_args` listed with the other argument sources, including its
       precedence position
-- [ ] Example YAML matches the implemented behaviour (checked against a
+- [x] Example YAML matches the implemented behaviour (checked against a
       test)
-- [ ] Docs build without new warnings
+- [x] Docs build without new warnings
 
 ## Implementation Notes
 
@@ -53,3 +53,8 @@ CIP-0031 into formal docs happens after it closes.
 ### 2026-12-25
 
 Task created with Ready status.
+
+### 2026-12-25
+
+`store_args` documented in `docs/compute_framework.md` (overview, compute
+keys, argument-type section, precedence, errors). Task marked Completed.

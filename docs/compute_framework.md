@@ -12,7 +12,7 @@ The compute framework consists of the following key components:
 
 1. **Compute Class** (`lynguine.assess.compute.Compute`): The main engine that processes compute specifications
 2. **Function Registry**: A list of available compute functions with their signatures and default arguments
-3. **Argument Resolution System**: Handles different types of arguments (direct, row, column, subseries, view, function)
+3. **Argument Resolution System**: Handles different types of arguments (direct, row, column, subseries, view, function, store)
 4. **Three-Phase Processing**: Interface keys `precompute` / `compute` /
    `postcompute` dispatched by `run_pipeline` / `run_all` (CIP-0011)
 
@@ -67,7 +67,14 @@ composed registry.
 ### Restricted YAML and A / B / stay-C (CIP-001E, CIP-0020)
 
 Under restricted mode, only access ∪ vongole-admitted names resolve; anything
-else fails closed. When a study Address button was dropped from YAML, restore
+else fails closed. `compute_profile="development"` (CIP-0025) further
+composes operator-supplied vongole candidates. Pass `candidate_paths` and
+`project_root` at engine construction; the interface cannot enable
+`development` or set `candidate_paths`. Under `access`, `restricted`, and
+`unrestricted`, requesting a candidate name raises the candidate-not-admitted
+error. `Compute.candidates_used()` lists candidates that ran.
+
+When a study Address button was dropped from YAML, restore
 it by one of:
 
 | Destination | Rule |
@@ -127,6 +134,7 @@ compute:
 - **subseries_args**: Arguments extracted from data subsets
 - **view_args**: Arguments processed through liquid templates or formatters
 - **function_args**: Arguments that are themselves functions
+- **store_args**: Arguments read from a column of a declared top-level store (CIP-0031)
 - **refresh**: Boolean indicating whether to recompute if value already exists (default: false)
 - **arg_types**: Optional name→type map for CIP-001F argument coercion (overrides a subclass `resolve_arg_types` hook)
 - **skip_if_inputs_unchanged** / **memo: inputs**: Opt into CIP-001F input-hash memoisation (session-local)
@@ -210,6 +218,57 @@ compute:
     function_args:
       preprocessor: normalize_data
 ```
+
+### 7. Store Arguments (`store_args`)
+
+`store_args` reads a column of a **declared** top-level store — a
+sibling key such as `phrases:` or `grounds:` next to `input:` and
+`output:` — and passes it to the compute function as a list. The read is
+read-only, happens at compute time through lynguine access, and stays
+inside the interface directory. The focused frame is left unchanged.
+
+Each entry maps a function argument name to a spec:
+
+| Key | Required | Meaning |
+|-----|----------|---------|
+| `store` | yes | Name of a declared top-level interface key that is a single-file store (`type` and `filename`). Directory stores (`source`) are recognised and refused. `input`, `output` and `data` are rejected; use `row_args` / `column_args` for the focused frame. |
+| `column` | yes | Column of that store. The store's `index` name is also accepted and yields the index values. |
+| `align` | no | Name of another declared store with the same index name. Rows are reindexed to that store's index order; missing rows become `None`. |
+| `default` | no | Value returned when the store file does not exist yet. Default: `[]`. |
+
+```yaml
+phrases:
+  type: yaml
+  filename: phrases.yml
+  index: phrase_id
+
+grounds:
+  type: yaml
+  filename: grounds.yml
+  index: phrase_id
+
+compute:
+  - function: run_wordlist_floor
+    field: [wordlist_rows, wordlist_md]
+    store_args:
+      quotes:  {store: phrases, column: quote}
+      groups:  {store: phrases, column: format}
+      doc_ids: {store: phrases, column: doc_id}
+      bases:   {store: grounds, column: basis, align: phrases}
+```
+
+The resolved value is a Python `list` in the store's row order, or in the
+`align` store's order. A missing store file is not an error: the argument
+receives `default`. A missing *column* in an existing store raises
+`ValueError`. Unknown store names raise `ValueError` listing the declared
+stores. A path that would leave the interface directory raises
+`PathEscapeError`.
+
+Resolution order is later sources winning. `store_args` is applied after
+`function_args` and before `column_args`, so `store_args` overrides
+`function_args`, and `column_args` overrides `store_args`. When
+`skip_if_inputs_unchanged` is set, the memo key includes each store's path
+and `mtime`.
 
 ## Function Registry
 
@@ -680,6 +739,7 @@ def _compute_functions_list(self):
 1. **Use Appropriate Argument Types**: Choose the right argument type for your use case
    - Use `row_args` for row-by-row operations
    - Use `column_args` for operations on entire columns
+   - Use `store_args` for a column of a declared sidecar store
    - Use `args` for static configuration values
 
 2. **Leverage Default Arguments**: Define sensible defaults in the function registry
@@ -700,9 +760,12 @@ def _compute_functions_list(self):
 
 The compute framework provides detailed error messages:
 
-- **Function Not Found**: If a function name isn't in the registry
+- **Function Not Found**: If a function name is missing from the registry
 - **Invalid Column**: If a row_arg or column_arg references a non-existent column
-- **Type Mismatch**: If multi-output functions don't return tuples as expected
+- **Unknown Store**: If `store_args` names a store that is not declared, or names `input` / `output` / `data`
+- **Directory Store**: If `store_args` names a directory store rather than a single-file store
+- **Missing Store Column**: If the named store exists but lacks the requested column
+- **Type Mismatch**: If multi-output functions fail to return tuples as expected
 
 ## Performance Considerations
 
@@ -736,7 +799,15 @@ print(data["computed_field"])
 
 ## Liquid Template Support
 
-The compute framework includes built-in support for Liquid templates:
+The compute framework includes built-in support for Liquid templates.
+When a template is rendered without an explicit kwargs mapping, lynguine
+binds only the root identifiers the template names (CIP-0016).
+`{{ store_status.output.path }}` fetches `store_status`, not packed
+`embeddings` on the same row. `CustomDataFrame.mapping()` with no name
+list still returns the full row for callers that asked for it.
+`mapping(names=["store_status", "selected_doc"])` fetches a subset.
+If identifier extraction fails, lynguine falls back to full `mapping()`
+and logs a warning.
 
 ```yaml
 compute:

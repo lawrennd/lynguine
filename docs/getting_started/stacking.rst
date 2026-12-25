@@ -136,8 +136,35 @@ whose grain differs from the inherited parent ``input`` (without
      along:
        key: unit_id
 
+Inherit column projection (CIP-0033)
+------------------------------------
+
+An ``inherit`` edge composes the parent's stores into the child's
+``input``. A deep chain would otherwise read every column of every
+ancestor. Two mutually exclusive keys on the ``inherit`` block narrow
+what the child reads:
+
+* ``select_columns``: allow-list of inherited columns the child needs.
+* ``ignore_columns``: everything except these names.
+
+Names are those of the composed input, after parent ``rename_columns``.
+Join keys are always kept. The projection does not apply to the child's
+own ``input`` / ``cache`` / ``output``, or to inherited ``constants``
+and ``parameters``.
+
+.. code-block:: yaml
+
+   inherit:
+     directory: ../02_embed
+     filename: _referia.yml
+     select_columns: [Name, title, score]
+
+Declaring both keys raises ``ValueError``. A requested name that appears
+in no source raises and names the inherit edge.
+
 See :meth:`lynguine.access.io.read_hstack`,
 :class:`lynguine.config.interface.Interface`, and
 :meth:`lynguine.assess.data.CustomDataFrame.to_pandas`.
 Column types and mappings are covered in
-:doc:`column_management`.
+:doc:`column_management`. Grain changes after inherit are covered in
+:doc:`explode_pack`.

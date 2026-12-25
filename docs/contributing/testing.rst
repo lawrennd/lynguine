@@ -28,6 +28,15 @@ Test Coverage
 
 Aim to maintain or increase the test coverage with your contributions. You can check the coverage report generated after running the tests.
 
+Core config modules sit under every flow load. CIP-0017 added tests that
+call the production methods in ``lynguine.config.context`` and
+``lynguine.config.interface`` (credential expansion, inherit merge,
+loader error paths) rather than mocking those methods away. New config
+behaviour should keep that coverage.
+
+CI uploads coverage from the full Python 3.11 job. Optional extras skip
+when the extra is missing; see :doc:`setup`.
+
 Continuous Integration
 ----------------------
 

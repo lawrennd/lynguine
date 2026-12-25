@@ -9,6 +9,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`store_args` reads a column of a declared store** ([CIP-0031](cip/cip0031.md)).
+  A compute entry can pass `quotes: {store: phrases, column: quote}` and receive
+  a list from that sidecar. Optional `align` reindexes to another store;
+  optional `default` covers a file that is not on disk yet. The focused frame
+  is unchanged.
 - **More options for `type: csv`:** `column_names` for files with no header row,
   `encoding` (reading and saving) and `missing_values`. Pandas spellings such as
   `sep`, and likely typos, now log a warning. They are still ignored.

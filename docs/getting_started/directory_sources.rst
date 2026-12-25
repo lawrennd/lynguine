@@ -18,6 +18,7 @@ Type                   Default glob  Reader
 ``docx_directory``     ``*.docx``    Word documents
 ``directory``          ``*``         Plain / auto by extension
 ``meta_directory``     ``*``         Sidecar YAML meta files
+``parquet_directory``  ``*.parquet`` Parquet tables (read-only)
 ====================== ============= ===========================
 
 Shared options
@@ -36,6 +37,7 @@ details when omitted per source) accepts:
        recursive: false
        include_start_directory: true
        exclude: []
+       payload_field: records
        fields:
          - title
          - description
@@ -61,6 +63,50 @@ Defaults preserve existing behaviour:
 * Field projection applies to **mapping-valued** readers. Non-mapping
   payloads warn and yield nulls for the listed fields.
 * Path confinement (allowed roots) still applies to every matched path.
+* ``payload_field`` (CIP-0036) wraps a file whose top level is a list as
+  ``{payload_field: list}``, so the file is one row whose named cell
+  holds the list. Mapping payloads are unchanged. Without
+  ``payload_field``, a list payload raises and names the file and the
+  key to set. That row is the shape :doc:`explode_pack` consumes.
+* ``parquet_directory`` (CIP-0037) is read-only. Optional ``columns`` on
+  a **source entry** projects each file at read time. Top-level
+  ``columns`` keeps its usual meaning (columns to create when missing)
+  and is not a projection. Array cells stay arrays. Writing a parquet
+  table still uses ``type: parquet``.
+
+List-valued volume files, then explode to paper rows:
+
+.. code-block:: yaml
+
+   input:
+     type: yaml_directory
+     index: sourceFilename
+     source:
+       - directory: files/citeproc
+         glob: "*.yaml"
+         payload_field: records
+   output:
+     type: parquet
+     filename: papers.parquet
+     index: id
+     explode:
+       field: records
+       inherit: [sourceFilename]
+
+Gather projected parquet tables from a primary run and variant folders:
+
+.. code-block:: yaml
+
+   input:
+     type: parquet_directory
+     index: sourceDirectory
+     source:
+       - directory: _data/corpus
+         glob: codebook.parquet
+         columns: [concern_centroids, benefit_centroids]
+       - directory: _variants
+         glob: "*/_data/corpus/codebook.parquet"
+         columns: [concern_centroids, benefit_centroids]
 
 Nested catalog example:
 

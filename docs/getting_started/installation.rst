@@ -8,6 +8,10 @@ Prerequisites
 
 Ensure you have Python 3.11 or later installed on your system. You can download Python from `python.org <https://www.python.org/downloads/>`_.
 
+lynguine requires ``pandas>=2.3.0,<4``. pandas 2.3 and 3.x are both
+supported. Store string columns stay ``object`` with ``None`` for
+missing cells; see :doc:`store_loading`.
+
 Installing lynguine
 -------------------
 

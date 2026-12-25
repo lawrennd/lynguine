@@ -2,9 +2,9 @@
 author: "Neil D. Lawrence"
 created: "2026-11-08"
 id: "001B"
-last_updated: "2026-11-08"
-status: "Implemented"
-compressed: false
+last_updated: "2026-12-25"
+status: "Closed"
+compressed: true
 effort: small
 priority: medium
 related_requirements: ["0001"]
@@ -31,7 +31,7 @@ title: "Migrate developer packaging from Poetry to uv"
 - [x] Accepted - Approved, ready to start work
 - [x] In Progress - Actively being implemented
 - [x] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Closed - Verified and complete (2026-12-25)
 - [ ] Rejected - Will not be implemented
 - [ ] Deferred - Postponed
 
