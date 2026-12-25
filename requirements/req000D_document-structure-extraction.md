@@ -1,10 +1,10 @@
 ---
 id: "000D"
 title: "Document structure and aspect extraction from PDF and DOCX"
-status: "In Progress"
+status: "Validated"
 priority: "High"
 created: "2026-10-17"
-last_updated: "2026-10-17"
+last_updated: "2026-12-25"
 related_tenets:
   - "explicit-infrastructure"
   - "flow-based-processing"
@@ -37,11 +37,11 @@ Different documents of the same mime type need different segmentation and refere
 
 ## Acceptance Criteria
 
-- [ ] A lynguine flow can declare a PDF or DOCX source and produce a tabular result with explicit unit identity (path, unit id, order) and text.
-- [ ] At least three aspects are supported as first-class outcomes: body segments (paragraphs/chunks), dialogue-oriented units, and bibliographic references.
-- [ ] Layout / reference formatting variation is handled by named strategies (manual select and/or recogniser), not a single undocumented heuristic.
-- [ ] A fixture-based testing programme covers diverse real-world PDFs (public-dialogue reports, academic proceedings papers, and at least one DOCX transcript shape) with expected segmentation / reference outcomes.
-- [ ] Domain LLM steps (phrase extract, cluster, …) remain optional compute on top of structured units — not required for access to succeed.
+- [x] A lynguine flow can declare a PDF or DOCX source and produce a tabular result with explicit unit identity (path, unit id, order) and text.
+- [x] At least three aspects are supported as first-class outcomes: body segments (paragraphs/chunks), dialogue-oriented units, and bibliographic references.
+- [x] Layout / reference formatting variation is handled by named strategies (manual select and/or recogniser), not a single undocumented heuristic.
+- [x] A fixture-based testing programme covers diverse real-world PDFs (public-dialogue reports, academic proceedings papers, and at least one DOCX transcript shape) with expected segmentation / reference outcomes.
+- [x] Domain LLM steps (phrase extract, cluster, …) remain optional compute on top of structured units — not required for access to succeed.
 
 ## Notes (Optional)
 
@@ -63,3 +63,7 @@ Requirement created from discussion of wiring pub-dialogue PDFs and ai-dialogue-
 CIP-0013 Accepted. Placement: lynguine access (not vongole). Scanned PDFs: detect in v1, OCR future. Status → Ready.
 
 CIP-0013 moved to In Progress; backlog slices created under `backlog/features/2026-10-17_document-*`. Status → In Progress.
+
+### 2026-12-25
+
+CIP-0013 verified and closed on `main` (`f4ff338`). Example flow YAML, named strategies, three core aspects, fixture programme, and optional LLM-free access path hold. Status Validated.

@@ -1,10 +1,10 @@
 ---
 id: "2026-10-18_document-form-fields-cam-panel-v1"
 title: "form_fields aspect + cam_panel_application.v1 (Cambridge Panel PG PDFs)"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2026-10-18"
-last_updated: "2026-10-18"
+last_updated: "2026-12-25"
 category: "features"
 related_cips: ["0013"]
 owner: "Neil D. Lawrence"
@@ -136,7 +136,7 @@ Optional convenience (mirrors `extract_references`):
 - [x] Dates normalised to `YYYY-MM-DD`; Cambridge term parsed to `MT|LT|ET YYYY`
 - [x] Synthetic fixtures + unit tests for header, contact, and referee-email non-confusion
 - [x] Compute entry usable from YAML (`document_segment` and/or `extract_form_fields`)
-- [ ] Prototype behaviour parity notes vs `extract_panel_applicant.py` (link path in Related) — local validation deferred
+- [ ] Prototype behaviour parity notes vs `extract_panel_applicant.py` (link path in Related) — local validation deferred; referia-local, no PII in this repo. Not a CIP-0013 v1 close blocker.
 
 ## Implementation Notes
 
@@ -212,3 +212,7 @@ Design update: ship as YAML strategy + shared `form_fields` engine (CIP-0013 YAM
 Implementation landed in lynguine: `engines/form_fields.py`, `strategies/loader.py`, `strategies/cam_panel_application.v1.yml`, `extract_form_fields` compute helper, synthetic Panel fixture + tests. Status → In Progress pending local parity check against the referia prototype (no PII in repo).
 
 Documented soft-fill wiring (`refresh: false` into editable columns) and empty-string vs `isna` caveat in `docs/compute_framework.md`; linked optional follow-on `2026-10-18_compute-soft-fill-blank-string-as-missing`.
+
+### 2026-12-25
+
+Lynguine `form_fields` engine, synthetic Panel fixture, and tests are in place. `2026-12-22_form-fields-strategy-files-and-patterns` moved `cam_panel_application.v1` out of the package; applications pass a strategy file path. Local prototype parity notes stay deferred in referia. Status Completed for the lynguine slice. CIP-0013 closed.
