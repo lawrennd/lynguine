@@ -1,0 +1,31 @@
+# Pub-dialogue-shaped metadata → chunks (CIP-0013).
+# Nested compute under input runs during from_flow (load-time access compute).
+# Default args: strategy auto, chrome filters off (parity).
+input:
+  type: yaml
+  filename: metadata.yml
+  index: filename
+  compute:
+    - function: document_segment
+      field: units
+      refresh: true
+      row_args:
+        path: filename
+      args:
+        strategy: auto
+        aspect: body_chunks
+        reader: pdf
+        root: data
+        on_sparse_text: error
+        min_chunk_words: 40
+
+output:
+  type: yaml
+  filename: chunks.yml
+  directory: out
+  index: unit_id
+  explode:
+    field: units
+    inherit:
+      - filename
+      - title

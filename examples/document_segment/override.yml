@@ -1,0 +1,29 @@
+# Same pipeline with an explicit strategy id instead of auto.
+input:
+  type: yaml
+  filename: metadata.yml
+  index: filename
+  compute:
+    - function: document_segment
+      field: units
+      refresh: true
+      row_args:
+        path: filename
+      args:
+        strategy: pub_dialogue.v1
+        aspect: body_chunks
+        reader: pdf
+        root: data
+        on_sparse_text: error
+        min_chunk_words: 40
+
+output:
+  type: yaml
+  filename: chunks_override.yml
+  directory: out
+  index: unit_id
+  explode:
+    field: units
+    inherit:
+      - filename
+      - title

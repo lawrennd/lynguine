@@ -109,6 +109,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   compressed from CIP-0009, CIP-000A, and CIP-000D.
 - Credential docs record CIP-000B identifier fingerprints in logs and
   `audit.log`.
+- Worked `document_segment` YAML under `examples/document_segment/`
+  ([CIP-0013](cip/cip0013.md)): `strategy: auto` vs `pub_dialogue.v1`,
+  explode grain, scan detection, and chrome-filter flags.
 
 ## [0.1.2] — 2026-10-24
 
