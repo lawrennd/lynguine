@@ -4,7 +4,7 @@ title: "Run a compute function once over whole columns"
 status: "Proposed"
 priority: "Medium"
 created: "2026-12-23"
-last_updated: "2026-12-23"
+last_updated: "2026-12-25"
 category: "features"
 related_cips: ["0034"]
 owner: "Neil D. Lawrence"
@@ -61,3 +61,13 @@ supports. Timings are from a two-core Linux machine on Python 3.12, using
 ### 2026-12-23
 
 Task created (Proposed) as a prerequisite for ods CIP-0009.
+
+### 2026-12-25
+
+Second case: issue #145 reports about 8 ms per row for a pure string-tidying
+candidate over 385,715 rows (mlresearch/authorsite). Part of the per-row
+cost was the registry being rebuilt twice per row and entry, fixed in PR #146
+(`2026-12-25_run-all-rebuilds-registry-per-row`), so the 3 ms per row above
+should be re-timed. The fix does not remove the frame reads and writes per
+row; this task is still the route to removing those. A CIP for this should
+cover candidates declared `effect="pure"` as well as array functions.
