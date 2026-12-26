@@ -32,6 +32,7 @@ Getting Started
    getting_started/stacking
    getting_started/directory_sources
    getting_started/remote_materialise
+   getting_started/named_flows
    getting_started/path_confinement
    getting_started/explode_pack
    getting_started/document_segment

@@ -27,7 +27,7 @@ log = Logger(
 
 ENTRY_POINT_GROUP = "lynguine.remote_types"
 
-RESERVED_REMOTE_TYPES = frozenset({"url", "github", "data_resources"})
+RESERVED_REMOTE_TYPES = frozenset({"url", "github", "data_resources", "flow"})
 
 
 class ReservedRemoteTypeError(ValueError):

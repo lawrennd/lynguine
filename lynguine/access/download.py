@@ -29,7 +29,7 @@ log = Logger(
 )
 
 # CIP-0009 file-producing remotes; data_resources is ods CIP-0003 catalogue expand.
-SUPPORTED_REMOTE_TYPES = frozenset({"url", "github", "data_resources"})
+SUPPORTED_REMOTE_TYPES = frozenset({"url", "github", "data_resources", "flow"})
 
 
 def _interface_flag(interface, key, default=False):
@@ -461,6 +461,12 @@ def materialise(item, interface=None, prompt=None):
         )
 
     rtype = remote.get("type")
+    if rtype == "flow":
+        from lynguine.flow.registry import resolve_flow_item
+
+        resolve_flow_item(item, interface=interface)
+        return spec_results
+
     if rtype not in SUPPORTED_REMOTE_TYPES:
         from .io_types import load_plugins, plugins_from_mapping
         from .remote_types import (
