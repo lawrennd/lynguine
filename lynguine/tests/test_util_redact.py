@@ -3,6 +3,7 @@
 from lynguine.util.redact import (
     apply_redact_text,
     coerce_terms,
+    count_term_matches,
     placeholder_for,
     redact_text,
 )
@@ -54,6 +55,15 @@ def test_collect_then_apply_matches_wrapper():
     assert "[email]" in via_terms and "[phone]" in via_terms and "[name]" in via_terms
     assert "ali.g@example.com" not in via_terms
     assert via_terms == via_wrap
+
+
+def test_count_term_matches_blank_text_is_zero():
+    terms = [{"value": "Ada", "kind": "name", "match": "whole_word"}]
+    assert count_term_matches(None, terms) == 0
+    assert count_term_matches("", terms) == 0
+    blank = apply_redact_text(None, terms)
+    assert blank["text"] == ""
+    assert blank["matches"] == 0
 
 
 def test_apply_redact_text_empty_without_expected_is_quiet():
