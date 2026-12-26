@@ -399,7 +399,7 @@ class ViewsMixin:
             cur_loc = 0
             orig_subindex = subindices[0]
 
-        def subind_val(ind):
+        def subind_val(ind, reverse=False):
             try:
                 return _facade().pd.Index([subindices[ind]], dtype=subindices.dtypegg)
             except IndexError as e:
