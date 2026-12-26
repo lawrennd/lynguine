@@ -170,12 +170,12 @@ def _as_float(value, column, source, row):
 
 
 def _as_datetime(value, column, source, row, *, date_only=False):
-    if isinstance(value, datetime.datetime):
+    if isinstance(value, pd.Timestamp):
+        parsed = value.to_pydatetime()
+    elif isinstance(value, datetime.datetime):
         parsed = value
     elif isinstance(value, datetime.date):
         parsed = datetime.datetime(value.year, value.month, value.day)
-    elif isinstance(value, pd.Timestamp):
-        parsed = value.to_pydatetime()
     elif isinstance(value, str):
         text = value.strip()
         try:
@@ -337,9 +337,9 @@ def yaml_ready_value(value, logical=None):
         return None
     if logical in {"date", "datetime"} and isinstance(value, (datetime.datetime, datetime.date, pd.Timestamp)):
         if logical == "date":
-            if isinstance(value, datetime.datetime):
-                return value.date().isoformat()
             if isinstance(value, pd.Timestamp):
+                return value.date().isoformat()
+            if isinstance(value, datetime.datetime):
                 return value.date().isoformat()
             return value.isoformat()
         if isinstance(value, pd.Timestamp):
