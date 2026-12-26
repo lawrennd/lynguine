@@ -10,7 +10,10 @@ from lynguine.access.remote_types import (
     ReservedRemoteTypeError,
     UnknownRemoteTypeError,
     get_remote_type,
+    is_reserved_remote_type,
     list_remote_types,
+    resolve_registered_remote_type,
+    try_materialise_registered_remote,
 )
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
@@ -38,7 +41,7 @@ def _item(tmp_path, remote):
     }
 
 
-def test_register_list_and_get(empty_remote_registry):
+def test_register_list_and_get(empty_remote_registry, tmp_path):
     def materialise_stub(item, remote, interface=None, prompt=None):
         return item["directory"]
 
@@ -46,6 +49,7 @@ def test_register_list_and_get(empty_remote_registry):
     assert list_remote_types() == ["mailbox"]
     spec = get_remote_type("mailbox")
     assert spec.name == "mailbox"
+    assert spec.materialise({"directory": str(tmp_path)}, {}) == str(tmp_path)
 
 
 def test_register_replaces_same_name(empty_remote_registry, tmp_path):
@@ -66,8 +70,12 @@ def test_reserved_builtin_names_rejected(empty_remote_registry):
         return None
 
     for name in ("url", "github", "data_resources"):
+        assert is_reserved_remote_type(name)
+        assert resolve_registered_remote_type(name) is None
         with pytest.raises(ReservedRemoteTypeError, match=name):
             register_remote_type(name, materialise=materialise_stub)
+    assert not is_reserved_remote_type("mailbox")
+    assert materialise_stub({}, {}) is None
     assert list_remote_types() == []
 
 
@@ -211,3 +219,79 @@ def test_entry_point_lazy_load(empty_remote_registry, tmp_path, monkeypatch):
     path = materialise(_item(tmp_path, {"type": "fromep"}))
     assert path == str(tmp_path / "Maildir")
     assert "fromep" in list_remote_types()
+
+
+def test_register_rejects_blank_name_and_non_callable(empty_remote_registry):
+    with pytest.raises(ValueError, match="non-empty string"):
+        register_remote_type("  ", materialise=lambda *a, **k: None)
+    with pytest.raises(ValueError, match="non-empty string"):
+        register_remote_type(None, materialise=lambda *a, **k: None)
+    with pytest.raises(ValueError, match="must be callable"):
+        register_remote_type("mailbox", materialise="not-a-function")
+
+
+def test_get_unknown_with_empty_registry(empty_remote_registry):
+    with pytest.raises(UnknownRemoteTypeError, match="No plugin remotes"):
+        get_remote_type("missing")
+
+
+def test_try_materialise_ignores_non_string_type():
+    handled, path = try_materialise_registered_remote({}, {"type": None})
+    assert handled is False
+    assert path is None
+    handled, path = try_materialise_registered_remote({}, "not-a-mapping")
+    assert handled is False
+    assert path is None
+
+
+def test_entry_point_skips_other_names_and_legacy_api(
+    empty_remote_registry, tmp_path, monkeypatch
+):
+    class OtherEP:
+        name = "other"
+        value = "other:register"
+        dist = None
+
+    class FakeEP:
+        name = "fromep"
+        value = "lynguine_mailbox:register"
+        dist = None
+
+        def load(self):
+            def register():
+                register_remote_type(
+                    "fromep",
+                    materialise=lambda item, remote, interface=None, prompt=None: str(
+                        tmp_path / "Maildir"
+                    ),
+                )
+
+            return register
+
+    class LegacyEps(dict):
+        def get(self, key, default=None):
+            return super().get(key, default)
+
+    monkeypatch.setattr(
+        "importlib.metadata.entry_points",
+        lambda: LegacyEps({"lynguine.remote_types": [OtherEP(), FakeEP()]}),
+    )
+    path = materialise(_item(tmp_path, {"type": "fromep"}))
+    assert path == str(tmp_path / "Maildir")
+
+
+def test_entry_point_must_register_name(empty_remote_registry, monkeypatch):
+    class FakeEP:
+        name = "broken"
+        value = "broken:register"
+        dist = type("D", (), {"name": "broken-dist"})()
+
+        def load(self):
+            return lambda: None
+
+    monkeypatch.setattr(
+        "lynguine.access.remote_types._iter_entry_points",
+        lambda: [FakeEP()],
+    )
+    with pytest.raises(ValueError, match="did not call register_remote_type"):
+        get_remote_type("broken")
