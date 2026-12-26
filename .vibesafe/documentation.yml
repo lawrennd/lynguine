@@ -70,3 +70,4 @@ notes: |
     - CIP-0008 → docs/server_mode/ and docs/index.rst
     - CIP-0030 → docs/modules/lynguine.access.rst, docs/modules/lynguine.assess.rst, and docs/contributing/guide.rst
     - CIP-0022 → docs/compute_framework.md, docs/getting_started/installation.rst, README.md, CHANGELOG.md
+    - CIP-0024 → docs/getting_started/store_loading.rst, docs/getting_started/column_management.rst, docs/modules/lynguine.util.rst, CHANGELOG.md

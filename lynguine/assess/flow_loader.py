@@ -111,6 +111,7 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
     selector = None
     compute = _run_flow_compute(cls, interface, compute=compute, compute_cls=compute_cls, compute_profile=compute_profile, candidate_paths=candidate_paths, project_root=project_root)
     cdf = cls({}, compute=compute, interface=interface)
+    cdf._bind_declared_dtypes(interface)
     persisted_explode_frames = {}
     found_data = False
     liquid_ctx = _load_parameters_stage(interface)
@@ -276,6 +277,12 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
                 cdf.compute = compute
             else:
                 _facade().log.debug(f'Adding key "{key}" to CustomDataFrame.')
+                declared = getattr(cdf, "declared_dtypes", None) or {}
+                if declared:
+                    from ..util.dtypes import apply_declared_dtypes
+
+                    source = item.get("filename") if isinstance(item, dict) else None
+                    newdf = apply_declared_dtypes(newdf, declared, source=source)
                 cdf._d[key] = newdf
                 if isinstance(newdf, pd.DataFrame):
                     cdf._colspecs[key] = list(newdf.columns)

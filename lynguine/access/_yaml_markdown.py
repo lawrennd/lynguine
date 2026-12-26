@@ -234,11 +234,23 @@ def write_yaml(df, details):
     filename = _facade().extract_full_filename(details)
     data_dict = df.to_dict('records')
     keep_nulls = bool(details.get('keep_nulls'))
+    logical = None
+    if isinstance(details, dict):
+        logical = details.get('_logical_dtypes')
+        if logical is None and isinstance(details.get('dtypes'), dict):
+            logical = details.get('dtypes')
+    if logical:
+        from lynguine.util.dtypes import parse_dtypes_declaration, yaml_ready_value
+
+        logical = parse_dtypes_declaration(logical, source='yaml')
+        keep_nulls = True
     for num, entry in enumerate(data_dict):
         if keep_nulls:
             cleaned = {}
             for key, val in entry.items():
-                if isinstance(val, float) and _facade().pd.isna(val):
+                if logical and key in logical:
+                    cleaned[key] = yaml_ready_value(val, logical[key])
+                elif isinstance(val, float) and _facade().pd.isna(val):
                     cleaned[key] = None
                 else:
                     cleaned[key] = val
