@@ -7,6 +7,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Local server mode is the closed CIP-0008 contract.**
+  ``lynguine.server`` and ``ServerClient`` keep a localhost process loaded
+  for repeated subprocess calls. Direct ``CustomDataFrame.from_flow``
+  stays the default. Remote bind, auth, and TLS are parked as CIP-0039.
+
 ### Added
 
 - **Term-based text and PDF redaction** ([CIP-001A](cip/cip001A.md)).

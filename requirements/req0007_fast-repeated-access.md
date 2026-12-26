@@ -2,8 +2,8 @@
 id: "REQ-0007"
 title: "Fast Repeated Access to Lynguine Functionality"
 created: "2026-01-03"
-last_updated: "2026-01-03"
-status: "In Progress"
+last_updated: "2026-12-26"
+status: "Validated"
 priority: "High"
 owner: "lawrennd"
 stakeholders: "lamd developers (primary), CLI tool developers"
@@ -100,54 +100,54 @@ Applications that need to access lynguine functionality multiple times in quick 
 ## Acceptance Criteria
 
 ### Phase 1-3: Basic Server Mode
-- [ ] Repeated lynguine operations are significantly faster than current approach
-- [ ] Startup overhead amortized across multiple calls
-- [ ] Compatible with existing lynguine API (no breaking changes)
-- [ ] Works for both programmatic access (lamd) and CLI usage
-- [ ] Maintains data isolation between operations (no state leakage)
-- [ ] Clear error messages and failure modes
-- [ ] Memory usage remains reasonable with long-running processes
-- [ ] Graceful shutdown and cleanup
-- [ ] Performance metrics documented (startup time, operation time, memory)
+- [x] Repeated lynguine operations are significantly faster than current approach
+- [x] Startup overhead amortized across multiple calls
+- [x] Compatible with existing lynguine API (no breaking changes)
+- [x] Works for both programmatic access (lamd) and CLI usage
+- [x] Maintains data isolation between operations (no state leakage)
+- [x] Clear error messages and failure modes
+- [x] Memory usage remains reasonable with long-running processes
+- [x] Graceful shutdown and cleanup
+- [x] Performance metrics documented (startup time, operation time, memory)
 
 ### Phase 5: Stateful Sessions (Advanced Use Case - Mirrors CustomDataFrame API)
 
 **Session Management**:
-- [ ] Server can load interface files and maintain CustomDataFrame state in memory
-- [ ] Create, list, retrieve, and delete sessions
-- [ ] Session isolation (multiple clients, separate sessions)
-- [ ] Session timeout and automatic cleanup
-- [ ] Memory limits and monitoring per session
+- [x] Server can load interface files and maintain CustomDataFrame state in memory
+- [x] Create, list, retrieve, and delete sessions
+- [x] Session isolation (multiple clients, separate sessions)
+- [x] Session timeout and automatic cleanup
+- [x] Memory limits and monitoring per session
 
 **Focus-Based Navigation** (mirrors `CustomDataFrame` API):
-- [ ] `set_index(index)` - Set current row focus
-- [ ] `set_column(column)` - Set current column focus
-- [ ] `get_index()` - Get current row focus
-- [ ] `get_column()` - Get current column focus
-- [ ] `get_value()` - Get value at current (index, column) focus
-- [ ] `set_value(value)` - Set value at current focus
+- [x] `set_index(index)` - Set current row focus
+- [x] `set_column(column)` - Set current column focus
+- [x] `get_index()` - Get current row focus
+- [x] `get_column()` - Get current column focus
+- [x] `get_value()` - Get value at current (index, column) focus
+- [x] `set_value(value)` - Set value at current focus
 
 **Bulk Operations**:
-- [ ] `get_value_at(index, column)` - Direct value access without changing focus
+- [x] `get_value_at(index, column)` - Direct value access without changing focus
 - [ ] `get_slice(start, end, columns)` - Get row slice
 - [ ] `get_column_data(column)` - Get entire column as list
 - [ ] `get_row_data(index)` - Get entire row as dict
 - [ ] `filter(column, operator, value)` - Server-side filtering
-- [ ] `get_shape()` - Get (rows, cols) dimensions
+- [x] `get_shape()` - Get (rows, cols) dimensions
 
 **Series Operations** (for complex data):
-- [ ] `set_selector(column)` - Set selector column for series
-- [ ] `set_subindex(value)` - Set subindex within series
-- [ ] `get_subseries()` - Get subseries data
+- [x] `set_selector(column)` - Set selector column for series
+- [x] `set_subindex(value)` - Set subindex within series
+- [x] `get_subseries()` - Get subseries data
 
 **Metadata**:
-- [ ] `get_columns()` - Get all column names
-- [ ] `get_indices()` - Get all index values
-- [ ] `get_input_columns()`, `get_output_columns()`, `get_series_columns()` - Get typed columns
-- [ ] `get_column_type(column)` - Get column specification type
+- [x] `get_columns()` - Get all column names
+- [x] `get_indices()` - Get all index values
+- [x] `get_input_columns()`, `get_output_columns()`, `get_series_columns()` - Get typed columns
+- [x] `get_column_type(column)` - Get column specification type
 
 **Performance**:
-- [ ] Only indices and values transfer over HTTP, not full DataFrames
+- [x] Only indices and values transfer over HTTP, not full DataFrames
 - [ ] 100-1000x reduction in data transfer for interactive workflows
 - [ ] 35-40x improvement for lamd's field extraction pattern
 
@@ -394,4 +394,8 @@ Added clear distinction between two patterns:
 - Phase 2: Additional endpoints, enhanced error handling
 - Integration examples for lamd (mdfield/mdlist wrappers)
 - Cross-platform testing (Windows, Linux)
+
+### 2026-12-26
+
+Local repeated-access contract verified and CIP-0008 closed. Server tests: 81 passed. Direct `from_flow` remains the default. Remaining Phase 5 bulk helpers (`get_slice`, `get_column_data`, `get_row_data`, `filter`) and the larger transfer-reduction claims stay open as follow-on. Remote authenticated bind is CIP-0039.
 

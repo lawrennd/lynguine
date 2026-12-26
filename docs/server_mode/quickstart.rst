@@ -2,7 +2,7 @@ Quick Start
 ===========
 
 .. warning::
-   Experimental. CIP-0008 is still Proposed. Prefer ``CustomDataFrame.from_flow`` unless you are measuring repeated subprocess startup.
+   Local server mode (CIP-0008). Prefer ``CustomDataFrame.from_flow`` unless repeated subprocess calls would otherwise pay import cost.
 
 This guide starts a local lynguine server for repeated calls.
 

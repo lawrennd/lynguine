@@ -2,7 +2,7 @@ Examples
 ========
 
 .. warning::
-   Experimental. CIP-0008 is still Proposed.
+   Local server mode (CIP-0008).
 
 Code sketches for a local ``ServerClient``. Prefer ``CustomDataFrame.from_flow`` unless you are measuring repeated subprocess startup.
 

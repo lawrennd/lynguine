@@ -1,6 +1,6 @@
 # Lynguine Server Mode - Examples
 
-Experimental. CIP-0008 is still **Proposed**. These scripts exercise ``lynguine.client`` / ``lynguine.server``; they are not the default way to load data.
+Local server mode (CIP-0008 Closed). These scripts exercise ``lynguine.client`` / ``lynguine.server``. Direct ``CustomDataFrame.from_flow`` remains the default way to load data. Remote multi-user bind is CIP-0039 and is not shipped.
 
 ## Documentation
 

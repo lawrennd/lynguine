@@ -2,7 +2,7 @@
 id: "REQ-0005"
 title: "Configuration Flexibility and Maintainability"
 created: "2026-01-03"
-last_updated: "2026-01-03"
+last_updated: "2026-12-26"
 status: "Ready"
 priority: "Medium"
 owner: "lawrennd"
@@ -103,7 +103,7 @@ This feature MUST be developed using TDD:
 
 ## Related
 
-- CIP: [CIP-0006](../cip/cip0006.md) (Proposed)
+- CIP: [CIP-0006](../cip/cip0006.md) (Rejected 2026-12-26 — not lynguine work; implement in referia)
 - Backlog Items:
   - `2025-12-22_implement-template-expansion.md` (Proposed)
   - `2025-12-22_template-expansion-for-column-lists.md` (Proposed - related)
@@ -136,6 +136,10 @@ CIP-0006 proposed with comprehensive design:
 ### 2026-01-03
 
 Requirement created. Status: Ready for implementation once CIP-0006 is accepted.
+
+### 2026-12-26
+
+CIP-0006 rejected as lynguine work. Template expansion belongs in referia. Lynguine receives fully expanded YAML. This requirement stays Ready for referia.
 
 **Scope**:
 - Initial focus: `review:` section templates
