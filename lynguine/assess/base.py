@@ -117,11 +117,9 @@ def _liquid_expand_structure(obj, ctx, key=None):
     if isinstance(obj, list):
         return [_liquid_expand_structure(value, ctx) for value in obj]
     if isinstance(obj, str) and '{{' in obj:
-        import liquid as lq
+        from ..util.liquid import lax_environment, render_template
 
-        rendered = (
-            lq.Environment(tolerance=lq.Mode.LAX).from_string(obj).render(**ctx)
-        )
+        rendered = render_template(lax_environment(), obj, ctx)
         if key in _LIQUID_INT_KEYS:
             text = str(rendered).strip()
             try:

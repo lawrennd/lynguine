@@ -1,4 +1,4 @@
-"""Liquid template helpers (CIP-0007 util layer).
+"""Liquid template helpers (CIP-0007 util layer, CIP-0022 Liquid 3).
 
 LAYER: access-safe / compute-shared. Used by assess compute for rendering;
 must not import ``lynguine.assess``.
@@ -9,7 +9,7 @@ import lynguine
 import liquid as liq  # More descriptive alias
 import urllib.parse
 
-from liquid.filter import string_filter
+from liquid import FilterContext
 
 
 def liquid_root_identifiers(source, env=None):
@@ -23,7 +23,7 @@ def liquid_root_identifiers(source, env=None):
 
     Parse with a strict Environment by default so syntax errors raise
     and CIP-0016 can fall back to full ``mapping()``. Do not pass the
-    Compute ``Mode.LAX`` env here — LAX swallows bad tags.
+    Compute lax env here — lax parsing swallows bad tags.
 
     :param source: Liquid template source.
     :type source: str
@@ -33,8 +33,28 @@ def liquid_root_identifiers(source, env=None):
     :rtype: set[str]
     """
     parse_env = env if env is not None else liq.Environment()
-    template = parse_env.from_string(source)
+    template = parse_env.parse(source)
     return set(template.global_variables())
+
+
+def lax_environment(**kwargs):
+    """Return a Liquid 3 environment that matches Liquid 2 ``Mode.LAX``.
+
+    Unknown tags and missing variables render as empty rather than raising.
+    """
+    kwargs.setdefault("parser", liq.LaxLegacyParser)
+    return liq.Environment(**kwargs)
+
+
+def render_template(env, source, mapping=None, **kwargs):
+    """Parse ``source`` and render with a mapping.
+
+    Callers may still pass template variables as kwargs. Liquid 3
+    ``Template.render`` takes a mapping, not keyword arguments.
+    """
+    data = dict(mapping or {})
+    data.update(kwargs)
+    return env.parse(source).render(data)
 
 
 def load_template_env(ext=".md", template_dir=None):
@@ -53,21 +73,34 @@ def load_template_env(ext=".md", template_dir=None):
 
     template_path = [template_dir]
     try:
-        # Check if we're using a newer or older version of python-liquid
-        if hasattr(liq, 'loaders'):
-            # Older version with loaders as an attribute
-            env = liq.Environment(loader=liq.loaders.FileExtensionLoader(search_path=template_path, ext=ext))
-        else:
-            # Newer version where FileSystemLoader is directly in the package
-            env = liq.Environment(loader=liq.FileSystemLoader(template_path))
+        env = liq.Environment(loader=liq.FileSystemLoader(template_path))
         return env
     except Exception as e:
         # Handle specific exceptions as needed
         raise RuntimeError(f"Failed to load template environment: {e}")
 
-from liquid.filter import string_filter
 
-@string_filter
+def _string_filter(fn):
+    """Wrap a string helper as a Liquid 3 filter callable."""
+
+    def wrapped(context: FilterContext, left: object, *args, **kwargs):
+        return fn(context.to_str(left, ""), *args, **kwargs)
+
+    wrapped.__name__ = fn.__name__
+    wrapped.__doc__ = fn.__doc__
+    return wrapped
+
+
+def register_liquid_filters(env):
+    """Install lynguine's custom filters on a Liquid 3 environment."""
+    env.filters["url_escape"] = _string_filter(url_escape)
+    env.filters["markdownify"] = _string_filter(markdownify)
+    env.filters["relative_url"] = _string_filter(relative_url)
+    env.filters["absolute_url"] = _string_filter(absolute_url)
+    env.filters["to_i"] = _string_filter(to_i)
+    return env
+
+
 def url_escape(string):
     """
     Filter to escape urls for liquid
@@ -82,7 +115,6 @@ def url_escape(string):
     except UnicodeEncodeError:
         raise ValueError("String encoding to UTF-8 failed")
 
-@string_filter
 def markdownify(string):
     """
     Filter to convert markdown to html for liquid
@@ -97,7 +129,6 @@ def markdownify(string):
     except Exception as e:
         raise ValueError(f"Error converting markdown to HTML: {e}")
 
-@string_filter
 def relative_url(string):
     """
     Filter to convert to a relative_url a jupyter notebook under liquid
@@ -109,7 +140,6 @@ def relative_url(string):
     """
     return urllib.parse.urljoin("/notebooks/", string.lstrip('/'))
 
-@string_filter
 def absolute_url(string):
     """
     Filter to convert to an absolute_url a jupyter notebook under liquid
@@ -123,7 +153,6 @@ def absolute_url(string):
     # Remove leading slashes to avoid urljoin treating the path as absolute
     return urllib.parse.urljoin(base_url, string.lstrip('/'))
 
-@string_filter
 def to_i(string):
     """
     Filter to convert the liquid entry to an integer under liquid.
@@ -139,4 +168,3 @@ def to_i(string):
         return 0
     except ValueError:
         raise ValueError(f"Invalid input for conversion to integer: '{string}'")
-   

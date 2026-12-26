@@ -404,7 +404,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v2
       with:
-        python-version: 3.11
+        python-version: 3.12
     
     - name: Install dependencies
       run: |
@@ -438,7 +438,7 @@ jobs:
 # .gitlab-ci.yml
 test:
   stage: test
-  image: python:3.11
+  image: python:3.12
   
   variables:
     LYNGUINE_CRED_GOOGLE_SHEETS: $GOOGLE_SHEETS_CREDS
