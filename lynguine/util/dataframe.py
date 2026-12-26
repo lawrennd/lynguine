@@ -68,7 +68,7 @@ def string_series_to_object(series: pd.Series) -> pd.Series:
     return pd.Series(values, index=series.index, name=series.name, dtype=object)
 
 
-def to_store_dtypes(df: pd.DataFrame) -> pd.DataFrame:
+def to_store_dtypes(df: pd.DataFrame, declared=None) -> pd.DataFrame:
     """Normalise undeclared string columns to the lynguine store default.
 
     CIP-0023: readers and ``CustomDataFrame`` construction convert any
@@ -76,6 +76,9 @@ def to_store_dtypes(df: pd.DataFrame) -> pd.DataFrame:
     the missing marker. Numeric, boolean, datetime and already-object
     columns are left unchanged. The input frame is not mutated. When no
     column needs conversion the original frame is returned.
+
+    CIP-0024: when *declared* is a mapping of column to logical type, those
+    columns are then cast. Undeclared columns keep the CIP-0023 default.
     """
     if not isinstance(df, pd.DataFrame):
         raise TypeError(
@@ -85,10 +88,15 @@ def to_store_dtypes(df: pd.DataFrame) -> pd.DataFrame:
         col for col in df.columns if is_pandas_string_dtype(df[col].dtype)
     ]
     if not string_cols:
-        return df
-    out = df.copy()
-    for col in string_cols:
-        out[col] = string_series_to_object(out[col])
+        out = df
+    else:
+        out = df.copy()
+        for col in string_cols:
+            out[col] = string_series_to_object(out[col])
+    if declared:
+        from lynguine.util.dtypes import apply_declared_dtypes
+
+        return apply_declared_dtypes(out, declared)
     return out
 
 
@@ -102,7 +110,7 @@ def upcast_string_column(data, col_label) -> None:
         data[col_label] = string_series_to_object(series)
 
 
-def set_value_with_coercion(data, row_label, col_label, value):
+def set_value_with_coercion(data, row_label, col_label, value, allow_upcast=True):
     """Set a cell, upcasting the column dtype when pandas refuses the write.
 
     String-dtype columns are upcast to object *before* the write: under
@@ -115,6 +123,9 @@ def set_value_with_coercion(data, row_label, col_label, value):
     converting ``True`` → ``1.0`` / ``False`` → ``0.0`` preserves round-trip
     fidelity. For other type mismatches the column is upcast to ``object``.
     """
+    if not allow_upcast:
+        data.at[row_label, col_label] = value
+        return
     upcast_string_column(data, col_label)
     try:
         data.at[row_label, col_label] = value

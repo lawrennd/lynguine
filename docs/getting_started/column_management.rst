@@ -237,5 +237,6 @@ Related Documentation
 * :meth:`lynguine.assess.data.CustomDataFrame.to_pandas` - Combined frame; earlier flow wins on overlapping columns
 * :doc:`stacking` - ``hstack`` / ``vstack`` and the earlier-wins join rule
 * :doc:`directory_sources` - One row per file, recursive globs, field projection
+* :doc:`store_loading` - Declared column dtypes (CIP-0024) beside ``colspecs``
 * :doc:`/compute_framework` - Using columns with compute operations
 

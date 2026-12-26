@@ -21,6 +21,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Declared per-column dtypes** ([CIP-0024](cip/cip0024.md)).
+  Interfaces may declare a top-level ``dtypes:`` mapping. Declared
+  columns cast on load, ``get_value`` returns ``None`` for missing typed
+  cells, and writers honour the declaration. Existing parquet
+  ``dtypes: [{field, type}]`` lists still work. Undeclared columns keep
+  the CIP-0023 default.
 - **Term-based text and PDF redaction** ([CIP-001A](cip/cip001A.md)).
   Flows can collect or accept an explicit term list, then apply it with
   `redact_text` / `apply_redact_text` or `redact_pdf`. Whole-word names
