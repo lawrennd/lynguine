@@ -9,6 +9,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Term-based text and PDF redaction** ([CIP-001A](cip/cip001A.md)).
+  Flows can collect or accept an explicit term list, then apply it with
+  `redact_text` / `apply_redact_text` or `redact_pdf`. Whole-word names
+  leave ordinary words intact. Empty expected terms or zero matches
+  return a `warnings` payload.
 - **Optional `remote:` materialise before local read** ([CIP-0009](cip/cip0009.md)).
   An interface item can fetch a URL, clone a Git repository, or expand a
   `data_resources` catalogue into a local cache, then read with the existing

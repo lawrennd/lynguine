@@ -1,6 +1,11 @@
 """RedactTerms contract and text apply (CIP-001A / REQ-0011)."""
 
-from lynguine.util.redact import coerce_terms, placeholder_for, redact_text
+from lynguine.util.redact import (
+    apply_redact_text,
+    coerce_terms,
+    placeholder_for,
+    redact_text,
+)
 from lynguine.util.text import collect_contact_pii_terms, redact_contact_pii
 
 
@@ -49,3 +54,39 @@ def test_collect_then_apply_matches_wrapper():
     assert "[email]" in via_terms and "[phone]" in via_terms and "[name]" in via_terms
     assert "ali.g@example.com" not in via_terms
     assert via_terms == via_wrap
+
+
+def test_apply_redact_text_empty_without_expected_is_quiet():
+    result = apply_redact_text("Keep this visible.", [])
+    assert result["text"] == "Keep this visible."
+    assert result["matches"] == 0
+    assert result["warnings"] == []
+
+
+def test_apply_redact_text_expected_empty_warns():
+    result = apply_redact_text("Keep this visible.", [], expected_terms=True)
+    assert result["matches"] == 0
+    assert result["warnings"]
+    assert "Expected redaction terms were empty" in result["warnings"][0]
+
+
+def test_apply_redact_text_zero_match_warns():
+    result = apply_redact_text(
+        "No identity strings here.",
+        [{"value": "Missing Author", "kind": "name", "match": "whole_word"}],
+    )
+    assert result["matches"] == 0
+    assert result["text"] == "No identity strings here."
+    assert result["warnings"]
+    assert "No matches" in result["warnings"][0]
+
+
+def test_apply_redact_text_reports_matches():
+    result = apply_redact_text(
+        "Mathematics candidates help At work.",
+        [{"value": "At", "kind": "name", "match": "whole_word"}],
+    )
+    assert result["matches"] == 1
+    assert result["warnings"] == []
+    assert "Mathematics" in result["text"]
+    assert "[name]" in result["text"]

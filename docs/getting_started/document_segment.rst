@@ -124,11 +124,13 @@ Out of this page
 Directory sugar ``type: pdf_directory``, a GROBID references strategy,
 and ``lamd_talk.v1`` stay follow-on. Table-store plugins are
 :doc:`io_plugins`. Remote fetch-then-read is :doc:`remote_materialise`.
+Term redaction of text or PDF is :doc:`redact_terms`.
 
 See also
 --------
 
 * :doc:`explode_pack` — explode unit lists to rows
+* :doc:`redact_terms` — apply an explicit term list to text or PDF
 * :doc:`installation` — ``lynguine[documents]``
 * :doc:`../compute_framework` — access compute registry
 * ``examples/document_segment/README.md`` — parity, override, chrome,

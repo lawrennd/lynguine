@@ -54,6 +54,14 @@ Text Utilities
    :undoc-members:
    :show-inheritance:
 
+Redact Terms (CIP-001A)
+-----------------------
+
+.. automodule:: lynguine.util.redact
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 TeX Utilities
 -------------
 

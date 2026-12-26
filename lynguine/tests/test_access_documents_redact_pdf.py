@@ -73,6 +73,19 @@ def test_redact_pdf_empty_terms_no_warning(tmp_path):
     ).full_text
 
 
+def test_redact_pdf_expected_empty_terms_warns(tmp_path):
+    src = tmp_path / "expected.pdf"
+    dst = tmp_path / "expected_out.pdf"
+    _write_text_pdf(src, "Keep this text visible.")
+    result = redact_pdf(src, dst, [], expected_terms=True)
+    assert result["matches"] == 0
+    assert result["warnings"]
+    assert "Expected redaction terms were empty" in result["warnings"][0]
+    assert "Keep this text visible" in read_pdf(
+        str(dst), allowed_roots=[str(tmp_path)]
+    ).full_text
+
+
 def test_redact_pdf_whole_word_does_not_eat_mathematics(tmp_path):
     src = tmp_path / "math.pdf"
     dst = tmp_path / "math_out.pdf"

@@ -41,4 +41,5 @@ Exploring further
 * :doc:`path_confinement` — allowed roots for configured paths
 * :doc:`explode_pack` — explode lists to rows and pack columns
 * :doc:`document_segment` — PDF / DOCX / markdown into unit dicts
+* :doc:`redact_terms` — identify redaction terms, then apply to text or PDF
 * :doc:`store_loading` — YAML, gzip, parquet, and store dtypes

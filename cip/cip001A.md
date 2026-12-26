@@ -3,8 +3,8 @@ author: "Neil D. Lawrence"
 created: "2026-11-08"
 id: "001A"
 last_updated: "2026-12-26"
-status: "Proposed"
-compressed: false
+status: "Closed"
+compressed: true
 effort: medium
 priority: medium
 related_requirements: ["0011"]
@@ -28,10 +28,10 @@ title: "Shared RedactTerms contract with text and PDF apply"
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted - Approved, ready to start work
-- [ ] In Progress - Actively being implemented
-- [ ] Implemented - Work complete, awaiting verification
-- [ ] Closed - Verified and complete
+- [x] Accepted - Approved, ready to start work
+- [x] In Progress - Actively being implemented
+- [x] Implemented - Work complete, awaiting verification (2026-12-26)
+- [x] Closed - Verified and complete (2026-12-26)
 - [ ] Rejected - Will not be implemented
 - [ ] Deferred - Postponed
 
@@ -155,11 +155,11 @@ CIP-0013 remains the home for **document structure extract** (`paper_frontmatter
 ## Implementation Status
 
 - [x] Draft CIP + REQ-0011 (Proposed)
-- [ ] Accept CIP; create backlog slices
+- [x] Accept CIP; create backlog slices
 - [x] RedactTerms + shared matcher (`lynguine.util.redact`) — on `main`
 - [x] Contact collect / text apply split (mail) — `collect_contact_pii_terms` + `redact_text`; `redact_contact_pii` wrapper retained
 - [x] `redact_pdf` + fixtures — `lynguine.access.documents.redact_pdf`
-- [ ] Accept → backlog → merge; mark Implemented / Closed
+- [x] Accept → backlog → merge; mark Implemented / Closed
 
 ## Progress Updates
 
@@ -208,6 +208,21 @@ punctuation stripped) instead of substring `search_for` hits. Regression
 tests cover `At` / `Mathematics`, `Ali` / `Alice`, trailing punctuation, and
 literal emails. CIP stays Proposed: REQ-0011 expected-terms signal and
 formal docs are still open.
+
+### 2026-12-26 (closure)
+
+Re-verified after the expected-terms signal and formal docs landed.
+`redact_pdf(..., expected_terms=True)` and `apply_redact_text(...,
+expected_terms=True)` warn when the term list is empty. Zero matches on a
+non-empty list still warn. PDF apply still needs only a path and a term
+list. Whole-word boxing leaves `Mathematics` intact. Tests: redact + mail
+PII + document suite 244 passed. Sphinx `-W` built
+`getting_started/redact_terms`. Referia CIP-0025 wiring stays out of
+scope.
+
+Compressed into `docs/getting_started/redact_terms.rst`,
+`docs/modules/lynguine.util.rst` (Redact Terms), and
+`docs/modules/lynguine.access.rst` (PDF redaction). `compressed: true`.
 
 ## References
 

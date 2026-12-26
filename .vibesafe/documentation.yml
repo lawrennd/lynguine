@@ -65,3 +65,4 @@ notes: |
 
     - CIP-0012 → docs/getting_started/wide_flatten.rst and README wide-flatten section (docs-only)
     - CIP-0013 → docs/getting_started/document_segment.rst
+    - CIP-001A → docs/getting_started/redact_terms.rst, docs/modules/lynguine.util.rst, and docs/modules/lynguine.access.rst

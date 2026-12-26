@@ -37,4 +37,12 @@ Path confinement (CIP-000A)
    :members:
    :undoc-members:
    :show-inheritance:
+
+PDF redaction (CIP-001A)
+------------------------
+
+.. automodule:: lynguine.access.documents.redact_pdf
+   :members:
+   :undoc-members:
+   :show-inheritance:
  
