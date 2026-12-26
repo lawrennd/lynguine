@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 
 import numpy as np
 import pandas as pd
-import liquid as lq
 
 from ..config.context import Context
 from ..log import Logger
@@ -28,7 +27,6 @@ from ..util.text import (
 )
 from ..util.misc import extract_full_filename, isna
 
-from ..util.liquid import url_escape, markdownify, relative_url, absolute_url, to_i
 from ..access.documents.segment import (
     document_segment,
     extract_form_fields,
@@ -1882,14 +1880,10 @@ class Compute():
         :type interface: lynguine.config.interface.Interface or dict
         :return: None
         """
-        self._liquid_env = lq.Environment(
-            tolerance=lq.Mode.LAX  # Use Mode.LAX instead of the non-existent constants
-        )
-        self._liquid_env.add_filter("url_escape", url_escape)
-        self._liquid_env.add_filter("markdownify", markdownify)
-        self._liquid_env.add_filter("relative_url", relative_url)
-        self._liquid_env.add_filter("absolute_url", absolute_url)
-        self._liquid_env.add_filter("to_i", to_i)
+        from ..util.liquid import lax_environment, register_liquid_filters
+
+        self._liquid_env = lax_environment()
+        register_liquid_filters(self._liquid_env)
 
 
     def add_liquid_filters(self):
@@ -1962,7 +1956,9 @@ class Compute():
         :rtype: str
         """
         try:
-            return self._liquid_env.from_string(template).render(**kwargs)
+            from ..util.liquid import render_template
+
+            return render_template(self._liquid_env, template, kwargs)
         except Exception as e:
             self.logger.error(f"Error rendering liquid template '{template}': {e}")
             return f"Error rendering template: {e}"

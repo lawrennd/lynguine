@@ -799,7 +799,8 @@ print(data["computed_field"])
 
 ## Liquid Template Support
 
-The compute framework includes built-in support for Liquid templates.
+The compute framework includes built-in support for Liquid templates
+(python-liquid 3; Python >= 3.12).
 When a template is rendered without an explicit kwargs mapping, lynguine
 binds only the root identifiers the template names (CIP-0016).
 `{{ store_status.output.path }}` fetches `store_status`, not packed

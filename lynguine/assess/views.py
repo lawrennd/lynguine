@@ -327,7 +327,9 @@ class ViewsMixin:
         context.update(local)
         _facade().log.debug('Kwargs keys: %s', list(context.keys()))
         try:
-            return self.compute._liquid_env.from_string(display).render(**remove_nan(context))
+            from ..util.liquid import render_template
+
+            return render_template(self.compute._liquid_env, display, remove_nan(context))
         except Exception as err:
             errmsg = f'In {display}\n\n {err}'
             _facade().log.error(errmsg)

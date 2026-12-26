@@ -145,9 +145,10 @@ def _project_yaml_document_fields(data, fields):
             name = entry['field']
             if 'liquid' in entry:
                 if liquid_env is None:
-                    import liquid as lq
-                    liquid_env = lq.Environment(tolerance=lq.Mode.LAX)
-                projected[name] = liquid_env.from_string(entry['liquid']).render(**data)
+                    from ..util.liquid import lax_environment
+                    liquid_env = lax_environment()
+                from ..util.liquid import render_template
+                projected[name] = render_template(liquid_env, entry['liquid'], data)
             elif 'path' in entry:
                 projected[name] = _facade()._dig_mapping_path(data, entry['path'])
             else:

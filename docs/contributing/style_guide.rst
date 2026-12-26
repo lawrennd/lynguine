@@ -14,7 +14,7 @@ Ruff replaces the previously documented Black workflow. Configuration lives in
 
 Current baseline (stage 1):
 
-- Target Python version: 3.11
+- Target Python version: 3.12
 - Line length: 88 characters
 - Lint ``select`` starts empty so CI can run Ruff without a mass cleanup
 - Format settings prefer double quotes; ``ruff format --check`` is not yet a CI gate

@@ -9,6 +9,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Python >= 3.12 and python-liquid 3** ([CIP-0022](cip/cip0022.md)).
+  ``pip install lynguine`` refuses Python 3.11. Liquid filters use
+  ``FilterContext``; templates parse with ``Environment.parse`` and render
+  with a mapping. Consumers still on 3.11 stay on the last
+  ``python-liquid>=2,<3`` lynguine.
 - **Local server mode is the closed CIP-0008 contract.**
   ``lynguine.server`` and ``ServerClient`` keep a localhost process loaded
   for repeated subprocess calls. Direct ``CustomDataFrame.from_flow``

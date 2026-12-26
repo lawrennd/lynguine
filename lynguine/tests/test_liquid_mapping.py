@@ -124,20 +124,22 @@ def test_liquid_to_value_static_html_no_get_value():
 def test_liquid_to_value_title_context_excludes_embeddings():
     cdf = _packed_like_frame()
     captured = {}
-    orig_from_string = cdf.compute._liquid_env.from_string
+    orig_parse = cdf.compute._liquid_env.parse
 
     def wrap(source):
-        template = orig_from_string(source)
+        template = orig_parse(source)
         orig_render = template.render
 
-        def render(**kwargs):
-            captured.update(kwargs)
-            return orig_render(**kwargs)
+        def render(mapping=None, **kwargs):
+            data = dict(mapping or {})
+            data.update(kwargs)
+            captured.update(data)
+            return orig_render(data)
 
         template.render = render
         return template
 
-    cdf.compute._liquid_env.from_string = wrap
+    cdf.compute._liquid_env.parse = wrap
     cdf.liquid_to_value("{{ title }}")
     assert "title" in captured
     assert "embeddings" not in captured
