@@ -84,13 +84,24 @@ def read_hstack(details):
     if 'specifications' not in details:
         raise ValueError('Details must include "specifications".')
     dfs = []
+    from lynguine.util.dtypes import apply_declared_dtypes, merge_dtype_maps, parse_dtypes_declaration
+
+    spec_maps = []
     for specs in details['specifications']:
         df, _ = _facade().read_data(_facade()._propagate_path_context(details, specs))
+        if isinstance(specs, dict) and specs.get('dtypes') is not None:
+            declared = parse_dtypes_declaration(
+                specs.get('dtypes'), source=specs.get('filename') or 'hstack'
+            )
+            spec_maps.append(declared)
+            df = apply_declared_dtypes(df, declared, source=specs.get('filename'))
         dfs.append(df)
         specs.setdefault('on', 'index')
         specs.setdefault('how', 'left')
         specs.setdefault('lsuffix', '')
         specs.setdefault('rsuffix', '_right')
+    if spec_maps:
+        merge_dtype_maps(*spec_maps)
     if not dfs:
         raise ValueError('No data sources provided for hstack.')
     final_df = None

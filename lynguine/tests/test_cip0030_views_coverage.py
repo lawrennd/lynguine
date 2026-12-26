@@ -132,7 +132,7 @@ def test_display_and_liquid_error_paths():
     cdf.compute = Compute({})
 
     class BoomEnv:
-        def from_string(self, display):
+        def parse(self, display):
             raise RuntimeError("render failed")
 
     cdf.compute._liquid_env = BoomEnv()

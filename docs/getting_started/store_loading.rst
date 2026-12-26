@@ -70,8 +70,51 @@ pandas 2.3 and 3.x are both supported (``pandas>=2.3.0,<4``). Undeclared
 string columns in the lynguine store stay ``object``, and missing cells
 stay ``None``, on both pandas versions. pandas 3 ``str`` /
 ``StringDtype`` columns are normalised on read and when a frame enters
-``CustomDataFrame``. Declared per-column dtypes remain CIP-0024.
+``CustomDataFrame``.
 
 Callers that build a plain ``DataFrame`` under pandas 3 and then pass it
 into lynguine see those columns normalised on entry.
+
+Declared column dtypes (CIP-0024)
+---------------------------------
+
+An interface may declare the logical type of a column with a top-level
+``dtypes:`` mapping. Types are a property of the column, not of the
+partition it currently lives in:
+
+.. code-block:: yaml
+
+   input:
+     type: yaml
+     filename: marks.yml
+     index: crsid
+
+   dtypes:
+     crsid: str
+     score: float
+     submitted: datetime
+
+The closed vocabulary is ``any``, ``str``, ``int``, ``float``, ``bool``,
+``date``, ``datetime``, and ``structured``. Compute entries may also
+declare ``dtype:`` for the field they produce. Unknown names fail at load.
+
+Readers cast declared columns after the store is read. A value that
+cannot be cast fails with source, row, column, expected type, and value.
+``get_value`` and compute arguments return ``None`` for a missing typed
+cell. ``set_value`` allows lossless writes such as ``3`` into a ``float``
+column and rejects anything else. Undeclared columns keep the CIP-0023
+default.
+
+Parquet output still accepts the existing list form
+``dtypes: [{field: volume, type: str_type}]``. The Interface mapping is
+the store-shape declaration; writers use it to build a stable Arrow
+schema. Excel writes numeric and date cells; YAML writes typed scalars
+and ``null``.
+
+``lynguine.util.dtypes.propose_dtypes`` inspects a loaded store and
+drafts a ``dtypes:`` block for review. Nothing is inferred and frozen
+automatically.
+
+Two ``hstack`` sources that declare different types for the same column
+fail at flow time.
 

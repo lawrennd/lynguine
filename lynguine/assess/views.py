@@ -110,7 +110,12 @@ class ViewsMixin:
                     _facade().log.error(errmsg)
                     raise KeyError(errmsg)
             elif column in series or column == self.index.name:
-                form[name] = series[column] if column in series else series.name
+                from ..util.dtypes import view_missing
+
+                raw = series[column] if column in series else series.name
+                form[name] = view_missing(
+                    raw, (getattr(self, "declared_dtypes", None) or {}).get(column)
+                )
         result = remove_nan(form)
         _facade().log.debug('Mapping now has the following keys "%s"', ', '.join(result))
         if cache_key is not None:
