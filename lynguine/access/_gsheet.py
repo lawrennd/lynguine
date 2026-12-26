@@ -1,0 +1,176 @@
+"""Google Sheets readers and writers (CIP-0030).
+
+Public names are re-exported from ``lynguine.access.io``.
+"""
+from __future__ import annotations
+
+import codecs
+import difflib
+import os
+import errno
+import glob
+import gzip
+import fnmatch
+import functools
+from contextlib import contextmanager
+from datetime import datetime
+
+import sys
+import re
+import tempfile
+
+import yaml
+import json
+
+import numpy as np
+import pandas as pd
+
+import frontmatter
+import pypandoc
+
+import bibtexparser as bp
+
+
+def _facade():
+    """Return the public io facade so monkeypatches on that module apply."""
+    from lynguine.access import io as _io
+    return _io
+
+def _require_gspread():
+    """
+    Raise an explicit ImportError when Google Sheets support is not installed.
+
+    :raises ImportError: If ``gspread_pandas`` could not be imported.
+    """
+    if not _facade().GSPREAD_AVAILABLE:
+        raise ImportError(_facade().GSHEETS_EXTRA_MESSAGE)
+
+def extract_sheet(details, gsheet=True):
+    """
+    Extract the sheet name from details
+
+    :param details: The details of the file to be read.
+    :type details: dict
+    :param gsheet: Whether to use gspread_pandas.
+    :type gsheet: bool
+    """
+    if 'sheet' in details:
+        return details['sheet']
+    elif gsheet:
+        return 0
+    else:
+        return None
+
+def _get_google_sheets_config(details):
+    """
+    Get Google Sheets configuration using secure credential management.
+    
+    This function retrieves Google Sheets credentials securely, falling back
+    to the legacy context-based approach if secure credentials are not available.
+    
+    :param details: The details dictionary that may contain credential references
+    :type details: dict
+    :return: Configuration dictionary for gspread_pandas
+    :rtype: dict
+    :raises ValueError: If credentials cannot be retrieved
+    """
+    gconfig = {}
+    if _facade().SECURE_CREDENTIALS_AVAILABLE:
+        try:
+            access_controller = _facade().get_access_controller()
+            credential_key = None
+            if 'credential' in details:
+                credential_key = details['credential']
+            elif 'google_oauth' in _facade().ctxt:
+                oauth_config = _facade().ctxt['google_oauth']
+                if isinstance(oauth_config, str) and oauth_config.startswith('${credential:'):
+                    credential_key = oauth_config[13:-1]
+            else:
+                credential_key = 'google_sheets_oauth'
+            if credential_key:
+                try:
+                    access_controller.authorize_access(credential_key=credential_key, operation=_facade().AccessLevel.READ, context='google_sheets_read')
+                except (_facade().AccessDeniedError, _facade().RateLimitError):
+                    _facade().log.error(f'Access denied for Google Sheets credential {_facade().redact_credential_identifier(credential_key)}')
+                    raise ValueError('Failed to authorize credential access')
+                credential_manager = _facade().get_credential_manager()
+                try:
+                    credential = credential_manager.get_credential(credential_key, credential_type='google_oauth')
+                    if credential and 'value' in credential:
+                        cred_value = credential['value']
+                        if isinstance(cred_value, dict):
+                            for key, val in cred_value.items():
+                                if isinstance(val, str):
+                                    gconfig[key] = _facade().os.path.expandvars(val)
+                                else:
+                                    gconfig[key] = val
+                            _facade().log.debug('Using secure credential management for Google Sheets')
+                            return gconfig
+                except _facade().CredentialNotFoundError:
+                    safe_credential_key = _facade().redact_credential_identifier(credential_key)
+                    _facade().log.warning(f"Credential '{safe_credential_key}' not found in secure storage, falling back to context-based credentials")
+                except _facade().CredentialValidationError as e:
+                    _facade().log.warning(f'Credential validation failed: {e}, falling back to context-based credentials')
+        except Exception as e:
+            _facade().log.warning(f'Error using secure credential management: {e}, falling back to context-based credentials')
+    if 'google_oauth' in _facade().ctxt:
+        _facade().log.debug('Using legacy context-based credentials for Google Sheets')
+        for key, val in _facade().ctxt['google_oauth'].items():
+            if isinstance(val, str):
+                gconfig[key] = _facade().os.path.expandvars(val)
+            else:
+                gconfig[key] = val
+        return gconfig
+    elif 'gspread_pandas' in _facade().ctxt:
+        _facade().log.debug('Using legacy gspread_pandas context-based credentials')
+        for key, val in _facade().ctxt['gspread_pandas'].items():
+            if isinstance(val, str):
+                gconfig[key] = _facade().os.path.expandvars(val)
+            else:
+                gconfig[key] = val
+        return gconfig
+    else:
+        errmsg = "No Google Sheets credentials found. Configure credentials using secure credential management or add 'google_oauth' to your context configuration."
+        _facade().log.error(errmsg)
+        raise ValueError(errmsg)
+
+def read_gsheet(details):
+    """
+    Read data from a Google sheet using secure credential management.
+
+    :param details: The details of the file to be read.
+    :type details: dict
+    :return: The data read from the file.
+    :rtype: pandas.DataFrame
+    :raises ValueError: If credentials cannot be retrieved
+    :raises ImportError: If the ``gsheets`` extra is not installed
+    """
+    _facade()._require_gspread()
+    dtypes = _facade().extract_dtypes(details)
+    filename = _facade().extract_full_filename(details)
+    _facade().log.debug(f'Reading Google sheet named {filename}')
+    sheet = _facade().extract_sheet(details)
+    gconfig = _facade()._get_google_sheets_config(details)
+    gsheet = _facade().gspd.Spread(spread=filename, sheet=sheet, config=gconfig)
+    data = gsheet.sheet_to_df(index=None, header_rows=details['header'] + 1, start_row=details['header'] + 1)
+    return _facade()._store_frame(data)
+
+def write_gsheet(df, details):
+    """
+    Write data to a Google sheet using secure credential management.
+
+    :param df: The data to be written.
+    :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
+    :param details: The details of the file to be written.
+    :type details: dict
+    :raises ValueError: If credentials cannot be retrieved
+    :raises ImportError: If the ``gsheets`` extra is not installed
+    """
+    _facade()._require_gspread()
+    filename = _facade().extract_full_filename(details)
+    sheet = _facade().extract_sheet(details)
+    _facade().log.debug(f'Writing Google sheet named {filename}')
+    gconfig = _facade()._get_google_sheets_config(details)
+    gsheet = _facade().gspd.Spread(spread=filename, sheet=sheet, create_spread=True, config=gconfig)
+    gsheet.df_to_sheet(df=df, index=False, headers=True, replace=True, sheet=sheet, start=(details['header'] + 1, 1))
+
