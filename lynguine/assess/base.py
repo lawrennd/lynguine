@@ -12,6 +12,7 @@ from ..config.interface import Interface
 from ..util.misc import remove_nan, to_camel_case, is_valid_var
 from ..util.liquid import liquid_root_identifiers
 from ..util.dataframe import is_missing_store_value, set_value_with_coercion, to_store_dtypes, upcast_string_column
+from ..util.dtypes import coerce_write_value, view_missing
 from .compute import Compute
 
 def _facade():
@@ -186,13 +187,28 @@ def _same_value(a, b):
     except (TypeError, ValueError):
         return False
 
-def _set_value_with_coercion(data, row_label, col_label, value):
+def _declared_logical(data_object, col_label):
+    """Return the CIP-0024 logical type for *col_label*, if declared."""
+    declared = getattr(data_object, "declared_dtypes", None) or {}
+    return declared.get(col_label)
+
+
+def _coerce_declared_write(data_object, col_label, value, row_label=None):
+    """Validate a write against a declared type; undeclared columns pass through."""
+    logical = _declared_logical(data_object, col_label)
+    if not logical or logical == "any":
+        return value, True
+    return coerce_write_value(value, logical, column=col_label, row=row_label), False
+
+
+def _set_value_with_coercion(data, row_label, col_label, value, allow_upcast=True):
     """Set a value in a DataFrame, coercing column dtype when necessary.
 
     Delegates to :func:`lynguine.util.dataframe.set_value_with_coercion`
     so access-stage helpers can share the same write policy (CIP-0023).
+    Declared columns (CIP-0024) set ``allow_upcast=False``.
     """
-    set_value_with_coercion(data, row_label, col_label, value)
+    set_value_with_coercion(data, row_label, col_label, value, allow_upcast=allow_upcast)
 
 class Accessor:
 
@@ -212,6 +228,7 @@ class DataObject:
         self.iloc = self._IlocAccessor(self)
         self.loc = self._LocAccessor(self)
         self._mapping_cache = {}
+        self.declared_dtypes = {}
         _facade().log.debug(f'lynguine.assess.data.DataObject initialiser called.')
 
     def _invalidate_mapping_cache(self):
@@ -531,6 +548,9 @@ class DataObject:
             raise TypeError(f'Interface must be of type Interface or dict. Type provided is "{type(value)}"..')
         else:
             self._interface = value
+            bind = getattr(self, "_bind_declared_dtypes", None)
+            if bind is not None:
+                bind(value)
 
     @property
     def mutable(self):
@@ -688,6 +708,7 @@ class DataObject:
         _facade().log.debug('Getting value for index "%s" and column "%s"', index, col)
         val = self.at[index, col]
         _facade().log.debug('Got value for column "%s" type=%s', col, type(val).__name__)
+        val = view_missing(val, _declared_logical(self, col))
         if val is None:
             return None
         if not isinstance(val, pd.Series):
@@ -704,7 +725,7 @@ class DataObject:
                 selection = val[self.at[index, self._selector] == self._subindex]
             if len(selection) > 1:
                 _facade().log.warning(f'Multiple values found for selector "{self._selector}" and subindex "{self._subindex}". returning the last.')
-            return selection.iloc[-1]
+            return view_missing(selection.iloc[-1], _declared_logical(self, col))
         else:
             errmsg = f'Column "{col}" is not a series column and yet the return value from it was a series..'
             _facade().log.error(errmsg)
@@ -718,12 +739,13 @@ class DataObject:
         """
         col = self.get_column()
         index = self.get_index()
+        value, allow_upcast = _coerce_declared_write(self, col, value, row_label=index)
         if not self.isseries(col):
             typ = self._col_source(col)
             if typ is not None and typ in self._d and isinstance(self._d[typ], pd.Series):
                 if not self.ismutable(col):
                     raise KeyError(f'Column "{col}" is immutable and cannot be modified.')
-                updated = self._d[typ].copy().astype(object)
+                updated = self._d[typ].copy() if not allow_upcast else self._d[typ].copy().astype(object)
                 updated.at[col] = value
                 self._d[typ] = updated
                 if col not in self._column_name_map and is_valid_var(col):
@@ -733,7 +755,7 @@ class DataObject:
                 if col not in self._column_name_map and is_valid_var(col):
                     self.update_name_column_map(name=col, column=col)
                 if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
-                    set_value_with_coercion(self._d[typ], index, col, value)
+                    set_value_with_coercion(self._d[typ], index, col, value, allow_upcast=allow_upcast)
         else:
             if self._selector is None:
                 raise ValueError('A set_value() attempted when selector not set for a series column.')
@@ -748,13 +770,15 @@ class DataObject:
                 series_df = pd.concat([series_df, new_row])
             elif mask.sum() == 1:
                 _facade().log.debug(f'One matching row found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Updating it.')
-                upcast_string_column(series_df, col)
+                if allow_upcast:
+                    upcast_string_column(series_df, col)
                 series_df.loc[mask, col] = value
             else:
                 positions = np.flatnonzero(np.asarray(mask))
                 index_last_val = int(positions[-1])
                 _facade().log.debug(f'Last position is "{index_last_val}".')
-                upcast_string_column(series_df, col)
+                if allow_upcast:
+                    upcast_string_column(series_df, col)
                 series_df.iloc[index_last_val, series_df.columns.get_loc(col)] = value
                 _facade().log.warning(f'Multiple rows found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Updating only the last occurrence.')
             self._d[typ] = series_df
@@ -1189,6 +1213,7 @@ class DataObject:
                 if df is not None:
                     try:
                         write_details = dict(details) if isinstance(details, dict) else details
+                        write_details = self._attach_declared_dtypes(write_details)
                         write_df = self._write_frame_for_store(typ, df, write_details)
                         access.io.write_data(write_df, write_details)
                         data_written = True
@@ -1680,6 +1705,7 @@ class DataObject:
                     details['base_directory'] = self.interface['base_directory']
                 if isinstance(self.interface, Interface):
                     _stamp_path_roots(details, self.interface)
+                details = self._attach_declared_dtypes(details)
             explode_spec = dict(details['explode']) if isinstance(details, dict) and isinstance(details.get('explode'), dict) else None
             if isinstance(df, pd.Series):
                 write_df = self._parameter_series_for_write(df, details)
@@ -1961,6 +1987,35 @@ class DataObject:
                 for col in df.dtypes.index:
                     all_dtypes[col] = df.dtypes[col]
         return pd.Series(all_dtypes)
+
+    def _bind_declared_dtypes(self, interface):
+        """Carry CIP-0024 declarations next to ``colspecs``."""
+        from ..util.dtypes import collect_interface_dtypes
+
+        self.declared_dtypes = collect_interface_dtypes(interface)
+        apply = getattr(self, "_apply_declared_stores", None)
+        if apply is not None:
+            apply()
+
+    def _attach_declared_dtypes(self, details):
+        """Copy Interface declarations onto writer details without dropping parquet lists."""
+        if not isinstance(details, dict):
+            return details
+        declared = getattr(self, "declared_dtypes", None) or {}
+        if not declared:
+            return details
+        attached = dict(details)
+        existing = attached.get("dtypes")
+        if existing is None:
+            attached["dtypes"] = dict(declared)
+        elif isinstance(existing, dict):
+            from ..util.dtypes import merge_dtype_maps, parse_dtypes_declaration
+
+            attached["dtypes"] = merge_dtype_maps(
+                dict(declared), parse_dtypes_declaration(existing)
+            )
+        attached["_logical_dtypes"] = dict(declared)
+        return attached
 
     @property
     def log(self):

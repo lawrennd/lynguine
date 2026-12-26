@@ -14,6 +14,14 @@ DataFrame Utilities
    :undoc-members:
    :show-inheritance:
 
+Declared dtypes (CIP-0024)
+--------------------------
+
+.. automodule:: lynguine.util.dtypes
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 File Utilities
 --------------
 

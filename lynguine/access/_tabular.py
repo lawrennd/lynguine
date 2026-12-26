@@ -255,14 +255,44 @@ def _dataframe_to_arrow_table(df, details, pa):
     return pa.Table.from_arrays(arrays, names=names)
 
 def _declared_parquet_types(details, pa) -> dict:
-    """Arrow types for columns declared under ``dtypes`` (same form as for csv reads)."""
+    """Arrow types for columns declared under ``dtypes``.
+
+    Accepts the existing parquet list ``[{field, type}]`` and the CIP-0024
+    Interface mapping of logical types. List names stay ``str_type`` etc.
+    """
     declared = {}
-    entries = details.get('dtypes') if isinstance(details, dict) else None
-    for entry in entries or []:
-        name = entry.get('type')
-        if name not in _facade()._PARQUET_DTYPES:
-            raise ValueError(f'''Unknown dtype "{name}" for field "{entry.get('field')}" in parquet output; expected one of {sorted(_facade()._PARQUET_DTYPES)}.''')
-        declared[entry['field']] = getattr(pa, _facade()._PARQUET_DTYPES[name])()
+    if not isinstance(details, dict):
+        return declared
+    entries = details.get('dtypes')
+    logical = details.get('_logical_dtypes')
+    from lynguine.util.dtypes import (
+        LOGICAL_TO_PARQUET_LIST,
+        parse_dtypes_declaration,
+    )
+
+    mapping = {}
+    if isinstance(entries, dict) or isinstance(logical, dict):
+        mapping = parse_dtypes_declaration(
+            entries if isinstance(entries, dict) else logical,
+            source='parquet',
+        )
+        if isinstance(logical, dict):
+            mapping = {**parse_dtypes_declaration(logical, source='parquet'), **mapping}
+    if isinstance(entries, list):
+        for entry in entries or []:
+            name = entry.get('type')
+            if name not in _facade()._PARQUET_DTYPES:
+                raise ValueError(f'''Unknown dtype "{name}" for field "{entry.get('field')}" in parquet output; expected one of {sorted(_facade()._PARQUET_DTYPES)}.''')
+            declared[entry['field']] = getattr(pa, _facade()._PARQUET_DTYPES[name])()
+        return declared
+    for column, logical_name in mapping.items():
+        parquet_name = LOGICAL_TO_PARQUET_LIST.get(logical_name)
+        if parquet_name:
+            declared[column] = getattr(pa, _facade()._PARQUET_DTYPES[parquet_name])()
+        elif logical_name in {'date', 'datetime'}:
+            declared[column] = pa.timestamp('ns')
+        elif logical_name == 'structured':
+            declared[column] = pa.string()
     return declared
 
 def _declared_column_to_arrow(series, arrow_type, pa):
@@ -393,7 +423,22 @@ def extract_dtypes(details):
     dtypes = {}
     if 'dtypes' in details:
         if details['dtypes'] is not None:
-            for dtype in details['dtypes']:
+            declaration = details['dtypes']
+            if isinstance(declaration, dict):
+                from lynguine.util.dtypes import parse_dtypes_declaration
+
+                parsed = parse_dtypes_declaration(declaration, source='csv')
+                logical_map = {
+                    'str': str,
+                    'int': _facade().pd.Int64Dtype(),
+                    'float': float,
+                    'bool': _facade().pd.BooleanDtype(),
+                }
+                for field, logical in parsed.items():
+                    if logical in logical_map:
+                        dtypes[field] = logical_map[logical]
+                return dtypes
+            for dtype in declaration:
                 dtypes[dtype['field']] = globals()[dtype['type']]()
     return dtypes
 
@@ -955,9 +1000,21 @@ def write_excel(df, details):
     else:
         sheet_name = 'Sheet1'
     _facade().log.debug(f'Writing excel file "{filename}" sheet "{sheet_name}" header at row "{header}".')
+    write_df = df
+    logical = details.get('_logical_dtypes') if isinstance(details, dict) else None
+    if logical is None and isinstance(details, dict) and isinstance(details.get('dtypes'), dict):
+        logical = details.get('dtypes')
+    if logical:
+        from lynguine.util.dtypes import apply_declared_dtypes, parse_dtypes_declaration
+
+        write_df = apply_declared_dtypes(
+            _facade()._as_pandas(df) if hasattr(_facade(), '_as_pandas') else df,
+            parse_dtypes_declaration(logical, source='excel'),
+            source=filename,
+        )
     writer = _facade().pd.ExcelWriter(filename, engine='xlsxwriter', datetime_format='YYYY-MM-DD HH:MM:SS.000')
     sheet_name = details['sheet']
-    df.to_excel(writer, sheet_name=sheet_name, startrow=header, index=False)
+    write_df.to_excel(writer, sheet_name=sheet_name, startrow=header, index=False)
     writer.close()
 
 def write_csv(df, details):

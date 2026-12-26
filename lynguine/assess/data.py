@@ -236,10 +236,12 @@ class CustomDataFrame(DataObject, ViewsMixin):
         self._distribute_data(data)
 
         self.autocache = True
+        self.declared_dtypes = {}
         if interface is None:
             self._interface = None
         else:
             self.interface = interface
+            self._apply_declared_stores()
         # Set index if not specified
         if index is None:
             indices = self.index
@@ -294,6 +296,21 @@ class CustomDataFrame(DataObject, ViewsMixin):
         self.loc = self._LocAccessor(self)
         self.iloc = self._ILocAccessor(self)
         self._mapping_cache = {}
+
+    def _apply_declared_stores(self):
+        """Cast declared columns on every loaded store (CIP-0024)."""
+        declared = getattr(self, "declared_dtypes", None) or {}
+        if not declared:
+            return
+        from ..util.dtypes import apply_declared_dtypes
+
+        for key, store in list(self._d.items()):
+            source = None
+            if self._interface is not None and hasattr(self._interface, "get"):
+                details = self._interface.get(key)
+                if isinstance(details, dict):
+                    source = details.get("filename") or details.get("type")
+            self._d[key] = apply_declared_dtypes(store, declared, source=source)
 
     def get_type_columns(self, col_type):
         """
@@ -491,7 +508,12 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     )
                 data = self._data_object._d[typ]
                 if isinstance(data, pd.Series):
-                    updated = data.copy().astype(object)
+                    from .base import _coerce_declared_write
+
+                    value, allow_upcast = _coerce_declared_write(
+                        self._data_object, col_label, value, row_label=row_label
+                    )
+                    updated = data.copy() if not allow_upcast else data.copy().astype(object)
                     updated.at[col_label] = value
                     self._data_object._d[typ] = updated
                     return
@@ -502,7 +524,14 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     data = pd.concat(
                         [data, pd.DataFrame(empty, index=[row_label])]
                     )
-                _set_value_with_coercion(data, row_label, col_label, value)
+                from .base import _coerce_declared_write
+
+                value, allow_upcast = _coerce_declared_write(
+                    self._data_object, col_label, value, row_label=row_label
+                )
+                _set_value_with_coercion(
+                    data, row_label, col_label, value, allow_upcast=allow_upcast
+                )
                 self._data_object._d[typ] = data
                 return
 
@@ -522,7 +551,14 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     and row_label in data.index
                     and col_label in data.columns
                 ):
-                    _set_value_with_coercion(data, row_label, col_label, value)
+                    from .base import _coerce_declared_write
+
+                    value, allow_upcast = _coerce_declared_write(
+                        self._data_object, col_label, value, row_label=row_label
+                    )
+                    _set_value_with_coercion(
+                        data, row_label, col_label, value, allow_upcast=allow_upcast
+                    )
                     data_modified = True
                     break
 
