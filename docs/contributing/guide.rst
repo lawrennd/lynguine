@@ -33,6 +33,7 @@ Where to look
 - :doc:`testing` — running the test suite
 - :doc:`style_guide` — Ruff and PEP 8
 - :doc:`../getting_started/path_confinement` — allowed roots and trusted-caller I/O
+- :doc:`../modules/lynguine.access` and :doc:`../modules/lynguine.assess` — public facades; internal CIP-0030 modules sit behind those import paths
 - GitHub issues: https://github.com/lawrennd/lynguine/issues
 
 CodeQL path-injection alerts
