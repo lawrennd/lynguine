@@ -72,6 +72,14 @@ Download Module
    :undoc-members:
    :show-inheritance:
 
+Named flows (CIP-0027)
+----------------------
+
+.. automodule:: lynguine.flow.registry
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 Remote Types (CIP-0038)
 -----------------------
 

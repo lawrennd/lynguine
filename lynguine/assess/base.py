@@ -1216,6 +1216,9 @@ class DataObject:
                         write_details = self._attach_declared_dtypes(write_details)
                         write_df = self._write_frame_for_store(typ, df, write_details)
                         access.io.write_data(write_df, write_details)
+                        from ..flow.registry import publish_written_item
+
+                        publish_written_item(write_details, interface=interface)
                         data_written = True
                         _facade().log.info(f"Data for type '{typ}' written successfully.")
                     except Exception as e:
@@ -1721,6 +1724,9 @@ class DataObject:
             if isinstance(details, dict) and 'also_materialize' in details:
                 also_spec = details.pop('also_materialize')
             access.io.write_data(write_df, details)
+            from ..flow.registry import publish_written_item
+
+            publish_written_item(details, interface=self.interface)
             _facade().log.info(f"Saved data for flow type '{typ}' to '{store}'")
             if explode_spec is not None and isinstance(write_df, pd.DataFrame):
                 exp_idx = access.io._store_index_name(details) or explode_spec.get('index')
