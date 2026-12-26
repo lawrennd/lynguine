@@ -110,9 +110,46 @@ should land on disk first is a ``remote:`` materialise.
      sheet: "Candidates"
      index: Name
 
-Maildir trees filled by an external syncer (offlineimap, mbsync) stay
-outside this hook. Lynguine reads the local tree with ``type: maildir``
-or ``type: mu``.
+Maildir trees filled by an external syncer (offlineimap, mbsync) can
+still be operator-run. Lynguine then reads the local tree with
+``type: maildir`` or ``type: mu``. A plugin may also register a
+file-producing ``remote.type`` (CIP-0038) so the same sync runs as an
+access-stage step when the flow names it.
+
+Plugin remotes
+--------------
+
+CIP-0038 adds ``register_remote_type``, the materialise sibling of
+CIP-0019 ``register_io_type``. Importing the plugin (``plugins:``)
+registers the name. Builtin remotes stay reserved.
+
+.. code-block:: python
+
+   from lynguine.access.download import register_remote_type
+
+   def materialise_offlineimap(item, remote, interface=None, prompt=None):
+       # Sync files into the confined cache, then return the local path.
+       return item["directory"]
+
+   register_remote_type("offlineimap", materialise=materialise_offlineimap)
+
+.. code-block:: yaml
+
+   plugins:
+     - lynguine_maildir
+
+   input:
+     type: mu
+     query: "maildir:/cam/INBOX"
+     remote:
+       type: offlineimap
+       account: cam
+       config: ~/lawrennd/offlineimap/offlineimaprc
+       maildir: ~/lawrennd/offlineimap/Maildir
+       refresh: true
+       mu_index: true
+
+Live ``type: imap`` stays a reader. Do not use ``remote.type: imap``.
 
 Catalogue expand (``data_resources``)
 -------------------------------------
@@ -152,5 +189,6 @@ Cache skip and refresh
 the fetch succeeded. Set ``refresh: true`` on the ``remote:`` block to
 fetch again.
 
-Supported ``remote.type`` values are ``url``, ``github``, and
-``data_resources``. An unknown type raises and lists those names.
+Builtin ``remote.type`` values are ``url``, ``github``, and
+``data_resources``. Plugins may register further names
+(``register_remote_type``). An unknown type raises and lists known names.

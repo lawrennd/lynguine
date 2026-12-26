@@ -12,6 +12,14 @@ from ..log import Logger
 from ..config.context import Context
 
 from ..config.interface import Interface
+from .remote_types import (  # noqa: F401 — re-exported CIP-0038 plugin API
+    ReservedRemoteTypeError,
+    UnknownRemoteTypeError,
+    get_remote_type,
+    list_known_remote_types,
+    list_remote_types,
+    register_remote_type,
+)
 
 ctxt = Context()
 log = Logger(
@@ -429,6 +437,13 @@ def materialise(item, interface=None, prompt=None):
     if not isinstance(item, dict):
         return None
 
+    spec_results = None
+    specifications = item.get("specifications")
+    if isinstance(specifications, list):
+        spec_results = [
+            materialise(entry, interface, prompt) for entry in specifications
+        ]
+
     if "remote" not in item:
         if "source" in item and _legacy_remote_source(item["source"]):
             raise ValueError(
@@ -436,7 +451,7 @@ def materialise(item, interface=None, prompt=None):
                 "Directory discovery keeps source: lists (CIP-000F). "
                 "Rename this block to remote: {type: url|github, url: ...}."
             )
-        return None
+        return spec_results
 
     remote = item["remote"]
     if not isinstance(remote, dict):
@@ -447,10 +462,21 @@ def materialise(item, interface=None, prompt=None):
 
     rtype = remote.get("type")
     if rtype not in SUPPORTED_REMOTE_TYPES:
-        raise ValueError(
-            f'Unknown remote.type "{rtype}". '
-            f"Supported: {', '.join(sorted(SUPPORTED_REMOTE_TYPES))}."
+        from .io_types import load_plugins, plugins_from_mapping
+        from .remote_types import (
+            try_materialise_registered_remote,
+            unknown_remote_type_message,
         )
+
+        load_plugins(plugins_from_mapping(item))
+        if interface is not None:
+            load_plugins(plugins_from_mapping(interface))
+        handled, path = try_materialise_registered_remote(
+            item, remote, interface=interface, prompt=prompt
+        )
+        if handled:
+            return path
+        raise ValueError(unknown_remote_type_message(rtype))
 
     if rtype == "data_resources":
         return materialise_data_resources(

@@ -30,6 +30,14 @@ Download Module
    :undoc-members:
    :show-inheritance:
 
+Remote Types (CIP-0038)
+-----------------------
+
+.. automodule:: lynguine.access.remote_types
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 Path confinement (CIP-000A)
 ---------------------------
 
