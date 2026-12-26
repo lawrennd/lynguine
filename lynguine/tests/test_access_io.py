@@ -744,6 +744,72 @@ def test_write_yaml_file_leading_zero_hex_string(tmp_path):
     with open(test_file) as f:
         assert yaml.safe_load(f)["sha256"] == sha
 
+@pytest.mark.parametrize(
+    "control",
+    [
+        "\x08",  # BS
+        "\x7f",  # DEL
+        "\x00",  # NUL
+        "\r",    # CR
+        "\x80",  # C1
+        "\x85",  # NEL, a C1 line break
+        "\x9f",  # last C1
+    ],
+)
+def test_write_yaml_file_multiline_control_characters_round_trip(tmp_path, control):
+    """Multiline strings with YAML-illegal controls must dump loadably.
+
+    Forcing ``|`` writes the control raw. Reload then fails, and
+    ``read_yaml_file`` currently swallows that error as ``{}``.
+    """
+    test_file = tmp_path / "control.yaml"
+    original = f"Question: hi\nAnswer: hello{control}world"
+    io_module.write_yaml_file({"t": original}, str(test_file))
+
+    raw = test_file.read_bytes()
+    assert control.encode("utf-8") not in raw
+
+    loaded_direct = yaml.safe_load(test_file.read_text(encoding="utf-8"))
+    assert loaded_direct["t"] == original
+
+    loaded = io_module.read_yaml_file(str(test_file))
+    assert loaded["t"] == original
+
+
+def test_write_yaml_file_clean_multiline_keeps_block_style(tmp_path):
+    test_file = tmp_path / "clean.yaml"
+    io_module.write_yaml_file({"t": "Line 1\nLine 2\nLine 3"}, str(test_file))
+    content = test_file.read_text(encoding="utf-8")
+    assert "t: |-" in content or content.startswith("t: |\n")
+    assert io_module.read_yaml_file(str(test_file))["t"] == "Line 1\nLine 2\nLine 3"
+
+
+def test_write_yaml_file_multiline_legal_specials_keep_block_style(tmp_path):
+    """Tabs, trailing spaces, NBSP, and U+2028 still dump as block scalars."""
+    cases = {
+        "tabs": ("a\n\tb\nc", "t: |-\n  a\n  \tb\n  c\n"),
+        "trailing": ("a \nb", "t: |-\n  a \n  b\n"),
+        "nbsp": ("a\n\u00a0b", "t: |-\n  a\n  \u00a0b\n"),
+        "ls": ("a\n\u2028b", "t: |-\n  a\n\u2028  b\n"),
+    }
+    for name, (original, expected_dump) in cases.items():
+        test_file = tmp_path / f"{name}.yaml"
+        io_module.write_yaml_file({"t": original}, str(test_file))
+        content = test_file.read_text(encoding="utf-8")
+        assert content == expected_dump
+        assert io_module.read_yaml_file(str(test_file))["t"] == original
+
+
+def test_write_yaml_file_single_line_backspace_quoted(tmp_path):
+    """A single-line U+0008 still round-trips through the quoted escaped form."""
+    test_file = tmp_path / "single_bs.yaml"
+    original = "hello\bworld"
+    io_module.write_yaml_file({"t": original}, str(test_file))
+    content = test_file.read_text(encoding="utf-8")
+    assert content == 't: "hello\\bworld"\n'
+    assert io_module.read_yaml_file(str(test_file))["t"] == original
+
+
 # test for write_yaml_file with special characters
 def test_write_yaml_file_special_characters(tmp_path):
     """Test that special characters are handled correctly."""

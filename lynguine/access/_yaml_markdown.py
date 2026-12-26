@@ -93,9 +93,41 @@ def open_text_store(filename, mode, compress=None, compress_level=6):
         with open(filename, mode) as stream:
             yield stream
 
+def _legal_raw_in_yaml_block_scalar(data: str) -> bool:
+    """True when every character in *data* can appear raw in a YAML block scalar.
+
+    Newline and tab are allowed. Other C0 controls, DEL, CR, C1 controls
+    (``U+0080``–``U+009F``), and the noncharacters ``U+FFFE`` / ``U+FFFF``
+    cannot appear raw in a YAML stream. PyYAML's ``allow_block`` is too
+    conservative for this gate: it is also false for tab, NBSP, and U+2028,
+    which currently dump as block scalars and round-trip.
+    """
+    for ch in data:
+        if ch in '\n\t':
+            continue
+        code = ord(ch)
+        if code < 0x20 or code == 0x7F:
+            return False
+        if 0x80 <= code <= 0x9F:
+            return False
+        if code in (0xFFFE, 0xFFFF):
+            return False
+    return True
+
+
 def multiline_str_representer(dumper, data):
+    """Dump multiline strings as ``|`` when every character is legal raw.
+
+    When a multiline string contains a character the YAML stream cannot
+    carry raw, force double-quoted style so PyYAML escapes it. Leaving the
+    style unset is not enough: PyYAML may emit NEL (``U+0085``) in single
+    quotes, and reload then treats NEL as a line break.
+    """
     if '\n' in data:
-        return dumper.represent_scalar('tag:yaml.org,2002:str', data, style='|')
+        if _legal_raw_in_yaml_block_scalar(data):
+            return dumper.represent_scalar('tag:yaml.org,2002:str', data, style='|')
+        # Double quotes, not style=None: NEL in single quotes does not round-trip.
+        return dumper.represent_scalar('tag:yaml.org,2002:str', data, style='"')
     return dumper.represent_scalar('tag:yaml.org,2002:str', data)
 
 # Custom dumper that forces block scalars for multiline strings
