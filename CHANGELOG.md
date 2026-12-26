@@ -9,6 +9,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Pluggable `remote.type` materialisers** ([CIP-0038](cip/cip0038.md)).
+  Packages outside lynguine can register a file-producing remote with
+  `register_remote_type`. Builtin `url` / `github` / `data_resources` stay
+  reserved. Unknown names list builtin and plugin remotes.
 - **Optional `remote:` materialise before local read** ([CIP-0009](cip/cip0009.md)).
   An interface item can fetch a URL, clone a Git repository, or expand a
   `data_resources` catalogue into a local cache, then read with the existing
