@@ -2,7 +2,7 @@
 id: "REQ-0003"
 title: "AI-Powered Text Processing Capabilities"
 created: "2026-01-03"
-last_updated: "2026-01-03"
+last_updated: "2026-12-26"
 status: "Ready"
 priority: "Medium"
 owner: "lawrennd"
@@ -22,7 +22,7 @@ tags:
 
 ## Description
 
-The compute framework needs AI/LLM integration to enable intelligent text analysis, classification, summarization, and semantic reasoning that goes beyond rule-based processing. Users need to perform complex context-aware text operations without writing custom Python code.
+Assessment compute needs AI/LLM integration to enable intelligent text analysis, classification, summarization, and semantic reasoning that goes beyond rule-based processing. Users need to perform complex context-aware text operations without writing custom Python code. The generic LLM stack lives in vongole, not lynguine. Lynguine keeps the compute engine only.
 
 **Problem**: Current text processing is rule-based and statistical (spaCy). It cannot:
 - Handle complex semantic reasoning
@@ -31,11 +31,12 @@ The compute framework needs AI/LLM integration to enable intelligent text analys
 - Adapt to new tasks without code changes
 
 **Desired Outcome**: 
-- AI-powered text analysis integrated into compute framework
+- AI-powered text analysis integrated into assessment compute (vongole)
 - Support for multiple LLM providers (OpenAI, Anthropic, local)
 - Cost tracking and budget enforcement
 - Easy-to-use YAML configuration for LLM operations
 - Generic infrastructure extractable from proven implementation
+- lynguine access installs stay free of LangChain and provider clients
 
 ## Acceptance Criteria
 
@@ -51,19 +52,20 @@ The compute framework needs AI/LLM integration to enable intelligent text analys
 
 ## User Stories
 
-**As a referia developer**, I want LLM integration in lynguine so that I can add AI-powered review analysis without implementing LLM infrastructure myself.
+**As a referia developer**, I want generic LLM integration in vongole so that I can add AI-powered review analysis without implementing LLM infrastructure myself.
 
 **As an application developer**, I want provider abstraction so that I can switch between OpenAI, Anthropic, and local models without changing my application code.
 
-**As a lamd maintainer**, I want cost tracking built into lynguine so that I can provide budget controls to my users without implementing cost management myself.
+**As a lamd maintainer**, I want cost tracking built into the assessment LLM helpers so that I can provide budget controls to my users without implementing cost management myself.
 
 **As an integrator**, I want YAML-configurable LLM operations so that users can customize AI behavior without modifying Python code.
 
-**As an application developer**, I want comprehensive documentation and examples so that I can quickly integrate LLM features into my lynguine-based application.
+**As an application developer**, I want comprehensive documentation and examples so that I can quickly integrate LLM features into a vongole-based assessment application.
 
 ## Constraints
 
-- Must remain optional (lynguine works without LLM dependencies)
+- Must remain optional (lynguine and vongole work without LLM dependencies)
+- Generic LLM must not land on the lynguine access-only install path
 - Must support multiple providers (no vendor lock-in)
 - Must track costs to prevent budget overruns
 - Must cache responses to reduce API calls
@@ -72,11 +74,12 @@ The compute framework needs AI/LLM integration to enable intelligent text analys
 
 ## Implementation Notes
 
-**Extraction Strategy** (from CIP-0004):
+**Extraction Strategy**:
 - Extract proven infrastructure from referia CIP-0006 implementation
-- Move generic components to lynguine
+- Move generic components to vongole
 - Leave domain-specific code (PDF review) in referia
-- Use LangChain for provider abstraction
+- Keep the compute engine in lynguine, with no LLM provider stack
+- Use a provider abstraction (referia `LLMManager` is the current shape)
 
 **What to Extract**:
 - LLMManager class (provider orchestration, caching, cost tracking)
@@ -95,16 +98,17 @@ The compute framework needs AI/LLM integration to enable intelligent text analys
 
 ## Related
 
-- CIP: [CIP-0004](../cip/cip0004.md) (Proposed - extraction from referia)
+- CIP: [CIP-0004](../cip/cip0004.md) (Rejected 2026-12-26 — not lynguine work)
 - Related Projects:
   - Referia CIP-0006: Complete LLM implementation (source for extraction)
+  - Vongole `llm_*` helpers already exist; remaining work is vongole/referia
 - Backlog Items:
-  - Future: Extract LLM components from referia to lynguine
+  - Future: finish generic LLM extraction in vongole / referia, not lynguine
 
 ## Implementation Status
 
-- [x] Not Started
-- [ ] In Progress (waiting for CIP-0004 acceptance)
+- [x] Not Started (lynguine)
+- [ ] In Progress (owning repos: vongole / referia)
 - [ ] Implemented
 - [ ] Validated
 
@@ -133,4 +137,8 @@ Requirement created. Status: Ready for implementation once CIP-0004 is accepted.
 3. Create lynguine LLM module
 4. Port tests and documentation
 5. Update referia to import from lynguine
+
+### 2026-12-26
+
+CIP-0004 rejected as lynguine work. Generic LLM belongs in vongole after Closed CIP-0007. This requirement stays Ready for the owning repos (vongole / referia). Lynguine keeps the compute engine only.
 

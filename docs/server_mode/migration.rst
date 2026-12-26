@@ -2,7 +2,7 @@ Migration Guide
 ===============
 
 .. warning::
-   Experimental. CIP-0008 is still Proposed. Direct ``CustomDataFrame.from_flow`` remains the supported default.
+   Local server mode (CIP-0008). Direct ``CustomDataFrame.from_flow`` remains the supported default.
 
 This guide is for callers that currently start a new Python process for every lynguine load (for example ``lamd``).
 

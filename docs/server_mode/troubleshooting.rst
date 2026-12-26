@@ -2,7 +2,7 @@ Troubleshooting
 ===============
 
 .. warning::
-   Experimental. CIP-0008 is still Proposed.
+   Local server mode (CIP-0008).
 
 This guide is for a local ``lynguine.server`` process.
 

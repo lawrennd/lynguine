@@ -63,10 +63,10 @@ Named secrets for authenticated sources. Local file flows do not need this.
 
    security/index
 
-Server Mode (experimental)
---------------------------
+Server Mode
+-----------
 
-Keeps lynguine loaded for repeated subprocess calls. CIP-0008 is still Proposed; this is not the default path.
+Keeps lynguine loaded for repeated subprocess calls. CIP-0008 closed the local server. Direct ``CustomDataFrame.from_flow`` remains the default path. Remote multi-user bind is CIP-0039 and is not shipped.
 
 .. toctree::
    :maxdepth: 1

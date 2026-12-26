@@ -2,7 +2,7 @@ API Reference
 =============
 
 .. warning::
-   Experimental. CIP-0008 is still Proposed.
+   Local server mode (CIP-0008). Remote multi-user bind is CIP-0039 and is not shipped.
 
 ``lynguine.client.ServerClient`` and ``lynguine.server``.
 

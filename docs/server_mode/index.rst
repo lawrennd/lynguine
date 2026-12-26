@@ -1,8 +1,8 @@
-Server Mode (experimental)
-==========================
+Server Mode
+===========
 
-.. warning::
-   CIP-0008 is still **Proposed**. ``lynguine.client`` and ``lynguine.server`` exist on main, but server mode is not the default path and the CIP has not been accepted. Direct ``CustomDataFrame.from_flow`` is the supported interface.
+.. note::
+   CIP-0008 closed local server mode. Direct ``CustomDataFrame.from_flow`` remains the default interface. Use ``lynguine.client`` / ``lynguine.server`` when repeated subprocess calls would otherwise pay import cost. Remote multi-user bind is CIP-0039 and is not shipped.
 
 A long-running process can keep lynguine loaded so repeated subprocess callers (for example ``lamd``) avoid paying import cost each time. Jupyter kernels such as ``referia`` already stay loaded; they do not need this.
 
@@ -25,7 +25,7 @@ Overview
 
 - Auto-start, idle timeout, and retry exist on ``ServerClient``
 - Intended for local, single-user, repeated subprocess calls
-- Not a remote multi-user service (that is CIP-0008 Phase 4, not done)
+- Not a remote multi-user service (that is CIP-0039, not done)
 
 Quick Start
 -----------
@@ -89,7 +89,7 @@ Performance
 CIP status
 ----------
 
-CIP-0008 remains Proposed. Code for a local server/client is in the tree; remote access (auth, TLS, multi-user) is not. Do not treat the phase checklist in older notes as a closed CIP.
+CIP-0008 is Closed for local server mode. Remote access (auth, TLS, multi-user) is CIP-0039.
 
 See Also
 --------
