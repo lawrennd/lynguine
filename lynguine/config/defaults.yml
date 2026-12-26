@@ -1,3 +1,4 @@
 logging:
   level: 20 # 20 = INFO, 10 = DEBUG
   filename: lynguine.log
+flow_registry: ~/.lynguine/flows

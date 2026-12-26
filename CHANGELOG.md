@@ -21,6 +21,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Named flow publish and subscribe** ([CIP-0027](cip/cip0027.md)).
+  Outputs may declare ``publish.name``. Inputs may subscribe with
+  ``remote.type: flow``. ``FlowRegistry`` stores inspectable YAML
+  bindings. ``flow`` is a reserved builtin remote type.
 - **Declared per-column dtypes** ([CIP-0024](cip/cip0024.md)).
   Interfaces may declare a top-level ``dtypes:`` mapping. Declared
   columns cast on load, ``get_value`` returns ``None`` for missing typed

@@ -1,10 +1,10 @@
 ---
 id: "0012"
 title: "Black-box processes compose through named published flows"
-status: "Proposed"
+status: "Validated"
 priority: "High"
 created: "2026-08-19"
-last_updated: "2026-12-21"
+last_updated: "2026-12-26"
 related_tenets:
 - explicit-infrastructure
 - flow-based-processing
@@ -36,13 +36,13 @@ This is the missing composition layer in the Linguine / DOA picture: components 
 
 ## Acceptance Criteria
 
-- [ ] An interface output can declare a publish name that other processes can subscribe to. The name is a stable identifier, not a filesystem path.
-- [ ] An interface input can declare a subscribe name and resolve it during flow execution before the existing read path runs.
-- [ ] Explicit registration binds subscribed inputs to currently published names. It does not publish outputs (bytes may not exist yet) and does not run on import or construction.
-- [ ] After a process successfully writes a published output, that name becomes resolvable to the current binding.
-- [ ] Failed resolution (unpublished name, stale binding, mismatched explicit path) fails the flow with an error that names the flow and the reason.
-- [ ] Existing local-file interfaces with no publish or subscribe names behave as they do today.
-- [ ] Application libraries (lamd, referia) consume this capability; they do not reimplement a registry.
+- [x] An interface output can declare a publish name that other processes can subscribe to. The name is a stable identifier, not a filesystem path.
+- [x] An interface input can declare a subscribe name and resolve it during flow execution before the existing read path runs.
+- [x] Explicit registration binds subscribed inputs to currently published names. It does not publish outputs (bytes may not exist yet) and does not run on import or construction.
+- [x] After a process successfully writes a published output, that name becomes resolvable to the current binding.
+- [x] Failed resolution (unpublished name, stale binding, mismatched explicit path) fails the flow with an error that names the flow and the reason.
+- [x] Existing local-file interfaces with no publish or subscribe names behave as they do today.
+- [x] Application libraries (lamd, referia) consume this capability; they do not reimplement a registry.
 
 ## Notes
 
@@ -60,3 +60,7 @@ This requirement is the WHAT behind the "register with the publish and subscribe
 Requirement proposed after correcting the placement of lamd CIP-0011. HOW is lynguine CIP-0027.
 
 Review before commit: registration binds subscribers only; names become resolvable after a successful write. Names are identifiers, not paths.
+
+### 2026-12-26
+
+Validated against CIP-0027: file-backed `FlowRegistry`, `publish.name`, reserved `remote.type: flow`, explicit `register_interface`. Lamd/referia consume the API; they do not own a registry.
