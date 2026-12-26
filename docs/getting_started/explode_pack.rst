@@ -45,7 +45,8 @@ columns onto every child row. The output ``index`` must be unique.
 
 After row-local compute, each parent row holds ``units: [{unit_id, text,
 …}, …]``. Explode writes one output row per unit dict. Keys on the unit
-become columns.
+become columns. Document strategies, readers, and scan detection are
+:doc:`document_segment`.
 
 If a prior Save already materialised the tall table and the list field
 is gone, lynguine soft-skips explode on read (CIP-0020).
@@ -118,6 +119,7 @@ store can stay at parent grain, with the pack as a view.
 See also
 --------
 
+* :doc:`document_segment` — PDF / DOCX / markdown into unit dicts
 * :doc:`directory_sources` — list-valued files via ``payload_field``
 * :doc:`stacking` — ``inherit.along`` after a grain change
 * :doc:`store_loading` — gzip YAML and parquet encodings for packed

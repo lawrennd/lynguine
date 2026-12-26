@@ -293,7 +293,7 @@ functions (access / document path helpers, not assessment arithmetic):
 
 - **render_liquid**: Render liquid templates with data context
 - **today**: Return today's date as a formatted string
-- **document_segment**: Segment a PDF/DOCX into unit dicts (CIP-0013)
+- **document_segment**: Segment a PDF/DOCX into unit dicts (CIP-0013). See the getting-started page `document_segment`.
 - **extract_references**: Extract bibliographic reference strings from a PDF
 - **extract_form_fields**: Extract a structured form-fields record from a PDF
 

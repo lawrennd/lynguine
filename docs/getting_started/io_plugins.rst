@@ -9,8 +9,9 @@ lynguine does not grow a vendor SDK.
 
 This hook is **CIP-0019**. It is the table-store sibling of CIP-0013
 document strategies. Use CIP-0013 when the source is a document (PDF,
-DOCX, Google Docs body). Use CIP-0009 ``remote:`` when the job is
-fetch-then-read a file (HTTP or GitHub); see :doc:`remote_materialise`.
+DOCX, Google Docs body); see :doc:`document_segment`. Use CIP-0009
+``remote:`` when the job is fetch-then-read a file (HTTP or GitHub); see
+:doc:`remote_materialise`.
 Use CIP-0019 when the authoritative store is a live API or query that
 should become a DataFrame.
 

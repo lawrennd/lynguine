@@ -786,7 +786,7 @@ Guided by the [Authoritative Store and Views](tenets/lynguine/authoritative-stor
 | **A (preferred for editable data)** | Tall store + virtual wide names via `wide_view_get` / `wide_view_set` | Catalog scores such as `complete`; Save writes tall columns |
 | **B (materialized snapshot)** | Access `type: wide_flatten` → one wide row | Liquid/templates or one-shot flows; use `wide_unflatten` only if you must rebuild tall from wide |
 
-This is **not** `series` (list-valued columns under a parent index) and **not** `hstack`/`vstack` (source concat). Aggregating `pivot_table` is a different, often lossy, story — see CIP-0012.
+This is **not** `series` (list-valued columns under a parent index) and **not** `hstack`/`vstack` (source concat). Aggregating `CustomDataFrame.pivot_table` is a different, often lossy, story: keep the thin pandas wrapper, do not treat the pivoted frame as editable scores, and prefer a tall store plus views (CIP-0010 Pattern A). CIP-0012 closed docs-only; there is no YAML `type: pivot` and no write-path unpivot.
 
 #### Pattern B — access `type: wide_flatten`
 

@@ -2776,6 +2776,13 @@ class DataObject:
         """
         Create a pivot table as a CustomDataFrame.
 
+        Thin passthrough to ``pandas.DataFrame.pivot_table``. Aggregating
+        pivots (``sum``, ``mean``, and similar) are **lossy**: they are a
+        presentation snapshot, not the editable store. Do not use the
+        result as writable scores. Prefer a tall store plus views
+        (CIP-0010 Pattern A: ``get_value`` / ``set_value``). CIP-0012
+        closed docs-only; this wrapper is unchanged.
+
         :param args: Positional arguments to be passed to pandas.DataFrame.pivot_table.
         :param kwargs: Keyword arguments to be passed to pandas.DataFrame.pivot_table.
         :return: A pivoted CustomDataFrame object.

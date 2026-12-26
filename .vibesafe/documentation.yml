@@ -60,3 +60,8 @@ notes: |
     - CIP-000B → docs/security/index.rst and USER_GUIDE.md (audit fingerprints)
     - CIP-000D → docs/getting_started/path_confinement.rst and contributing/guide.rst
     - CIP-0031 → docs/compute_framework.md (store_args)
+
+  Closed CIP destinations used in the 2026-12-26 compression pass:
+
+    - CIP-0012 → docs/getting_started/wide_flatten.rst and README wide-flatten section (docs-only)
+    - CIP-0013 → docs/getting_started/document_segment.rst

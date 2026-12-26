@@ -38,6 +38,19 @@ path.
 **Pattern B** materialises ``type: wide_flatten`` as the working frame.
 Use ``wide_unflatten`` only when you must rebuild tall from that snapshot.
 
+Pivot tables are a different reshape
+------------------------------------
+
+``CustomDataFrame.pivot_table`` is a thin pandas wrapper. Aggregating
+pivots (``sum``, ``mean``, and similar) are **lossy**. Treat the result
+as a disposable presentation snapshot. Do not replace the tall store
+with a pivoted frame for writable scores such as ``complete``. Prefer
+Pattern A: tall store plus view get/set.
+
+There is no YAML ``type: pivot`` and no write-path unpivot. CIP-0012
+closed docs-only after finding no production caller that edits through
+a pivot.
+
 Nested vs outer ``compute:``
 ----------------------------
 

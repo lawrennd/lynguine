@@ -4,7 +4,7 @@ title: "Flows can identify redaction terms and apply them to text or PDF separat
 status: "Proposed"
 priority: "Medium"
 created: "2026-11-08"
-last_updated: "2026-11-08"
+last_updated: "2026-12-26"
 related_tenets:
   - "explicit-infrastructure"
   - "flow-based-processing"
@@ -59,3 +59,9 @@ Mail contact scrubbing that already exists in working trees should converge on t
 
 ### 2026-11-08
 Requirement created to separate term identification from PDF/text apply; links mail PII scrub work to paper redaction planning (referia CIP-0025).
+
+### 2026-12-26
+CIP-001A verification did not hold. Text apply meets the whole-word criterion; PDF apply boxes substring hits from PyMuPDF `search_for`, so `At` can destroy `Mathematics`. Empty PDF terms still succeed with no expected-terms warning. Status remains Proposed.
+
+### 2026-12-26 (later)
+PDF whole-word boxing now uses word tokens, so `At` leaves `Mathematics` intact. REQ-0011 stays Proposed pending the expected-terms signal and CIP close.
