@@ -18,7 +18,7 @@ The `lynguine` library is a data-oriented architecture (DOA) library for managin
 
 ## Installation
 
-Python 3.11 or later:
+Python 3.12 or later:
 
 ```bash
 pip install lynguine

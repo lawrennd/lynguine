@@ -69,3 +69,4 @@ notes: |
     - CIP-001A → docs/getting_started/redact_terms.rst, docs/modules/lynguine.util.rst, and docs/modules/lynguine.access.rst
     - CIP-0008 → docs/server_mode/ and docs/index.rst
     - CIP-0030 → docs/modules/lynguine.access.rst, docs/modules/lynguine.assess.rst, and docs/contributing/guide.rst
+    - CIP-0022 → docs/compute_framework.md, docs/getting_started/installation.rst, README.md, CHANGELOG.md

@@ -7,21 +7,8 @@ def test_load_template_env_default(mocker):
     """
     Test the load_template_env function with default parameters.
     """
-    custom_dir = "/custom/path/to/templates"
-    # Mock both possible versions of python-liquid
     mock_env = mocker.patch('liquid.Environment')
-    
-    # Mock FileExtensionLoader for older versions
-    mock_loaders = mocker.patch('liquid.loaders', create=True)
-    mock_file_ext_loader = mocker.MagicMock()
-    mock_loaders.FileExtensionLoader = mocker.MagicMock(return_value=mock_file_ext_loader)
-    
-    # Mock FileSystemLoader for newer versions
-    mock_file_system_loader = mocker.patch('liquid.FileSystemLoader', create=True)
-    
-    # Mock hasattr to control which path is taken
-    mocker.patch('lynguine.util.liquid.hasattr', return_value=True)
-    
+    mocker.patch('liquid.FileSystemLoader', create=True)
     mock_os_path_join = mocker.patch('os.path.join', return_value="cat")
     env = load_template_env()
     mock_os_path_join.assert_called_once_with(os.path.dirname(lynguine.__file__), "templates")
@@ -33,20 +20,8 @@ def test_load_template_env_custom_extension(mocker):
     Test the load_template_env function with a custom extension.
     """
     custom_ext = ".html"
-    # Mock both possible versions of python-liquid
     mock_env = mocker.patch('liquid.Environment')
-    
-    # Mock FileExtensionLoader for older versions
-    mock_loaders = mocker.patch('liquid.loaders', create=True)
-    mock_file_ext_loader = mocker.MagicMock()
-    mock_loaders.FileExtensionLoader = mocker.MagicMock(return_value=mock_file_ext_loader)
-    
-    # Mock FileSystemLoader for newer versions
-    mock_file_system_loader = mocker.patch('liquid.FileSystemLoader', create=True)
-    
-    # Mock hasattr to control which path is taken
-    mocker.patch('lynguine.util.liquid.hasattr', return_value=True)
-    
+    mocker.patch('liquid.FileSystemLoader', create=True)
     env = load_template_env(ext=custom_ext)
     mock_env.assert_called_once()
     assert env == mock_env.return_value
@@ -56,22 +31,9 @@ def test_load_template_env_custom_directory(mocker):
     Test the load_template_env function with a custom template directory.
     """
     custom_dir = "/custom/path/to/templates"
-    # Mock both possible versions of python-liquid
     mock_env = mocker.patch('liquid.Environment')
-    
-    # Mock FileExtensionLoader for older versions
-    mock_loaders = mocker.patch('liquid.loaders', create=True)
-    mock_file_ext_loader = mocker.MagicMock()
-    mock_loaders.FileExtensionLoader = mocker.MagicMock(return_value=mock_file_ext_loader)
-    
-    # Mock FileSystemLoader for newer versions
-    mock_file_system_loader = mocker.patch('liquid.FileSystemLoader', create=True)
-    
-    # Mock hasattr to control which path is taken
-    mocker.patch('lynguine.util.liquid.hasattr', return_value=True)
-
+    mocker.patch('liquid.FileSystemLoader', create=True)
     env = load_template_env(template_dir=custom_dir)
-
     mock_env.assert_called_once()
     assert env == mock_env.return_value
 
@@ -104,4 +66,27 @@ def test_to_i():
     assert to_i("") == 0
     with pytest.raises(ValueError):
         to_i("abc")
+
+
+def test_liquid_3_import_without_liquid_filter():
+    import importlib.util
+    import liquid
+    from lynguine.util import liquid as lynguine_liquid
+
+    assert hasattr(liquid, "FilterContext")
+    assert importlib.util.find_spec("liquid.filter") is None
+    env = lynguine_liquid.lax_environment()
+    lynguine_liquid.register_liquid_filters(env)
+    assert "url_escape" in env.filters
+    rendered = lynguine_liquid.render_template(env, "{{ name | url_escape }}", {"name": "a b"})
+    assert rendered == "a%20b"
+
+
+def test_requires_python_floor_is_3_12():
+    from pathlib import Path
+    import tomllib
+
+    project = tomllib.loads(Path(__file__).resolve().parents[2].joinpath("pyproject.toml").read_text())
+    assert project["project"]["requires-python"] == ">=3.12,<4.0"
+    assert "python-liquid>=3,<4" in project["project"]["dependencies"]
     

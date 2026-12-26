@@ -297,8 +297,8 @@ def test_load_liquid(mocker):
         # Verify that _liquid_env was set
         assert compute._liquid_env is mock_env
         
-        # Verify that the add_filter method was called for each filter
-        assert mock_env.add_filter.call_count >= 5  # At least 5 filters are added in the code
+        # Liquid 3 registers filters by assignment on env.filters
+        assert mock_env.filters.__setitem__.call_count >= 5
 
 # Test add_liquid_filters method
 def test_add_liquid_filters(mocker):
@@ -365,15 +365,15 @@ def test_liquid_render(compute_instance, mocker):
     mock_template = MagicMock()
     mock_template.render.return_value = "Rendered template"
     
-    # Mock the _liquid_env.from_string method
-    compute_instance._liquid_env.from_string.return_value = mock_template
+    # Mock the Liquid 3 parse path
+    compute_instance._liquid_env.parse.return_value = mock_template
     
     # Call _liquid_render
     result = compute_instance._liquid_render("Template string", var1="value1", var2="value2")
     
     # Verify the template was rendered with the right arguments
     assert result == "Rendered template"
-    compute_instance._liquid_env.from_string.assert_called_once_with("Template string")
+    compute_instance._liquid_env.parse.assert_called_once_with("Template string")
     mock_template.render.assert_called_once()
 
 # Test _today method

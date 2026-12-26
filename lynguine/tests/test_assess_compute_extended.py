@@ -116,8 +116,8 @@ def compute_instance(mock_interface):
                 
                 # Create a simple mock liquid environment
                 compute._liquid_env = MagicMock()
-                compute._liquid_env.from_string.return_value = MagicMock()
-                compute._liquid_env.from_string.return_value.render.return_value = "rendered template"
+                compute._liquid_env.parse.return_value = MagicMock()
+                compute._liquid_env.parse.return_value.render.return_value = "rendered template"
                 
                 # Mock the run method to properly handle our test functions
                 original_run = compute.run
@@ -426,14 +426,14 @@ def test_liquid_render_complex(compute_instance):
     # Setup the mock template renderer
     mock_template = MagicMock()
     mock_template.render.return_value = "Hello World! Today is 2023-05-02."
-    compute_instance._liquid_env.from_string.return_value = mock_template
+    compute_instance._liquid_env.parse.return_value = mock_template
     
     # Call _liquid_render with variables
     result = compute_instance._liquid_render(template, name="World", today="2023-05-02")
     
     # Verify the template was rendered correctly
     assert result == "Hello World! Today is 2023-05-02."
-    compute_instance._liquid_env.from_string.assert_called_once_with(template)
+    compute_instance._liquid_env.parse.assert_called_once_with(template)
     mock_template.render.assert_called_once()
 
 
