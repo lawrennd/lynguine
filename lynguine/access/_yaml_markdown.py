@@ -98,15 +98,20 @@ def multiline_str_representer(dumper, data):
         return dumper.represent_scalar('tag:yaml.org,2002:str', data, style='|')
     return dumper.represent_scalar('tag:yaml.org,2002:str', data)
 
+# Custom dumper that forces block scalars for multiline strings
 class LynguineSafeDumper(_facade().yaml.SafeDumper):
 
     def choose_scalar_style(self):
         """Override to force block scalar style for multiline strings."""
+        # Call parent to get initial style choice
         if self.event.style:
             self.event.style = self.event.style
+        # Default from parent
         elif not self.simple_key_context and (self.flow_level and self.event.value in '[]{}:,'):
             self.event.style = "'"
+        # Force block literal style for multiline strings
         if '\n' in self.event.value and self.event.style == '|':
+            # Keep the block scalar style that was requested
             return self.event.style
         return super().choose_scalar_style()
 
@@ -164,6 +169,7 @@ def _yaml_mapping_to_frame(data, details):
     if all((not isinstance(v, (list, dict)) for v in data.values())):
         index_name = details.get('index', 'value')
         return _facade()._store_frame(_facade().pd.DataFrame(data, index=[index_name]))
+    # Nested values remain as cell objects (same pattern as read_markdown).
     return _facade()._store_frame(_facade().pd.DataFrame([data]))
 
 def read_yaml(details):
@@ -218,6 +224,7 @@ def write_markdown(df, details):
     """
     filename = _facade().extract_full_filename(details)
     data_dict = df.to_dict('records')
+    # Remove all the nan and missing values from the dictionary.
     for num, entry in enumerate(data_dict):
         data_dict[num] = _facade().remove_nan(entry)
     _facade().write_markdown_file(data_dict, filename)
@@ -336,6 +343,7 @@ def yaml_prep(data):
             writedata[num] = yaml_prep(el)
         return writedata
     for key, item in writedata.items():
+        # numpy parses strings as dtype specs, so "08…" (e.g. a sha256) raises.
         if isinstance(item, (str, bytes)):
             continue
         if _facade().pd.api.types.is_datetime64_dtype(item) or type(item) is _facade().pd.Timestamp:
@@ -366,6 +374,7 @@ def write_yaml_file(data, filename, compress=None, compress_level=6):
     with _facade().open_text_store(filename, 'w', compress=compress, compress_level=compress_level) as stream:
         try:
             _facade().log.debug(f'Writing yaml file "{filename}".')
+            # Use custom dumper that forces block scalars for multiline strings
             _facade().yaml.dump(writedata, stream, Dumper=_facade().LynguineSafeDumper, sort_keys=False, allow_unicode=True)
         except _facade().yaml.YAMLError as exc:
             _facade().log.warning(exc)
@@ -452,6 +461,9 @@ def write_markdown_file(data, filename, content=None, include_content=True):
     if _facade().pd.isna(content):
         content = ''
     post = _facade().frontmatter.Post(content, **write_data)
+    # Serialize ourselves: older python-frontmatter ``dump`` encodes to bytes
+    # and expects a binary file; newer versions write ``str`` and expect text
+    # mode. ``dumps`` returns str in both — encode once and write binary.
     text = _facade().frontmatter.dumps(post, sort_keys=False)
     raw = text if isinstance(text, bytes) else text.encode('utf-8')
     with open(filename, 'wb') as stream:
@@ -470,6 +482,7 @@ def write_url_file(data, filename, content, include_content=True):
     :param include_content: Whether to include the content in the data.
     :type include_content: bool
     """
+    # This is with writing links to prefilled google forms in mind.
     raise NotImplementedError('The write url file function has not been implemented.')
 
 def create_document_content(**kwargs):
@@ -532,6 +545,7 @@ def write_letter_file(data, filename, content, include_content=True):
         write_data = data
     _facade().log.debug(f'Writing markdown letter file "{filename}"')
     post = _facade().frontmatter.Post(content, **write_data)
+    # Same version-safe write as write_markdown_file (dumps → utf-8 → wb).
     text = _facade().frontmatter.dumps(post, sort_keys=False)
     raw = text if isinstance(text, bytes) else text.encode('utf-8')
     with open(filename, 'wb') as stream:

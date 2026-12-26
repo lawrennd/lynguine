@@ -32,6 +32,11 @@ class ViewsMixin:
         """
         if column in self._column_name_map and self._column_name_map[column] != name:
             original_name = self._column_name_map[column]
+            # Check if the original name is an auto-generated mapping
+            # Auto-generated mappings are either:
+            # 1. Identity mappings: column -> column (for valid variable names)
+            # 2. camelCase mappings: to_camel_case(column) -> column (for invalid variable names)
+            # lynguine should be strict - no implicit overrides allowed
             errmsg = f'''Column "{column}" already exists in the name-column map and there's an attempt to update its value to "{name}" when it's original value was "{original_name}" and that would lead to unexpected behaviours. Try looking to see if you're setting column values to different names across different files and/or file loaders.'''
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
@@ -66,6 +71,7 @@ class ViewsMixin:
         :returns: dictionary of mapping between variable names and column values
         :rtype: dict
         """
+        # Ensure the index is in the mapping if it has a name and is not already present
         if self.index.name and self.index.name not in self._column_name_map:
             self.update_name_column_map(name=self.index.name, column=self.index.name)
         explicit_mapping = mapping
@@ -86,8 +92,10 @@ class ViewsMixin:
                 source_map = {name: source_map[name] for name in names if name in source_map}
             if series is None:
                 if names is None:
+                    # Full row: skip names whose column is not on the frame.
                     mapping = {name: column for name, column in source_map.items() if column in self.columns or column == self.index.name}
                 else:
+                    # Named subset: mapped-but-missing columns still KeyError below.
                     mapping = dict(source_map)
                 _facade().log.debug('Mapping is "%s"', ', '.join(mapping.keys()))
             else:
@@ -154,6 +162,7 @@ class ViewsMixin:
         :type kwargs: dict
         :returns: The text of the view.
         """
+        # Ensure view is a dictionary or an Interface
         _facade().log.debug(f'Entering view to value')
         if isinstance(view, Interface):
             view = view.to_dict()
@@ -183,6 +192,7 @@ class ViewsMixin:
             if 'liquid' in view:
                 return self.liquid_to_value(view['liquid'], kwargs, local)
             if 'tally' in view:
+                # Don't pass kwargs to tally_to_view as they need to be refreshed for subseries elements.
                 return self.tally_to_value(view['tally'], kwargs=None, local=local)
             if 'display' in view:
                 return self.display_to_value(view['display'], kwargs, local)

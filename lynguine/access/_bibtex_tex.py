@@ -60,6 +60,7 @@ def write_bibtex(df, details):
     """
     filename = _facade().extract_full_filename(details)
     data_dict = df.to_dict('records')
+    # Remove all the nan and missing values from the dictionary.
     for num, entry in enumerate(data_dict):
         data_dict[num] = _facade().remove_nan(entry)
     _facade().write_bibtex_file(data_dict, filename)
@@ -95,6 +96,7 @@ def write_bibtex_file(data, filename):
     :param filename: The filename of the bibtex file.
     :type filename: str
     """
+    # Ensure that the data ID entries are unique
     ids = []
     for entry in data:
         if 'ID' in entry:
@@ -103,7 +105,10 @@ def write_bibtex_file(data, filename):
             raise ValueError(f'Entry {entry} does not have an ID field.')
     if len(ids) != len(set(ids)):
         raise ValueError(f'There are repeated IDs in the data.')
+    # Ensure that the ids are valid keys for bibtex.
     for entry in data:
+        # invalid bibtex identifier characters are: @',#}{~% and whitespace characters such as space, tab, newline, and carriage return.
+        # Check they aren't in the ID.
         if re.search("[@',#}{~% \\t\\n\\r]", entry['ID']):
             raise ValueError(f"The ID {entry['ID']} contains invalid characters.")
     bibdata = _facade().bp.bibdatabase.BibDatabase()

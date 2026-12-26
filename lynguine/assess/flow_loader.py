@@ -47,16 +47,17 @@ def _run_flow_compute(cls, interface, compute=None, compute_cls=None, compute_pr
     )
 
 
+# Create a function to determine the processing order
 def _flow_key_order(cls, item):
     """Order flow keys: input, input-parameters, output, then the rest."""
     key, _ = item
     if key in cls.types['input'] and key not in cls.types['parameters']:
-        return 0
+        return 0  # Process first
     if key in cls.types['input']:
-        return 1
+        return 1  # Process second
     if key in cls.types['output'] and key not in cls.types['parameters']:
-        return 2
-    return 3
+        return 2  # Process third
+    return 3  # Process last
 
 
 def _prepare_flow_item(item, interface):
@@ -77,6 +78,7 @@ def _prepare_flow_item(item, interface):
 
 def _load_input_stage(cls, interface):
     """Return interface items in the established from_flow key order."""
+    # Sort the items based on the key_order function
     return sorted(interface.items(), key=lambda item: _flow_key_order(cls, item))
 
 
@@ -106,21 +108,34 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
     :param project_root: Project root confining ``candidate_paths``.
     :return: A CustomDataFrame object.
     """
+    # TODO: For input, convert this to a simple "read_data" operation
+    # and have the merges handled by read_hstack and
+    # read_vstack. Make it illegal to do a read_hstack or
+    # read_vstack if it's an output.
     interface = _normalise_flow_interface(interface)
     default_joins = 'outer'
     selector = None
+    # Initialize compute from the interface so it can be used below.
     compute = _run_flow_compute(cls, interface, compute=compute, compute_cls=compute_cls, compute_profile=compute_profile, candidate_paths=candidate_paths, project_root=project_root)
     cdf = cls({}, compute=compute, interface=interface)
     cdf._bind_declared_dtypes(interface)
     persisted_explode_frames = {}
     found_data = False
+    # Parameters load after input in key_order; pre-read them so Access
+    # specs can Liquid-template query:/filename:/limit: against knobs.
     liquid_ctx = _load_parameters_stage(interface)
 
     sorted_items = _load_input_stage(cls, interface)
 
     def _prepare_item(item):
         return _prepare_flow_item(item, interface)
+    # Explicit import: access/ has no __init__.py and package init only
+    # binds access.io, so access.download is unbound in a fresh process
+    # (e.g. the Phase5 server subprocess) unless imported here.
     from ..access.download import materialise as _materialise_remote
+    # ods CIP-0003: materialise remotes on non-input slots first so a
+    # catalogue under cache: lands before input data_resources expand.
+    # Reads still follow key_order (input before empty cache creation).
     for key, item in sorted_items:
         if key not in cls.valid_data_types():
             continue
@@ -130,7 +145,8 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
         if isinstance(item, (dict, list)):
             _materialise_remote(item, interface)
     for key, item in sorted_items:
-        if key in cls.valid_data_types():
+        # Check if the interface key is a valid data key
+        if key in cls.valid_data_types():  # input, output, cache, parameters
             if key not in cls.types['input'] and isinstance(item, dict) and (item.get('type') == 'csv') and (item.get('column_names') is not None):
                 errmsg = f'column_names describes an input file with no header row, so it cannot be declared on "{key}". Use "columns" there.'
                 _facade().log.error(errmsg)
@@ -139,6 +155,7 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
                 errmsg = f'A row_number index is generated when input is read, so it cannot be declared on "{key}". Use "index: {access.io.row_number_index_name(item)}" there.'
                 _facade().log.error(errmsg)
                 raise ValueError(errmsg)
+            # Augment the item with base_directory if it's not already present
             item = _prepare_item(item)
             _facade().log.debug(f'Adding data key "{key}" to the CustomDataFrame.')
             if 'mapping' in item:
@@ -150,12 +167,14 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
                 _facade().log.error(errmsg)
                 raise ValueError(errmsg)
             found_data = True
+            # Pure Access input: expand {{param}} before read_data.
             read_item = item
             if liquid_ctx and key in cls.types['input'] and (key not in cls.types['parameters']) and isinstance(item, dict):
                 read_item = _liquid_expand_access_details(item, liquid_ctx)
+            # CIP-0009: materialise remote: before data_exists / read_data.
             if isinstance(read_item, (dict, list)):
                 _materialise_remote(read_item, interface)
-            if key not in cls.types['input']:
+            if key not in cls.types['input']:  # allow creation of non-inputs if they don't exist
                 if isinstance(item, dict):
                     if 'select' in item and key not in cls.types['parameters']:
                         idx_spec = item.get('index')
@@ -195,6 +214,9 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
                             newdf = pd.Series({col: None for col in columns}, dtype=object, name=item.get('select', key))
                         else:
                             newdf = pd.DataFrame(index=cdf.index, columns=columns)
+                            # Creating from cdf.index can leave index.name None
+                            # (e.g. empty RangeIndex); name it from the flow
+                            # config so save_flows does not write column "0".
                             if newdf.index.name is None and 'index' in item:
                                 idx = item['index']
                                 newdf.index.name = idx['name'] if isinstance(idx, dict) else idx
@@ -256,8 +278,11 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
                         for col in missing_cols:
                             newdf.at[col] = None
             if key not in cls.types['series'] and (not isinstance(newdf, pd.Series)):
+                # Remove duplicates in newdf index
                 if not newdf.index.is_unique:
                     if newdf.index.isna().all():
+                        # Usually "index" was also listed in "columns", so a
+                        # column missing from the source was added empty.
                         errmsg = f'Index column "{newdf.index.name}" for "{key}" has no values. Check that the source has a column with this name.'
                         _facade().log.error(errmsg)
                         raise ValueError(errmsg)

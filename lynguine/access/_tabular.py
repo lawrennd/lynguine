@@ -130,7 +130,7 @@ def _float32_block(cell):
     """
     try:
         block = _facade().np.asarray(cell)
-    except ValueError:
+    except ValueError:  # ragged nest: numpy >= 1.24 refuses
         return None
     if block.dtype.kind not in 'fiu':
         return None
@@ -161,7 +161,7 @@ def _numeric_list_column_to_arrow(values, depth, pa):
     null_mask = _facade().np.zeros(n, dtype=bool)
     cell_lengths = _facade().np.zeros(n, dtype=_facade().np.int64)
     flats = []
-    row_lengths = []
+    row_lengths = []  # depth 2 only: one array per cell
     for i, cell in enumerate(values):
         if _facade()._is_missing_cell(cell):
             null_mask[i] = True
@@ -362,6 +362,9 @@ def _cell_from_arrow(value):
     if isinstance(value, _facade().np.ndarray):
         if value.dtype == object:
             return [_cell_from_arrow(item) for item in value.tolist()]
+        # A typed array: ``tolist`` already yields Python float / int / str
+        # (nested lists for n-d arrays), which is what the per-element
+        # conversion produced, at a fraction of the cost (CIP-001D).
         return value.tolist()
     if isinstance(value, (list, tuple)):
         return [_cell_from_arrow(item) for item in value]
@@ -577,6 +580,7 @@ def read_csv(details):
     if encoding is not None:
         options['encoding'] = encoding
     if column_names is not None:
+        # pandas pads or shifts columns when the number of names is wrong.
         first_row = _facade().pd.read_csv(filename, header=None, skiprows=header or 0, nrows=1, delimiter=delimiter, quotechar=quotechar, **options)
         if first_row.shape[1] != len(column_names):
             raise ValueError(f'column_names lists {len(column_names)} names but "{filename}" has {first_row.shape[1]} columns.')
@@ -585,6 +589,7 @@ def read_csv(details):
         options['na_values'] = details['missing_values']
     partial = _facade()._partial_projection(details)
     if partial is not None:
+        # A callable, so names absent from this file are not an error.
         extra = _facade()._rename_keys(details)
         options['usecols'] = lambda name: bool(partial.narrow([name], extra))
     data = _facade().pd.read_csv(filename, dtype=dtypes, header=header, delimiter=delimiter, quotechar=quotechar, **options)
@@ -872,6 +877,7 @@ def read_fake(details):
     :return: The data read from the source.
     :rtype: pandas.DataFrame
     """
+    # mimesis is only needed for type: fake, so keep it off the io import path.
     from ..util.fake import Generate
     if not isinstance(details, dict):
         errmsg = '"fake" specified in config but not in form of a dictionary.'
@@ -891,6 +897,7 @@ def read_fake(details):
         if all(cols_are_attributes):
             details['cols'] = {col: col for col in details['cols']}
         else:
+            # Extract which columns aren't attributes and return in error message.
             wrong_cols = [col for col, is_attr in zip(details['cols'], cols_are_attributes) if not is_attr]
             errmsg = f'''"fake" specified as the type and columns are provided as a list, but the following columns are not attributes of lynguine.util.fake.Generate: "{', '.join(wrong_cols)}"'''
             _facade().log.error(errmsg)
@@ -903,7 +910,7 @@ def read_fake(details):
         errmsg = '"nrows" must be a non-negative integer.'
         _facade().log.error(errmsg)
         raise ValueError(errmsg)
-    cols = details['cols']
+    cols = details['cols']  # Correct reference to cols
     for col, gen in cols.items():
         if hasattr(Generate, gen):
             gen_func = getattr(Generate, gen)
@@ -947,9 +954,12 @@ def read_local(details):
         errmsg = '"local" specified in config but not in form of a dictionary.'
         _facade().log.error(errmsg)
         raise ValueError(errmsg)
+    # Create data frame from details
     try:
         data = details['data']
+        # Handle scalar dictionaries (e.g., for parameters/constants)
         if isinstance(data, dict) and all((not isinstance(v, (list, dict)) for v in data.values())):
+            # All values are scalars - provide an index
             index_name = details.get('index', 'value')
             df = _facade().pd.DataFrame(data, index=[index_name])
         else:
@@ -962,6 +972,7 @@ def read_local(details):
         errmsg = f'Could not create data frame from details specified in "local" entry. {e}'
         _facade().log.error(errmsg)
         raise ValueError(errmsg)
+    # Optionally set index name if not already set
     if df.index.name is None:
         _facade().log.debug('Index name not set in data frame. Setting to "index".')
         df.index.name = 'index'
@@ -1042,9 +1053,12 @@ def write_csv(df, details):
     _facade().log.debug(f'Writing csv file "{filename}" with quote character {quotechar} and delimiter "{delimiter}"')
     options = {'sep': delimiter, 'quotechar': quotechar, 'header': True, 'index': False}
     if details.get('column_names') is not None:
+        # The saved header row would be read back as data.
         raise ValueError('column_names is only for reading csv files.')
     encoding = _facade()._csv_encoding(details)
     if encoding is not None:
+        # Fail before opening, so text that cannot be encoded does not leave an
+        # existing file truncated.
         df.to_csv(None, **options).encode(encoding)
     with open(filename, 'w', **{'encoding': encoding} if encoding else {}) as stream:
         df.to_csv(stream, **options)
@@ -1242,6 +1256,7 @@ def read_files(filelist, store_fields=None, filereader=None, filereader_args=Non
     for filename in filelist:
         if not _facade().os.path.exists(filename):
             _facade().log.warning(f'File "{filename}" is not a file or a directory.')
+        # Determine reader for each file (use provided filereader or detect from file type)
         if filereader is None:
             typ = _facade().extract_file_type(filename)
             current_reader = _facade().default_file_reader(typ)
@@ -1256,6 +1271,7 @@ def read_files(filelist, store_fields=None, filereader=None, filereader_args=Non
         if fields is not None:
             payload = _facade()._project_mapping_fields(payload, fields, filename)
         data.append(payload)
+        # Add the root location, directory and filename to the data.
         root, direc, basename = _facade()._store_path_fields(filename, source_directory)
         if root_field in data[-1]:
             raise ValueError(f'The field "{root_field}" is already in the data and is registered for setting as the root field.')

@@ -83,11 +83,14 @@ def read_hstack(details):
         raise ValueError('Expected details type to be "hstack".')
     if 'specifications' not in details:
         raise ValueError('Details must include "specifications".')
+    # Initialize an empty list to hold DataFrames
     dfs = []
     from lynguine.util.dtypes import apply_declared_dtypes, merge_dtype_maps, parse_dtypes_declaration
 
     spec_maps = []
+    # Iterate over each data source in the details
     for specs in details['specifications']:
+        # Read each DataFrame using the read_data function
         df, _ = _facade().read_data(_facade()._propagate_path_context(details, specs))
         if isinstance(specs, dict) and specs.get('dtypes') is not None:
             declared = parse_dtypes_declaration(
@@ -96,6 +99,7 @@ def read_hstack(details):
             spec_maps.append(declared)
             df = apply_declared_dtypes(df, declared, source=specs.get('filename'))
         dfs.append(df)
+        # Set default values if not provided in specs
         specs.setdefault('on', 'index')
         specs.setdefault('how', 'left')
         specs.setdefault('lsuffix', '')
@@ -104,11 +108,15 @@ def read_hstack(details):
         merge_dtype_maps(*spec_maps)
     if not dfs:
         raise ValueError('No data sources provided for hstack.')
+    # Initialize final_df for horizontal stacking
     final_df = None
+    # Iterate over the list of DataFrames and their corresponding details
     for df, specs in zip(dfs, details['specifications']):
         if final_df is None:
             final_df = df
         elif specs['on'] == 'index':
+            # Make the column specified in the specs "index" field the index of the frame
+            # when it is not already the DataFrame index (e.g. parquet stores index metadata).
             if 'index' in specs and _facade()._index_column(specs) in df.columns:
                 df.set_index(_facade()._index_column(specs), inplace=True)
             if 'index' in details and details['index'] in final_df.columns:
@@ -119,10 +127,13 @@ def read_hstack(details):
                 final_df = _facade()._join_on_casefolded_index(final_df, df, how=specs['how'], lsuffix=specs['lsuffix'], rsuffix=specs['rsuffix'])
             else:
                 final_df = final_df.join(df, how=specs['how'], lsuffix=specs['lsuffix'], rsuffix=specs['rsuffix'])
+            # Remove the index column again
             if 'index' in details:
                 final_df[details['index']] = final_df.index
                 final_df.reset_index(drop=True, inplace=True)
         else:
+            # Foreign-key merge (CIP-0028): pd.merge resets the left index, so
+            # materialise details['index'] or join keys currently stored on index.
             if 'index' in details and details['index'] not in final_df.columns and (final_df.index.name == details['index']):
                 final_df = final_df.reset_index()
             if specs['on'] not in final_df.columns and final_df.index.name == specs['on']:
@@ -295,13 +306,18 @@ def read_stack(details):
         raise ValueError('Expected details type to be "stack".')
     if 'specifications' not in details:
         raise ValueError('Details must include "specifications".')
+    # Initialize final DataFrame with one row
     final_df = _facade().pd.DataFrame(index=[0])
+    # Iterate over each data source in the details
     for specs in details['specifications']:
+        # Read each DataFrame using the read_data function
         df, _ = _facade().read_data(_facade()._propagate_path_context(details, specs))
+        # Verify we have a DataFrame with exactly one row
         if not isinstance(df, _facade().pd.DataFrame):
             raise ValueError('Each specification must result in a DataFrame')
         if len(df.index) != 1:
             raise ValueError(f'Each specification must result in a single row DataFrame. Got {len(df.index)} rows')
+        # Add columns from this DataFrame to final_df
         for col in df.columns:
             final_df[col] = df[col].iloc[0]
     if len(final_df.columns) == 0:
@@ -319,6 +335,7 @@ def read_vstack(details):
     """
     if details.get('type') != 'vstack':
         raise ValueError('Expected details type to be "vstack".')
+    # 'specifications' provides the file details for the data sources to be stacked (list of dicts)
     if 'specifications' not in details:
         raise ValueError('Details must include "specifications".')
     dfs = []
@@ -327,7 +344,9 @@ def read_vstack(details):
         dfs.append(df)
     if not dfs:
         raise ValueError('No data sources provided for vstack.')
+    # Option for resetting index
     reset_index = details.get('reset_index', False)
+    # Perform vertical stacking
     stacked_df = _facade().pd.concat(dfs, axis=0, ignore_index=reset_index)
     return _facade()._store_frame(stacked_df)
 
@@ -352,6 +371,7 @@ def read_series(details):
     unique_index = df.index.unique()
     newdf = _facade().pd.DataFrame(index=unique_index, columns=[details['index']] + list(df.columns), dtype='object')
     for ind in unique_index:
+        # Compute how many times the index should be repeated.
         ind_length = len(df.loc[ind].index)
         _facade().set_value_with_coercion(newdf, ind, details['index'], ind)
         for col in df.columns:
@@ -477,13 +497,16 @@ def wide_flatten_dataframe(df: _facade().pd.DataFrame, *, separator: str='_', or
         raise ValueError(errmsg)
     keys_list = list(work.index)
     if work.shape[0] == 0:
+        # One empty row; optional empty key list for Liquid loops.
         if keys_field is None:
             return _facade().pd.DataFrame(index=[0])
         return _facade().pd.DataFrame({keys_field: [[]]}, index=[0])
+    # stack → MultiIndex (index, field); unstack → (field, index)
     if order == 'index_then_field':
         try:
             series = work.stack(future_stack=True)
         except TypeError:
+            # pandas < 2.1
             series = work.stack()
     else:
         series = work.unstack()
@@ -533,8 +556,15 @@ def wide_unflatten_dataframe(wide: _facade().pd.DataFrame, *, separator: str='_'
             errmsg = 'wide_unflatten needs keys_field on the wide row or an explicit fields list to recover keys from column names.'
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
+        # Recover keys by parsing all names with a growing key set from fields.
+        # Require fields so each name splits uniquely: try all columns and
+        # collect keys from successful parses using fields-only matching after
+        # a first pass that discovers keys from field-then-index / known fields.
         discovered = []
         for col in value_columns:
+            # Without keys, only field_then_index with fields is ambiguous;
+            # require keys_field for robustness unless fields given — then
+            # split by matching field suffix/prefix.
             matched = False
             for field in fields:
                 if order == 'index_then_field':
@@ -645,6 +675,7 @@ def read_wide_flatten(details):
         raise ValueError('Details must include "specifications".')
     specs = details['specifications']
     df, _ = _facade().read_data(details=_facade()._propagate_path_context(details, specs))
+    # Tall identity (Phase 3 / REQ-000C): nested index column, not outer index.
     tall_col = _facade()._nested_tall_index_column(specs)
     if tall_col is not None and tall_col in df.columns:
         df = df.set_index(tall_col, drop=True)
@@ -659,6 +690,7 @@ def read_wide_flatten(details):
         keys_field = 'flattenKeys'
     _facade().log.debug(f'wide_flatten: separator={separator!r} order={order!r} input_rows={len(df.index)} input_cols={len(df.columns)} columns_subset={columns} keys_field={keys_field!r} tall_index_column={tall_col!r}')
     wide = _facade().wide_flatten_dataframe(df, separator=separator, order=order, columns=columns, keys_field=keys_field)
+    # Singleton result label (wrapping index); omit → legacy RangeIndex 0.
     if 'index' in details:
         result_label = details['index']
         if not isinstance(result_label, str):
@@ -699,6 +731,9 @@ def explode_list_field(df, field, inherit=None, index=None, drop_incomplete=Fals
         work = work.reset_index()
     present = [f for f in fields if f in work.columns]
     if not present:
+        # Already-tall stores (e.g. DODS chunks.yml after a prior Save) keep
+        # ``explode:`` in the interface for the next write path; missing field
+        # means the list was materialized earlier — reload as-is (CIP-0020).
         _facade().log.warning(f'explode field "{field}" is not a column (have {list(work.columns)}); skipping explode on read.')
         return work
     if len(present) != len(fields):
@@ -850,6 +885,7 @@ def pack_dataframe(df, columns, index_value='corpus', index_name='Name', drop_in
     if missing:
         only_incomplete = drop_incomplete and incomplete_field in set(columns.values()) and (set(missing) == {incomplete_field})
         if only_incomplete:
+            # Extract-only Save: explode has phrase/doc_id but no embedding yet.
             return _facade()._empty_packed_frame(columns, index_value, index_name)
         errmsg = f'pack source columns not present: {missing}.'
         _facade().log.error(errmsg)

@@ -155,6 +155,8 @@ def read_directory(details, filereader=None, filereader_args={}, default_glob='*
     :type batch_reader: function or None
     :raises ValueError: if the same filename is specified multiple times.
     """
+    # Batches of (confined paths, fields, directory, payload_field, columns)
+    # so per-source options apply.
     batches = []
     if 'source' in details:
         sources = details['source']
@@ -167,11 +169,13 @@ def read_directory(details, filereader=None, filereader_args={}, default_glob='*
                 glob_text = default_glob
             if 'directory' in source:
                 directory = _facade().os.path.expandvars(source['directory'])
+                # Make relative paths relative to base_directory if specified
                 if not _facade().os.path.isabs(directory) and 'base_directory' in details:
                     directory = _facade().os.path.join(details['base_directory'], directory)
                 directory = _facade().confine_configured_path(directory, details)
             else:
                 directory = '.'
+            # Source entry wins; else top-level details; default false.
             recursive = bool(source.get('recursive', details.get('recursive', False)))
             include_start_directory = source.get('include_start_directory', details.get('include_start_directory', True))
             if 'fields' in source:
@@ -181,6 +185,8 @@ def read_directory(details, filereader=None, filereader_args={}, default_glob='*
             payload_field = source.get('payload_field', details.get('payload_field'))
             columns = source.get('columns')
             globname = _facade().os.path.join(directory, glob_text)
+            # glob.glob already returns paths that include the directory prefix;
+            # do not rejoin directory onto matches (relative dirs double-joined).
             newfiles = _facade().glob.glob(globname, recursive=recursive)
             _facade().log.debug(f'Reading directory "{globname}" recursive={recursive} include_start_directory={include_start_directory} matches={len(newfiles)}')
             if len(newfiles) == 0:
@@ -279,9 +285,12 @@ def write_directory(df, details, filewriter=None, filewriter_args={}):
     directory_field = details['store_fields']['directory']
     root_field = details['store_fields']['root']
     filenames = []
+    # Check that none of the filenames are the same.
     for index, row in df.iterrows():
+        # Don't write a file that contains only nulls
         if not row.isnull().values.all():
             directoryname = _facade().os.path.expandvars(_facade().os.path.join(row[root_field], row[directory_field]))
+            # Make relative paths relative to base_directory if specified
             if not _facade().os.path.isabs(directoryname) and 'base_directory' in details:
                 directoryname = _facade().os.path.join(details['base_directory'], directoryname)
             fullfilename = _facade().confine_configured_path(_facade().os.path.join(directoryname, row[filename_field]), details)
@@ -296,6 +305,7 @@ def write_directory(df, details, filewriter=None, filewriter_args={}):
                 filewriter = _facade().default_file_writer(typ)
             row_dict = row.to_dict()
             row_dict = _facade().remove_nan(row_dict)
+            # Don't save the file information because that's situational.
             del row_dict[filename_field]
             del row_dict[root_field]
             del row_dict[directory_field]
@@ -403,6 +413,8 @@ def update_store_fields(details):
     :return: The updated details.
     :rtype: dict
     """
+    # TK: Perhaps this should be set in config defaults somewhere.
+    # Extracts info about where the directory read file data is to be written.
     if 'store_fields' not in details:
         details['store_fields'] = {'directory': 'sourceDirectory', 'filename': 'sourceFilename', 'root': 'sourceRoot'}
     else:
