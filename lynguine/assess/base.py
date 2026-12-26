@@ -1131,7 +1131,7 @@ class DataObject:
         return frozenset((item for key in cls.types for item in cls.types[key]))
 
     @classmethod
-    def from_pandas(cls, df: pd.DataFrame, colspecs: dict) -> 'CustomDataFrame':
+    def from_pandas(cls, df: pd.DataFrame, colspecs: dict) -> 'DataObject':
         """
         Create a CustomDataFrame from a pandas DataFrame.
 
