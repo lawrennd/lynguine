@@ -1,7 +1,7 @@
 ---
 id: "0011"
 title: "Flows can identify redaction terms and apply them to text or PDF separately"
-status: "Proposed"
+status: "Validated"
 priority: "Medium"
 created: "2026-11-08"
 last_updated: "2026-12-26"
@@ -36,12 +36,12 @@ Identification and application are separable outcomes. A caller must be able to 
 
 ## Acceptance Criteria
 
-- [ ] A flow can produce or accept an explicit term list (strings, with optional kind / match policy) independent of any single document type.
-- [ ] The same term list can be applied to plain text so configured identity cues are replaced or removed for downstream compute/display.
-- [ ] The same term list can be applied to a PDF to produce a redacted file (identity strings obscured on configured pages).
-- [ ] Applying redaction to a PDF does not require running paper front-matter extract or mail PII collect in the same step — terms may come from prior stages or the caller.
-- [ ] Failures are visible: empty term list with a non-empty “expected terms” signal, or zero match when terms were non-empty, must not look like silent success.
-- [ ] Conservative matching avoids destroying ordinary words (whole-word / stopword-safe behaviour for person-name style terms).
+- [x] A flow can produce or accept an explicit term list (strings, with optional kind / match policy) independent of any single document type.
+- [x] The same term list can be applied to plain text so configured identity cues are replaced or removed for downstream compute/display.
+- [x] The same term list can be applied to a PDF to produce a redacted file (identity strings obscured on configured pages).
+- [x] Applying redaction to a PDF does not require running paper front-matter extract or mail PII collect in the same step — terms may come from prior stages or the caller.
+- [x] Failures are visible: empty term list with a non-empty “expected terms” signal, or zero match when terms were non-empty, must not look like silent success.
+- [x] Conservative matching avoids destroying ordinary words (whole-word / stopword-safe behaviour for person-name style terms).
 
 ## Notes (Optional)
 
@@ -65,3 +65,6 @@ CIP-001A verification did not hold. Text apply meets the whole-word criterion; P
 
 ### 2026-12-26 (later)
 PDF whole-word boxing now uses word tokens, so `At` leaves `Mathematics` intact. REQ-0011 stays Proposed pending the expected-terms signal and CIP close.
+
+### 2026-12-26 (closure)
+Expected-terms warnings landed on `redact_pdf` and `apply_redact_text`. Formal docs are on `docs/getting_started/redact_terms.rst`. CIP-001A closed after re-verification. Status Validated.

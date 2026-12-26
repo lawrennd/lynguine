@@ -9,6 +9,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Term-based text and PDF redaction** ([CIP-001A](cip/cip001A.md)).
+  Flows can collect or accept an explicit term list, then apply it with
+  `redact_text` / `apply_redact_text` or `redact_pdf`. Whole-word names
+  leave ordinary words intact. Empty expected terms or zero matches
+  return a `warnings` payload.
 - **Pluggable `remote.type` materialisers** ([CIP-0038](cip/cip0038.md)).
   Packages outside lynguine can register a file-producing remote with
   `register_remote_type`. Builtin `url` / `github` / `data_resources` stay

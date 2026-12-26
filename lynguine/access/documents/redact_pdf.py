@@ -10,7 +10,12 @@ import re
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
-from lynguine.util.redact import RedactTerm, coerce_terms, term_search_pattern
+from lynguine.util.redact import (
+    RedactTerm,
+    coerce_terms,
+    redaction_warnings,
+    term_search_pattern,
+)
 
 from .pdf import _import_fitz
 
@@ -24,6 +29,7 @@ def redact_pdf(
     *,
     pages: Sequence[int] | None = None,
     max_pages: int | None = None,
+    expected_terms: bool = False,
 ) -> dict[str, Any]:
     """Redact ``terms`` from ``source`` into ``dest``.
 
@@ -33,12 +39,16 @@ def redact_pdf(
         Filesystem paths.
     terms:
         RedactTerms (or bare strings). Empty terms → copy-like save with
-        ``matches=0`` and no warning.
+        ``matches=0``. Pass ``expected_terms=True`` when the flow expected
+        a non-empty list, so an empty list returns a warning.
     pages:
         0-based page indices to search. If omitted, all pages up to
         ``max_pages`` (when set) or the whole document.
     max_pages:
         When ``pages`` is omitted, only the first N pages (1-based count).
+    expected_terms:
+        When true, an empty term list is a visible warning, not silent
+        success.
 
     Returns
     -------
@@ -71,15 +81,11 @@ def redact_pdf(
     finally:
         doc.close()
 
-    warnings: list[str] = []
-    if coerced and matches == 0:
-        warnings.append(
-            "No matches for configured redaction terms; "
-            "output may still expose identity strings."
-        )
     return {
         "matches": matches,
-        "warnings": warnings,
+        "warnings": redaction_warnings(
+            coerced, matches=matches, expected_terms=expected_terms
+        ),
         "dest": str(dst),
         "terms": len(coerced),
         "pages": list(page_indices),

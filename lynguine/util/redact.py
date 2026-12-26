@@ -137,6 +137,45 @@ def placeholder_for(term: RedactTerm) -> str:
     return _PLACEHOLDER.get(kind, _PLACEHOLDER["other"])
 
 
+def count_term_matches(text: Any, terms: Iterable[Any] | None = None) -> int:
+    """Count RedactTerm hits in *text* with the shared matcher."""
+    raw = "" if text is None else str(text)
+    if not raw:
+        return 0
+    matches = 0
+    for term in coerce_terms(terms):
+        matches += len(term_search_pattern(term).findall(raw))
+    return matches
+
+
+def redaction_warnings(
+    terms: Iterable[Any] | None,
+    *,
+    matches: int,
+    expected_terms: bool = False,
+) -> list[str]:
+    """Visible apply-step warnings for empty expected terms or zero hits.
+
+    Empty terms with ``expected_terms=False`` stay a successful no-op.
+    Empty terms with ``expected_terms=True``, or non-empty terms with
+    ``matches=0``, return a warning so the caller cannot treat the apply
+    as silent success.
+    """
+    coerced = coerce_terms(terms)
+    warnings: list[str] = []
+    if expected_terms and not coerced:
+        warnings.append(
+            "Expected redaction terms were empty; "
+            "output may still expose identity strings."
+        )
+    if coerced and matches == 0:
+        warnings.append(
+            "No matches for configured redaction terms; "
+            "output may still expose identity strings."
+        )
+    return warnings
+
+
 def redact_text(text: Any, terms: Iterable[Any] | None = None) -> str:
     """Apply RedactTerms to plain text (no PDF).
 
@@ -152,3 +191,28 @@ def redact_text(text: Any, terms: Iterable[Any] | None = None) -> str:
         out = term_search_pattern(term).sub(placeholder_for(term), out)
     out = _MAILTO_MD_RE.sub(r"\1", out)
     return out
+
+
+def apply_redact_text(
+    text: Any,
+    terms: Iterable[Any] | None = None,
+    *,
+    expected_terms: bool = False,
+) -> dict[str, Any]:
+    """Apply RedactTerms to text and return a visible outcome payload.
+
+    ``redact_text`` stays the string helper. This wrapper adds ``matches``
+    and ``warnings`` so an empty expected term list, or zero hits, is not
+    silent success.
+    """
+    original = "" if text is None else str(text)
+    redacted = redact_text(original, terms)
+    matches = count_term_matches(original, terms)
+    return {
+        "text": redacted,
+        "matches": matches,
+        "warnings": redaction_warnings(
+            terms, matches=matches, expected_terms=expected_terms
+        ),
+        "terms": len(coerce_terms(terms)),
+    }
