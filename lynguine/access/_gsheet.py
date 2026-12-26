@@ -75,30 +75,40 @@ def _get_google_sheets_config(details):
     :raises ValueError: If credentials cannot be retrieved
     """
     gconfig = {}
+    # Try secure credential management first
     if _facade().SECURE_CREDENTIALS_AVAILABLE:
         try:
+            # Get access controller for authorization
             access_controller = _facade().get_access_controller()
+            # Determine which credential to use
             credential_key = None
             if 'credential' in details:
+                # Explicit credential reference in details
                 credential_key = details['credential']
             elif 'google_oauth' in _facade().ctxt:
+                # Check if context has a credential reference
                 oauth_config = _facade().ctxt['google_oauth']
                 if isinstance(oauth_config, str) and oauth_config.startswith('${credential:'):
-                    credential_key = oauth_config[13:-1]
+                    # Extract credential key from reference
+                    credential_key = oauth_config[13:-1]  # Remove ${credential: and }
             else:
+                # Default credential keys
                 credential_key = 'google_sheets_oauth'
             if credential_key:
+                # Authorize access
                 try:
                     access_controller.authorize_access(credential_key=credential_key, operation=_facade().AccessLevel.READ, context='google_sheets_read')
                 except (_facade().AccessDeniedError, _facade().RateLimitError):
                     _facade().log.error(f'Access denied for Google Sheets credential {_facade().redact_credential_identifier(credential_key)}')
                     raise ValueError('Failed to authorize credential access')
+                # Get credential from manager
                 credential_manager = _facade().get_credential_manager()
                 try:
                     credential = credential_manager.get_credential(credential_key, credential_type='google_oauth')
                     if credential and 'value' in credential:
                         cred_value = credential['value']
                         if isinstance(cred_value, dict):
+                            # Expand environment variables in credential values
                             for key, val in cred_value.items():
                                 if isinstance(val, str):
                                     gconfig[key] = _facade().os.path.expandvars(val)
@@ -113,6 +123,7 @@ def _get_google_sheets_config(details):
                     _facade().log.warning(f'Credential validation failed: {e}, falling back to context-based credentials')
         except Exception as e:
             _facade().log.warning(f'Error using secure credential management: {e}, falling back to context-based credentials')
+    # Fallback to legacy context-based approach
     if 'google_oauth' in _facade().ctxt:
         _facade().log.debug('Using legacy context-based credentials for Google Sheets')
         for key, val in _facade().ctxt['google_oauth'].items():
@@ -150,6 +161,7 @@ def read_gsheet(details):
     filename = _facade().extract_full_filename(details)
     _facade().log.debug(f'Reading Google sheet named {filename}')
     sheet = _facade().extract_sheet(details)
+    # Use secure credential management
     gconfig = _facade()._get_google_sheets_config(details)
     gsheet = _facade().gspd.Spread(spread=filename, sheet=sheet, config=gconfig)
     data = gsheet.sheet_to_df(index=None, header_rows=details['header'] + 1, start_row=details['header'] + 1)
@@ -170,6 +182,7 @@ def write_gsheet(df, details):
     filename = _facade().extract_full_filename(details)
     sheet = _facade().extract_sheet(details)
     _facade().log.debug(f'Writing Google sheet named {filename}')
+    # Use secure credential management
     gconfig = _facade()._get_google_sheets_config(details)
     gsheet = _facade().gspd.Spread(spread=filename, sheet=sheet, create_spread=True, config=gconfig)
     gsheet.df_to_sheet(df=df, index=False, headers=True, replace=True, sheet=sheet, start=(details['header'] + 1, 1))

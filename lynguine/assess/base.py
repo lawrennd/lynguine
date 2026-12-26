@@ -42,6 +42,8 @@ def _stamp_path_roots(details, interface):
         details['allowed_roots'] = list(interface.allowed_roots)
     if 'specifications' in details:
         _stamp_path_roots(details['specifications'], interface)
+
+# Access-spec keys that should become ints after Liquid render (e.g. mu limit).
 _LIQUID_INT_KEYS = frozenset({'limit', 'nrows', 'maxnum', 'min_chars', 'max_units', 'min_unit_chars', 'max_units_per_message'})
 
 def _parameter_liquid_context(interface):
@@ -91,6 +93,9 @@ def _parameter_liquid_context(interface):
                 continue
             ctx[str(name)] = value
     return ctx
+
+# Nested under Access specs: leave these alone so row-time Liquid
+# (render_liquid ``template:`` / row_args) is not emptied against parameters.
 _LIQUID_SKIP_KEYS = frozenset({'mapping', 'row_args', 'template'})
 
 def _liquid_expand_structure(obj, ctx, key=None):
@@ -264,6 +269,8 @@ class DataObject:
 
         :return: The subseries that is the focus for the DataFrame.
         """
+        # The series types are stored in cls.types["series"]
+        # Extract DataFrames from that class and merge them.
         series = None
         for typ in self.types['series']:
             data = pd.DataFrame()
@@ -274,6 +281,7 @@ class DataObject:
                     series = data
                 else:
                     series = series.join(data, how='outer')
+        # Use the in focus index to choose which part of the series is returned.
         return series[series.index.isin([self.get_index()])]
 
     def get_subindices(self) -> pd.Index:
@@ -385,19 +393,24 @@ class DataObject:
         :return: The currently focused index if valid for compute, None otherwise
         :rtype: object or None
         """
+        # Get the currently focused index
         current_index = self.get_index()
+        # If no focused index, nothing to compute
         if current_index is None:
             _facade().log.debug('No focused index, returning None for compute.')
             return None
+        # If focused index isn't in the provided Index, invalid
         if current_index not in index:
             _facade().log.debug(f'Focused index "{current_index}" not in provided Index, returning None for compute.')
             return None
+        # If no compute operations defined, no need to run
         if not hasattr(self, 'compute') or self.compute is None:
             _facade().log.debug('No compute attribute, returning None for compute.')
             return None
         if not hasattr(self.compute, '_computes'):
             _facade().log.debug('No _computes attribute, returning None for compute.')
             return None
+        # Check if _computes is a dict with any non-empty lists
         if isinstance(self.compute._computes, dict):
             has_computes = any((isinstance(v, list) and len(v) > 0 for v in self.compute._computes.values()))
             if not has_computes:
@@ -406,6 +419,7 @@ class DataObject:
         elif not self.compute._computes:
             _facade().log.debug('No compute operations defined, returning None for compute.')
             return None
+        # Return the focused index as valid for compute
         _facade().log.debug(f'Returning focused index "{current_index}" as valid for compute.')
         return current_index
 
@@ -436,8 +450,10 @@ class DataObject:
             errmsg = f'Was asked to set column to None.'
             _facade().log.warning(errmsg)
             raise KeyError(errmsg)
+            # Note column is not being set here.
             return
         if column not in self.columns and column != self.index.name:
+            # In the vrs 0.1.0 this used to warn and run self.add_column(column)
             errmsg = f'Attempting to add column "{column}" as a set request has been given to non existent column.'
             _facade().log.warning(errmsg)
             raise KeyError(errmsg)
@@ -679,7 +695,7 @@ class DataObject:
 
         """
         if index is None:
-            self._subindex = None
+            self._subindex = None  # Will select the last row.
         elif index in self.get_subindices():
             self._subindex = index
         else:
@@ -690,8 +706,10 @@ class DataObject:
         Return valid selectors, these are columns that are present in the type "series"
         :return: The valid selectors.
         """
+        # iterate through the colspecs finding columns of type series
         selectors = [col for typ in self.types['series'] for col in self.colspecs.get(typ, [])]
         if self._selector is not None and self._selector in selectors:
+            # Return selectors with selector at front (to ensure it is default) for widgets)
             selectors.insert(0, selectors.pop(selectors.index(self._selector)))
         return selectors
 
@@ -701,6 +719,7 @@ class DataObject:
 
         :return: The value that is the focus for the DataFrame.
         """
+        # Check whether the column is a series column.
         col = self.get_column()
         index = self.get_index()
         if col == self.index.name:
@@ -714,6 +733,7 @@ class DataObject:
         if not isinstance(val, pd.Series):
             return val
         if self.isseries(col):
+            # If it is a series column, return the element of val where the self._selector column equals the self._subindex value.
             if self._selector is None:
                 errmsg = 'Selector not set.'
                 _facade().log.error(errmsg)
@@ -754,6 +774,10 @@ class DataObject:
                 self.at[index, col] = value
                 if col not in self._column_name_map and is_valid_var(col):
                     self.update_name_column_map(name=col, column=col)
+                # Keep the sub-DataFrame in sync with the main DataFrame.
+                # `self.at` writes to pandas' internal blocks but not to
+                # `self._d[typ]` (a separate object created by _distribute_data).
+                # Without this, save_flows reads stale values from self._d.
                 if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
                     set_value_with_coercion(self._d[typ], index, col, value, allow_upcast=allow_upcast)
         else:
@@ -763,17 +787,23 @@ class DataObject:
             series_df = self._d[typ]
             mask = series_df.index == index
             if self._subindex is not None:
+                # Find the row(s) that match both the index and subindex
                 mask = mask & (series_df[self._selector] == self._subindex)
             if mask.sum() == 0:
+                # If no matching row, create a new one
                 _facade().log.debug(f'No matching rows found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Creating a new row.')
                 new_row = pd.DataFrame({self._selector: [self._subindex], col: [value]}, index=[index])
                 series_df = pd.concat([series_df, new_row])
             elif mask.sum() == 1:
+                # If one matching row, update it
                 _facade().log.debug(f'One matching row found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Updating it.')
                 if allow_upcast:
                     upcast_string_column(series_df, col)
                 series_df.loc[mask, col] = value
             else:
+                # If multiple matching rows, update the last row and warn.
+                # Use positional indices: a boolean mask keeps the series
+                # index, which is not aligned with a RangeIndex under pandas 3.
                 positions = np.flatnonzero(np.asarray(mask))
                 index_last_val = int(positions[-1])
                 _facade().log.debug(f'Last position is "{index_last_val}".')
@@ -781,6 +811,7 @@ class DataObject:
                     upcast_string_column(series_df, col)
                 series_df.iloc[index_last_val, series_df.columns.get_loc(col)] = value
                 _facade().log.warning(f'Multiple rows found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Updating only the last occurrence.')
+            # Update the data object with the modified data
             self._d[typ] = series_df
         self._invalidate_mapping_cache()
         _facade().log.debug('Set value type=%s for index "%s", column "%s", selector "%s", subindex "%s"', type(value).__name__, index, col, self._selector, self._subindex)
@@ -806,6 +837,7 @@ class DataObject:
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
         df = self._d[typ]
+        # Don't allow adding a row if the type is a singleton/parameters store
         if self._is_singleton_store(typ):
             if typ in self.types['parameters']:
                 errmsg = 'Cannot add row to parameters type. Use set_value() to modify parameters.'
@@ -813,15 +845,18 @@ class DataObject:
                 errmsg = 'Cannot add row to singleton store type. Use set_value() to modify.'
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
+        # Don't allow adding a row if the index already exists and the type is not a series
         if index in df.index and typ not in self.types['series']:
             errmsg = f'Index "{index}" already exists in "{typ}".'
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
         if typ in self.types['series']:
+            # For series, we allow multiple rows with the same index
             new_row = pd.DataFrame(index=[index])
             for col in df.columns:
                 new_row[col] = values.get(col) if values else None
         else:
+            # For non-series types
             new_row = pd.DataFrame(index=[index], columns=df.columns)
             if values:
                 for col, val in values.items():
@@ -1307,6 +1342,7 @@ class DataObject:
             columns = item['columns']
         elif key in self.types['cache']:
             columns = item.get_cache_columns()
+        # TK Need to deal with series here?
         elif key in self.types['output']:
             columns = item.get_output_columns()
         else:
@@ -1321,6 +1357,7 @@ class DataObject:
         :param colspecs: The colspecs to use.
         :return: None
         """
+        # Ensure none of these columns are present already.
         for typ, cols in colspecs.items():
             for col in cols:
                 if col in self.columns:
@@ -1329,6 +1366,7 @@ class DataObject:
                     raise ValueError(errmsg)
         for typ, cols in colspecs.items():
             if typ in self.types['parameters']:
+                # Check each element in each column is identical
                 for col in cols:
                     if not all(df[col].iloc[0] == df[col].iloc[1:]):
                         errmsg = f'Column "{col}" in "{typ}" is specified as a parameters type but the rows of the column are not identical.'
@@ -1342,11 +1380,12 @@ class DataObject:
                 self._colspecs[typ] = cols
             else:
                 if typ in self.types['parameters']:
-                    if not isinstance(self._d[typ], pd.Series):
+                    if not isinstance(self._d[typ], pd.Series):  # parameters type
                         errmsg = f'''The data type of the "{typ}" portion of the data frame is "{type(self._d[typ])}" whereas we expect a pd.Series. as it's representing parameters.'''
                         _facade().log.error(errmsg)
                         raise ValueError(errmsg)
                     sds = pd.Series(index=pd.Index(cols), data=df[cols].iloc[0])
+                    # Concatenate the series
                     self._d[typ] = pd.concat([self._d[typ], sds], axis=0)
                 elif typ in self.types['series']:
                     sdf = df[cols]
@@ -1356,14 +1395,17 @@ class DataObject:
                     if sdf.index.is_unique:
                         self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
                     else:
+                        # Check if elements with the same index are identical
                         duplicated = sdf[sdf.index.duplicated(keep=False)]
                         for index, group in duplicated.groupby(level=0):
                             if len(group.drop_duplicates()) > 1:
                                 errmsg = f'Columns {cols} in "{typ}" have duplicate index "{index}" with non-identical rows.'
                                 _facade().log.error(errmsg)
                                 raise ValueError(errmsg)
+                        # Resolve duplicates
                         sdf = sdf[~sdf.index.duplicated(keep='first')]
                         self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
+                # Update the current list of columns with cols.
                 self._colspecs[typ] += cols
 
     def _pack_details(self):
@@ -1672,6 +1714,7 @@ class DataObject:
             raise ValueError('also_materialize columns none present on joined frame.')
         write_df = combined.loc[:, keep].copy()
         details = dict(spec)
+        # Inherit path jail / base from the parent store or interface.
         base = details.get('base_directory') or parent_details.get('base_directory') or (self.interface.get('base_directory') if hasattr(self.interface, 'get') else None)
         if base:
             details['base_directory'] = base
@@ -1679,6 +1722,7 @@ class DataObject:
             _stamp_path_roots(details, self.interface)
         details.pop('also_materialize', None)
         write_df = self._dataframe_for_output_write(write_df, details)
+        # Ensure the destination directory exists (corpus/ may be new).
         sub = details.get('directory') or '.'
         Path(details.get('base_directory') or '.', sub).mkdir(parents=True, exist_ok=True)
         _facade().log.info(f"Saving also_materialize snapshot ({details.get('directory', '.')}/{details.get('filename', '')})")
@@ -1720,6 +1764,8 @@ class DataObject:
                     continue
             store = str(Path(str(details.get('directory', ''))) / str(details['filename'])) if isinstance(details, dict) and details.get('filename') else ''
             _facade().log.info(f"Saving data for flow type '{typ}' to '{store}'")
+            # Side-car snapshots use the full parent mapping (including
+            # also_materialize); strip it from the primary write.
             also_spec = None
             if isinstance(details, dict) and 'also_materialize' in details:
                 also_spec = details.pop('also_materialize')
@@ -1809,16 +1855,22 @@ class DataObject:
         :raises ValueError: If the data type of `other` cannot be converted.
         """
         if isinstance(other, self.__class__):
+            # No conversion needed if it's already a CustomDataFrame
             return other
         elif isinstance(other, (pd.DataFrame, pd.Series)):
+            # Directly convert from Pandas DataFrame or Series
             return self.__class__(other)
         elif isinstance(other, np.ndarray):
+            # Handle NumPy array conversion
             return self._convert_numpy_array(other)
         elif isinstance(other, list):
+            # Convert list to CustomDataFrame
             return self.__class__(self._convert_numpy_array(np.array(other)))
         elif isinstance(other, dict):
+            # Convert dictionary to CustomDataFrame
             return self.__class__(pd.DataFrame.from_dict(other))
         else:
+            # Raise error for unsupported types
             return other
 
     def _convert_numpy_array(self, array):
@@ -1833,20 +1885,26 @@ class DataObject:
         :raises ValueError: If the array shape is not compatible.
         """
         if array.shape == self.shape:
+            # Array shape matches the CustomDataFrame shape
             return self.__class__(data=pd.DataFrame(array, index=self.index, columns=self.columns))
         elif len(array.shape) == 1:
+            # Single dimensional array (e.g. [1, 2, 3])
             return self.__class__(data=pd.DataFrame(array, index=self.index, columns=[self.get_column()]))
         elif array.ndim == 2 and array.shape[0] == 1:
+            # Two-dimensional array but with a single row (e.g. [[1, 2, 3]])
             if array.shape[1] != len(self.columns):
                 raise ValueError("NumPy array width doesn't match CustomDataFrame array width.")
             return self.__class__(data=pd.DataFrame(array, index=[self.get_index()], columns=self.columns))
         elif array.ndim == 2 and array.shape[1] == 1:
+            # Two-dimensional array but with a single column (e.g. [[1], [2], [3]])
             if array.shape[0] != len(self.index):
                 raise ValueError("NumPy array depth doesn't match CustomDataFrame array depth.")
             return self.__class__(data=pd.DataFrame(array, index=self.index, columns=pd.Index([self.get_column()])))
         else:
+            # Incompatible array shape
             raise ValueError('NumPy array shape is not compatible with CustomDataFrame.')
 
+    # Mathematical operations
     def sum(self, axis=0):
         if axis == 0:
             column = self.get_column()
@@ -1972,6 +2030,7 @@ class DataObject:
         :return: A new instance of CustomDataFrame after applying the operator.
         """
         method = getattr(self.to_pandas(), operator)
+        # deal with pandas translation of single row on right to a series.
         if isinstance(other, _facade().CustomDataFrame):
             right = other.to_pandas()
         else:
@@ -1987,6 +2046,7 @@ class DataObject:
         all_dtypes = {}
         for df_name, df in self._d.items():
             if self._is_singleton_store(df_name):
+                # the data should be a series
                 for col in df.index:
                     all_dtypes[col] = df.dtype
             else:
@@ -2081,6 +2141,8 @@ class DataObject:
 
         :return: Index object containing the row labels.
         """
+        # Take index from first entry in _d that is not a singleton/"parameters" entry
+        # Note that if first entry is a "series" entry, then index will likely be duplicated
         for typ, data in self._d.items():
             if typ in self.types['input'] and (not self._is_singleton_store(typ)):
                 return data.index
@@ -2116,6 +2178,8 @@ class DataObject:
             return True
         if len(self.index) > 0:
             return False
+        # No rows by the primary index; the outer join could still add rows
+        # from another store, so fall back to the full answer (cheap: no rows).
         return self.to_pandas().empty
 
     @property
@@ -2154,6 +2218,7 @@ class DataObject:
         """
         return self._d
 
+    # Operators
     def __len__(self):
         """
         Return the number of rows in the CustomDataFrame.
@@ -2165,6 +2230,7 @@ class DataObject:
         :return: The number of rows in the CustomDataFrame.
         :rtype: int
         """
+        # Because we don't return series, length should be the non-singleton dimension.
         return self.shape[0]
 
     def __add__(self, other):
@@ -2320,6 +2386,9 @@ class DataObject:
         """
         if isinstance(key, _facade().CustomDataFrame):
             key = key.to_pandas()
+        # Column lookups only need the named columns. Materialising every
+        # store would broadcast singleton outputs (one-row codebooks with large
+        # embedding cells) onto every row.
         if isinstance(key, str):
             needed = [key]
         elif isinstance(key, list) and key and all((isinstance(k, str) for k in key)):
@@ -2354,6 +2423,7 @@ class DataObject:
                     self.__setitem__(k, value[k])
                 else:
                     self.__setitem__(k, value)
+        # Check if key refers to a single column or more than one
         elif key in self.columns:
             if key not in self.get_series_columns() and isinstance(value, pd.Series) and (not value.index.is_unique):
                 errmsg = f'Error: Index is not unique for value assigned to column "{key}" and "{key}" is not a "series" type.'
@@ -2409,12 +2479,15 @@ class DataObject:
         """
         if on is None:
             on = []
+        # Initialize updated colspecs
         updated_colspecs = {k: list(v) for k, v in self.colspecs.items()}
+        # Add right DataFrame's colspecs, preferring left in case of overlap
         for ctype, cols in right.colspecs.items():
             if ctype in updated_colspecs:
                 updated_colspecs[ctype].extend([col for col in cols if col not in on])
             else:
                 updated_colspecs[ctype] = [col for col in cols if col not in on]
+        # Adjust column names for suffixes and merge keys
         left_suffix, right_suffix = suffixes
         allocated = []
         for ctype, cols in updated_colspecs.items():
@@ -2430,6 +2503,7 @@ class DataObject:
                     updated.append(col)
                     allocated.append(col)
             updated_colspecs[ctype] = updated
+        # Remove any columns that are not in the merged DataFrame
         for ctype in updated_colspecs:
             updated_colspecs[ctype] = [col for col in updated_colspecs[ctype] if col in merged_df.columns]
         return updated_colspecs
@@ -2448,10 +2522,14 @@ class DataObject:
         :param kwargs: Additional keyword arguments to pass to func.
         :return: A new CustomDataFrame with the results of the applied function.
         """
+        # Convert to pandas DataFrame
         df = self.to_pandas()
+        # Apply the function
         result = df.apply(func, axis=axis, raw=raw, result_type=result_type, args=args, **kwargs)
+        # If the result is a Series, convert it to a DataFrame
         if isinstance(result, pd.Series):
             result = result.to_frame().T
+        # Create a new CustomDataFrame from the result
         new_colspecs = self._update_colspecs_after_apply(result)
         return self.__class__(data=result, colspecs=new_colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
@@ -2467,6 +2545,7 @@ class DataObject:
             new_cols = [col for col in cols if col in result.columns]
             if new_cols:
                 new_colspecs[typ] = new_cols
+        # Add any new columns to 'cache' type
         new_columns = set(result.columns) - set(self.columns)
         if new_columns:
             if 'cache' in new_colspecs:
@@ -2489,7 +2568,9 @@ class DataObject:
         :param kwargs: Additional keyword arguments for pandas.DataFrame.merge.
         :return: A new CustomDataFrame resulting from the merge operation.
         """
+        # Perform the merge operation
         merged_df = pd.merge(self.to_pandas(), right.to_pandas() if isinstance(right, _facade().CustomDataFrame) else right, *args, how=how, on=on, left_on=left_on, right_on=right_on, suffixes=suffixes, **kwargs)
+        # Update colspecs
         colspecs = self._update_colspecs_after_merge(right, merged_df, on=on, suffixes=suffixes)
         return self.__class__(merged_df, colspecs=colspecs)
 
@@ -2512,7 +2593,9 @@ class DataObject:
         :param kwargs: Keyword arguments to be passed to pandas.DataFrame.join.
         :return: A new CustomDataFrame resulting from the join operation.
         """
+        # Perform the join operation
         join_df = self.to_pandas().join(*args, other=other.to_pandas() if isinstance(other, _facade().CustomDataFrame) else other, on=on, how=how, lsuffix=lsuffix, rsuffix=rsuffix, sort=sort, validate=validate, **kwargs)
+        # Update colspecs
         colspecs = self._update_colspecs_after_merge(other, join_df, on=on, suffixes=(lsuffix, rsuffix))
         return self.__class__(join_df, colspecs=colspecs)
 
