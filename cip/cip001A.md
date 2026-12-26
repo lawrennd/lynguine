@@ -2,7 +2,7 @@
 author: "Neil D. Lawrence"
 created: "2026-11-08"
 id: "001A"
-last_updated: "2026-11-08"
+last_updated: "2026-12-26"
 status: "Proposed"
 compressed: false
 effort: medium
@@ -156,13 +156,61 @@ CIP-0013 remains the home for **document structure extract** (`paper_frontmatter
 
 - [x] Draft CIP + REQ-0011 (Proposed)
 - [ ] Accept CIP; create backlog slices
-- [x] RedactTerms + shared matcher (`lynguine.util.redact`) — on branch `cip001A-redact-terms`
+- [x] RedactTerms + shared matcher (`lynguine.util.redact`) — on `main`
 - [x] Contact collect / text apply split (mail) — `collect_contact_pii_terms` + `redact_text`; `redact_contact_pii` wrapper retained
 - [x] `redact_pdf` + fixtures — `lynguine.access.documents.redact_pdf`
 - [ ] Accept → backlog → merge; mark Implemented / Closed
 
+## Progress Updates
+
+### 2026-12-26
+
+Verification on `cip001A-0012-0013-hygiene` (`main` at `f60ce78`) did **not**
+hold, so this CIP stays Proposed and REQ-0011 stays Proposed.
+
+What holds:
+
+- `RedactTerm` / `coerce_terms` / `term_search_pattern` / `redact_text` live in
+  `lynguine.util.redact`.
+- Contact collect is separate from apply: `collect_contact_pii_terms` then
+  `redact_text`; `redact_contact_pii` remains a thin wrapper. Mail
+  `split_paragraph_units` collects once and applies per paragraph.
+- `redact_pdf(source, dest, terms)` needs only a path and a term list. Non-empty
+  terms with zero matches return a `warnings` payload.
+- Text apply is whole-word safe: `At` does not rewrite `Mathematics`.
+- Tests: redact + mail PII 22 passed; document suite 221 passed.
+
+What does not hold:
+
+- CIP text says both `redact_text` and PDF hit-finding call the same matcher so
+  `at` cannot destroy `Mathematics` in either medium. `redact_pdf` gates with
+  `term_search_pattern` on page text, then boxes with PyMuPDF `search_for`,
+  which is a substring search. A planted page `I am at an early stage.
+  Mathematics candidates study Computational work.` with term `At`
+  (`whole_word`) produced 5 boxes and extractable text
+  `M hem ics candid es study Comput ional`. The same term on plain text left
+  `Mathematics` intact. Term `Ali` similarly blacked `Ali` inside `Alice`.
+- REQ-0011 asks that an empty term list plus a non-empty expected-terms signal
+  must not look like silent success. `redact_pdf` treats empty terms as a
+  copy with `matches=0` and no warning. Mail has
+  `audit_extract_anonymisation` (`expected_name_source`); the PDF helper has
+  no equivalent expected-terms signal.
+- Formal docs still omit `redact_text` / `redact_pdf`.
+
+Close waits on PDF boxes honouring the shared whole-word matcher (and a
+decision on the expected-terms signal). Referia CIP-0025 wiring stays out of
+scope.
+
+### 2026-12-26 (PDF whole-word boxing)
+
+`redact_pdf` now boxes `whole_word` terms from PyMuPDF word tokens (edge
+punctuation stripped) instead of substring `search_for` hits. Regression
+tests cover `At` / `Mathematics`, `Ali` / `Alice`, trailing punctuation, and
+literal emails. CIP stays Proposed: REQ-0011 expected-terms signal and
+formal docs are still open.
+
 ## References
 
-- Branch work: `cip001A-redact-terms` (`lynguine.util.redact`, `collect_contact_pii_terms`, `redact_pdf`)
+- Landed on `main`: `lynguine.util.redact`, `collect_contact_pii_terms`, `redact_pdf`
 - referia [CIP-0025](https://github.com/lawrennd/referia/blob/main/cip/cip0025.md) — review composition only after this infrastructure exists
 - Tenets: explicit-infrastructure, flow-based-processing

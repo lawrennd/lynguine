@@ -78,6 +78,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **PDF whole-word redaction** ([CIP-001A](cip/cip001A.md)). `redact_pdf`
+  boxes whole-word terms from word tokens, so `At` no longer blacks letters
+  inside `Mathematics` and `Ali` no longer blacks `Ali` inside `Alice`.
+  Literal terms such as emails still use substring search.
 - Downloads no longer need `tqdm`, which was never declared as a dependency. The
   progress bar appears only if it is installed.
 - An interrupted download no longer leaves a partial or empty file that later runs
@@ -105,6 +109,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- `CustomDataFrame.pivot_table` is documented as a lossy presentation
+  snapshot ([CIP-0012](cip/cip0012.md), docs-only close): not for editable
+  scores; prefer a tall store plus views.
+- Getting-started page for document segmentation, compressed from
+  [CIP-0013](cip/cip0013.md): readers, `strategy: auto` vs explicit id,
+  aspects, explode grain, chrome filters, and scan detection. OCR stays
+  follow-on.
 - Getting-started pages for `remote:` materialise and path confinement,
   compressed from CIP-0009, CIP-000A, and CIP-000D.
 - Credential docs record CIP-000B identifier fingerprints in logs and

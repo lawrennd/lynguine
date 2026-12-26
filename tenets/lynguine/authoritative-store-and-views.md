@@ -56,4 +56,4 @@ This does **not** mean “lynguine never builds a DataFrame.” Directory reads,
 - [Explicit Infrastructure](./explicit-infrastructure.md) — views and reshapes must be named, not magical
 - [Flow-Based Processing](./flow-based-processing.md) — access may allocate; assess views; address must not invent a second truth
 - CIP-0010 — wide flatten: Pattern A (tall store + virtual wide) vs Pattern B (materialized)
-- CIP-0012 — pivot / pivot_table invertibility review
+- CIP-0012 — pivot / pivot_table invertibility review (Closed, docs-only)

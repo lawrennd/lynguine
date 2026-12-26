@@ -71,3 +71,76 @@ def test_redact_pdf_empty_terms_no_warning(tmp_path):
     assert "Keep this text visible" in read_pdf(
         str(dst), allowed_roots=[str(tmp_path)]
     ).full_text
+
+
+def test_redact_pdf_whole_word_does_not_eat_mathematics(tmp_path):
+    src = tmp_path / "math.pdf"
+    dst = tmp_path / "math_out.pdf"
+    body = (
+        "I am at an early stage. Mathematics candidates study Computational work."
+    )
+    _write_text_pdf(src, body)
+
+    result = redact_pdf(
+        src,
+        dst,
+        [{"value": "At", "kind": "name", "match": "whole_word"}],
+    )
+    assert result["matches"] == 1
+    text = read_pdf(str(dst), allowed_roots=[str(tmp_path)]).full_text
+    assert "Mathematics" in text
+    assert "candidates" in text
+    assert "Computational" in text
+    assert "I am at an early stage" not in text
+    assert "I am" in text and "an early stage" in text
+
+
+def test_redact_pdf_whole_word_does_not_eat_alice_for_ali(tmp_path):
+    src = tmp_path / "ali.pdf"
+    dst = tmp_path / "ali_out.pdf"
+    _write_text_pdf(src, "Ali met Alice Example in the lab.")
+    result = redact_pdf(
+        src,
+        dst,
+        [{"value": "Ali", "kind": "name", "match": "whole_word"}],
+    )
+    assert result["matches"] == 1
+    text = read_pdf(str(dst), allowed_roots=[str(tmp_path)]).full_text
+    assert "Alice Example" in text
+    assert "Ali met" not in text
+    assert "met Alice" in text
+
+
+def test_redact_pdf_whole_word_matches_trailing_punctuation(tmp_path):
+    src = tmp_path / "punct.pdf"
+    dst = tmp_path / "punct_out.pdf"
+    _write_text_pdf(src, "Thanks, At. Contact Alice Example, please.")
+    result = redact_pdf(
+        src,
+        dst,
+        [
+            {"value": "At", "kind": "name", "match": "whole_word"},
+            {"value": "Alice Example", "kind": "name", "match": "whole_word"},
+        ],
+    )
+    assert result["matches"] >= 2
+    text = read_pdf(str(dst), allowed_roots=[str(tmp_path)]).full_text
+    assert "Thanks" in text
+    assert "please" in text
+    assert "At." not in text
+    assert "Alice Example" not in text
+
+
+def test_redact_pdf_literal_email_still_matches(tmp_path):
+    src = tmp_path / "mail.pdf"
+    dst = tmp_path / "mail_out.pdf"
+    _write_text_pdf(src, "Write to ali.g@example.com today.")
+    result = redact_pdf(
+        src,
+        dst,
+        [{"value": "ali.g@example.com", "kind": "email", "match": "literal"}],
+    )
+    assert result["matches"] >= 1
+    text = read_pdf(str(dst), allowed_roots=[str(tmp_path)]).full_text
+    assert "ali.g@example.com" not in text
+    assert "today" in text

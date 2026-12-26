@@ -34,6 +34,7 @@ Getting Started
    getting_started/remote_materialise
    getting_started/path_confinement
    getting_started/explode_pack
+   getting_started/document_segment
    getting_started/wide_flatten
    getting_started/store_loading
    getting_started/io_plugins
