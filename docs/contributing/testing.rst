@@ -34,7 +34,7 @@ call the production methods in ``lynguine.config.context`` and
 loader error paths) rather than mocking those methods away. New config
 behaviour should keep that coverage.
 
-CI uploads coverage from the full Python 3.11 job. Optional extras skip
+CI uploads coverage from the full Python 3.12 job. Optional extras skip
 when the extra is missing; see :doc:`setup`.
 
 Continuous Integration

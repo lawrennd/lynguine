@@ -428,7 +428,9 @@ def render_liquid(compute, template, **kwargs):
     :return: The rendered template.
     :rtype: str
     """
-    return compute._liquid_env.from_string(template).render(**remove_nan(kwargs))
+    from .liquid import render_template
+
+    return render_template(compute._liquid_env, template, remove_nan(kwargs))
 
 
 def split_paragraph_units(
