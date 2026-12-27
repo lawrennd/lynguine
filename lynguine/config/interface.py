@@ -1,5 +1,4 @@
 import copy
-from itertools import chain
 import os
 
 import yaml
@@ -105,22 +104,6 @@ class _HConfig(context._Config):
             del self._data[key]
         if self._parent is not None and key in self._parent:
             del self._parent[key]
-
-    def __iter__(self):
-        """
-        Return an iterator over the keys.
-
-        :return: An iterator over the keys.
-        """
-        # If there is no parent, just return the keys
-        if self._parent is None:
-            return iter(self._data)
-        # Otherwise, create a set of the keys in the data
-        set1 = set(iter(self._data))
-        # Filter out elements from the second iterable that are in the set
-        filtered_parent = filter(lambda x: x not in set1, iter(self._parent))
-        # Chain them together
-        return chain(iter(self._data), filtered_parent)
 
     def __len__(self):
         """
@@ -275,13 +258,6 @@ class Interface(_HConfig):
     Inheritance is particularly useful when outputs from a parent interface are used
     as inputs to the child interface, creating a processing pipeline.
     """
-    @classmethod
-    def default_config_file(cls):
-        """
-        Return the default configuration file name
-        """
-        return "_linguine.yml"
-
     @classmethod
     def _extract_mapping_columns(self, data):
         """
