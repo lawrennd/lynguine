@@ -7,7 +7,7 @@ and security event logging for the credential management system.
 
 import logging
 import threading
-from typing import Dict, Any, List, Optional, Set, Callable
+from typing import Dict, Any, List, Optional
 from datetime import datetime
 from enum import Enum
 import json

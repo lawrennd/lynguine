@@ -3,14 +3,6 @@
 
 # HTML utilities
 
-import os
-import sys
-import re
-import shutil
-import time
-import string
-import glob
-import datetime
 
 def get_reference(key_name):
     """

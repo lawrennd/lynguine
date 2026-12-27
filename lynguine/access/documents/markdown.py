@@ -16,7 +16,7 @@ import yaml
 from lynguine.access.paths import confine_configured_path, resolve_under_roots
 from lynguine.access.yaml_load import safe_load as safe_load_yaml
 
-from .model import Block, Document, Page, TextLayer
+from .model import Block, Document, Page
 from .pdf import classify_text_layer
 
 _FRONTMATTER = re.compile(

@@ -7,6 +7,7 @@ created: "2026-12-27"
 last_updated: "2026-12-27"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [178]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -64,3 +65,7 @@ Four pass once renamed. `test_extract_inputs_lists_missing_includes` failed beca
 test: it said `sample_talk.md` exists but did not supply its contents. It now does, and
 checks that includes are followed recursively, as its comment says. No bug was found in
 lynguine. Full suite: 2,063 passed, 2 skipped.
+
+### 2026-12-27 (CI)
+
+PR 178 passes CI and is merged.

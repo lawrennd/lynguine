@@ -6,7 +6,6 @@ enabling fast repeated access without startup costs. Supports auto-start,
 retry logic, crash recovery, and stateful data sessions.
 """
 
-import json
 import sys
 import time
 import subprocess

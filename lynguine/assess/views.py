@@ -2,13 +2,10 @@
 
 Public methods remain on ``CustomDataFrame`` via ``ViewsMixin``.
 """
-from keyword import iskeyword
 
-import pandas as pd
-import numpy as np
 
 from ..config.interface import Interface
-from ..util.misc import remove_nan, to_camel_case, is_valid_var
+from ..util.misc import remove_nan, to_camel_case
 from ..util.liquid import liquid_root_identifiers
 
 

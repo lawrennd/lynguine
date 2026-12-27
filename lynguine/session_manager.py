@@ -8,10 +8,9 @@ persistence for crash recovery.
 import os
 import time
 import uuid
-import pickle
 import json
 import yaml
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any
 from pathlib import Path
 import threading
 

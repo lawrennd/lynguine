@@ -4,12 +4,10 @@ LAYER: mostly access-safe. May call ``access.paths`` lazily inside helpers;
 must not import ``lynguine.assess`` (avoids access↔assess cycles via util).
 """
 
-import datetime
 import math
 import re
 import os
 import shutil
-import sys
 import urllib.parse
 import urllib.request
 
