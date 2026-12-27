@@ -1,7 +1,6 @@
 import copy
 from itertools import chain
 import os
-import numpy as np
 
 import yaml
 

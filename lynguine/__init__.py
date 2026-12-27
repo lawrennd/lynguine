@@ -2,13 +2,26 @@
 # This should match the version in pyproject.toml
 __version__ = "0.1.2"
 
-from .util import yaml
-from .util import talk
-from .util import tex
-from .util import misc
-from .util import files
-from .util import html
-from . import log
-from .config import context
-from .config import interface
-from .access import io
+from ._lazy import attach
+
+# Submodules load on first use, so that ``import lynguine.config.interface``
+# does not pull in pandas (CIP-0041).
+__getattr__, __dir__ = attach(
+    __name__,
+    {
+        "access": "lynguine.access",
+        "config": "lynguine.config",
+        "log": "lynguine.log",
+        "security": "lynguine.security",
+        "util": "lynguine.util",
+        "context": "lynguine.config.context",
+        "interface": "lynguine.config.interface",
+        "io": "lynguine.access.io",
+        "files": "lynguine.util.files",
+        "html": "lynguine.util.html",
+        "misc": "lynguine.util.misc",
+        "talk": "lynguine.util.talk",
+        "tex": "lynguine.util.tex",
+        "yaml": "lynguine.util.yaml",
+    },
+)

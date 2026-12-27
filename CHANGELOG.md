@@ -9,6 +9,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`import lynguine` loads submodules on first use** ([CIP-0041](cip/cip0041.md)).
+  Importing `lynguine.config.interface` no longer loads pandas. Public names
+  are unchanged, but import errors in a submodule now appear when it is first
+  used, and code that needs pandas must import it.
 - **Python >= 3.12 and python-liquid 3** ([CIP-0022](cip/cip0022.md)).
   ``pip install lynguine`` refuses Python 3.11. Liquid filters use
   ``FilterContext``; templates parse with ``Environment.parse`` and render
