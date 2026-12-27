@@ -47,11 +47,14 @@ def _get_google_sheets_config(details):
     
     This function retrieves Google Sheets credentials securely, falling back
     to the legacy context-based approach if secure credentials are not available.
+    A request that is refused, or over the rate limit, does not fall back.
     
     :param details: The details dictionary that may contain credential references
     :type details: dict
     :return: Configuration dictionary for gspread_pandas
     :rtype: dict
+    :raises AccessDeniedError: If access to the credential is refused
+    :raises RateLimitError: If there are too many requests for the credential
     :raises ValueError: If credentials cannot be retrieved
     """
     gconfig = {}
@@ -80,7 +83,7 @@ def _get_google_sheets_config(details):
                     access_controller.authorize_access(credential_key=credential_key, operation=_facade().AccessLevel.READ, context='google_sheets_read')
                 except (_facade().AccessDeniedError, _facade().RateLimitError):
                     _facade().log.error(f'Access denied for Google Sheets credential {_facade().redact_credential_identifier(credential_key)}')
-                    raise ValueError('Failed to authorize credential access')
+                    raise
                 # Get credential from manager
                 credential_manager = _facade().get_credential_manager()
                 try:
@@ -101,6 +104,9 @@ def _get_google_sheets_config(details):
                     _facade().log.warning(f"Credential '{safe_credential_key}' not found in secure storage, falling back to context-based credentials")
                 except _facade().CredentialValidationError as e:
                     _facade().log.warning(f'Credential validation failed: {e}, falling back to context-based credentials')
+        except (_facade().AccessDeniedError, _facade().RateLimitError):
+            # A refusal must not fall back to other credentials.
+            raise
         except Exception as e:
             _facade().log.warning(f'Error using secure credential management: {e}, falling back to context-based credentials')
     # Fallback to legacy context-based approach

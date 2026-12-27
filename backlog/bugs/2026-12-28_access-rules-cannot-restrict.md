@@ -54,5 +54,5 @@ a request that no rule grants is refused, unless `default_access_level` has been
 guide's example is corrected, and a test runs it from the guide. Two other examples that
 used names that do not exist are corrected too.
 
-Rules apply only where code calls `authorize_access`. For Google Sheets a refusal does not
-yet stop the read: see `2026-12-28_gsheet-refusal-falls-back`.
+Rules apply only where code calls `authorize_access`. For Google Sheets a refusal did not
+stop the read. That is fixed in `2026-12-28_gsheet-refusal-falls-back`.

@@ -1,7 +1,7 @@
 ---
 id: "2026-12-28_gsheet-refusal-falls-back"
 title: "A refused Google Sheets credential falls back to one in the configuration"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-28"
 last_updated: "2026-12-28"
@@ -32,10 +32,10 @@ This matters more now that access rules can refuse a request.
 
 ## Acceptance Criteria
 
-- [ ] A refused request stops, whatever is in the configuration
-- [ ] The error says that access was refused
-- [ ] Decide whether going over the rate limit should stop too, or still fall back
-- [ ] A test covers a refusal with plain-text credentials in the configuration
+- [x] A refused request stops, whatever is in the configuration
+- [x] The error says that access was refused
+- [x] Decide whether going over the rate limit should stop too, or still fall back
+- [x] A test covers a refusal with plain-text credentials in the configuration
 
 ## Implementation Notes
 
@@ -52,3 +52,7 @@ credentials" message for both cases, so it will change.
 ### 2026-12-28
 
 Found while fixing the access rules. Not fixed.
+
+Fixed later the same day. A refused request now raises `AccessDeniedError`, and one over the
+rate limit raises `RateLimitError`, as they already do for IO plugins. A credential that is
+missing or not valid still falls back to the configuration.
