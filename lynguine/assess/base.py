@@ -232,7 +232,7 @@ class DataObject:
         self.loc = self._LocAccessor(self)
         self._mapping_cache = {}
         self.declared_dtypes = {}
-        _facade().log.debug(f'lynguine.assess.data.DataObject initialiser called.')
+        _facade().log.debug('lynguine.assess.data.DataObject initialiser called.')
 
     def _invalidate_mapping_cache(self):
         """Clear the per-index mapping memo (CIP-0016). Not a second data store."""
@@ -432,14 +432,14 @@ class DataObject:
         """
         if column == '_':
             self._column = '_'
-            _facade().log.warning(f'Set column to "_".')
+            _facade().log.warning('Set column to "_".')
             return
         if column is None:
             if len(self.columns) == 0:
                 self._column = None
                 _facade().log.warning(f'Set column to "{self._column}".')
                 return
-            errmsg = f'Was asked to set column to None.'
+            errmsg = 'Was asked to set column to None.'
             _facade().log.warning(errmsg)
             raise KeyError(errmsg)
             # Note column is not being set here.
@@ -632,7 +632,7 @@ class DataObject:
         :raise KeyError: If the column is not in the DataFrame.
         """
         if column is None:
-            _facade().log.warning(f'No column selected for selector, setting to "None".')
+            _facade().log.warning('No column selected for selector, setting to "None".')
             self._selector = None
         elif column in self.columns:
             if self.isseries(column):
@@ -657,7 +657,7 @@ class DataObject:
         :return: The subindex that is the focus for the DataFrame.
         """
         if self._subindex is None:
-            _facade().log.debug(f'Subindex is None. Attempt to extract subindex from last row.')
+            _facade().log.debug('Subindex is None. Attempt to extract subindex from last row.')
             if self.get_subindices()[-1] is not None:
                 self._subindex = self.get_subindices()[-1]
                 _facade().log.debug(f'Subindex set to "{self._subindex}".')
@@ -719,7 +719,7 @@ class DataObject:
                 _facade().log.error(errmsg)
                 raise KeyError(errmsg)
             if self.get_subindex() is None:
-                _facade().log.debug(f'Subindex not set, will default to last row.')
+                _facade().log.debug('Subindex not set, will default to last row.')
                 selection = val
             else:
                 selection = val[self.at[index, self._selector] == self._subindex]
@@ -1926,7 +1926,7 @@ class DataObject:
             data = self.to_pandas().multiply(other.to_pandas())
         else:
             data = self.to_pandas().multiply(other)
-        return self.__class__(data=self.to_pandas().multiply(other.to_pandas()), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self.__class__(data=data, colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def equals(self, other):
         other = self.convert(other)

@@ -1,7 +1,6 @@
 import pytest
 from lynguine.assess.compute import Compute  # Adjust the import as necessary
 from lynguine.assess.data import CustomDataFrame
-from unittest.mock import MagicMock
 
 @pytest.fixture
 def mock_interface(mocker):
@@ -58,10 +57,7 @@ def test_compute_creation(mocker, mock_interface):
     # Patch Compute.__init__ to avoid initialization side effects
     mocker.patch('lynguine.assess.compute.Compute.__init__', return_value=None)
 
-    # Create a CustomDataFrame object to pass as the 'data' argument
-    mock_data = CustomDataFrame([{"cat": "dog"}], colspecs="input")
-    
-    # Call the method under test with the required 'data' argument
+    # Call the method under test
     result = Compute(interface=mock_interface)
 
     # Check that a Compute instance is returned

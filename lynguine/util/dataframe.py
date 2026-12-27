@@ -261,7 +261,7 @@ def convert_year_iso(df, column="year", month=1, day=1):
                 year = int(field)  # Try it as string year
                 log.debug(f'Returning "{type_field}" from form "{field}"')
                 dt = datetime.datetime(year=year, month=month, day=day)
-            except TypeError as e:
+            except TypeError:
                 log.debug(f'Returning "{type_field}" from form "{field}"')
                 dt = datetime.datetime.strptime(
                     field, "%Y-%m-%d"

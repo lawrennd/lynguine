@@ -1,10 +1,5 @@
-from nose.tools import eq_, ok_, raises
 
 import yaml
-import os
-import re
-import sys
-import filecmp
 import unittest
 
 

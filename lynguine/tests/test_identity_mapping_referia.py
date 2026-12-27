@@ -74,7 +74,7 @@ def test_identity_mapping_override_with_vstack():
         
         # This SHOULD raise ValueError because lynguine is strict
         with pytest.raises(ValueError, match="Column.*already exists in the name-column map"):
-            data = lynguine.assess.data.CustomDataFrame.from_flow(interface)
+            lynguine.assess.data.CustomDataFrame.from_flow(interface)
         
     finally:
         # Restore original __init__

@@ -119,19 +119,15 @@ markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
 ]
 
-# Minimal Ruff baseline (backlog: 2026-10-11_introduce-ruff-minimal-lint).
-# Stage 1 installs the tool and wires CI without a mass cleanup.
-# Baseline on lynguine/ (~2026-10-11): hundreds of E/F findings if enabled,
-# ~75 files would be reformatted; enable rules/format gates in follow-ups.
+# CIP-0042 step 1: correctness rules, on the package and its tests.
 [tool.ruff]
 target-version = "py312"
 line-length = 88
 src = ["lynguine"]
 
 [tool.ruff.lint]
-# Stage 2a correctness gate: syntax errors, undefined/unbound names, and bare excepts.
-# Broader E/F cleanup (F401, F541, F811, F841) follows in Stage 2b.
-select = ["E9", "F821", "F822", "F823", "E722"]
+# Syntax errors, all Pyflakes rules, and bare excepts.
+select = ["E9", "E722", "F"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -381,7 +381,6 @@ class TestAutoStart:
     
     def test_client_auto_start_enabled(self):
         """Test that client can auto-start server"""
-        import time
         
         # Use a different port to avoid conflicts
         test_port = TEST_PORT + 20
@@ -416,7 +415,6 @@ class TestAutoStart:
     
     def test_auto_start_with_read_data(self):
         """Test that auto-start works when first operation is read_data"""
-        import time
         
         test_port = TEST_PORT + 21
         test_url = f'http://127.0.0.1:{test_port}'
@@ -811,7 +809,7 @@ class TestPerformance:
         
         # Single request timing
         start = time.time()
-        df = client.read_data(
+        client.read_data(
             interface_file=test_config_file.name,
             directory=str(test_config_file.parent)
         )

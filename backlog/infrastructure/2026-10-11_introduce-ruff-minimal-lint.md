@@ -1,12 +1,12 @@
 ---
 id: "2026-10-11_introduce-ruff-minimal-lint"
 title: "Introduce Ruff with a minimal lint/format config"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2026-10-11"
-last_updated: "2026-12-22"
+last_updated: "2026-12-27"
 category: "infrastructure"
-related_cips: []
+related_cips: ["0042"]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -100,3 +100,9 @@ Follow-ups: enable a narrow rule set and get it green; then add a format CI gate
 ### 2026-12-22 (stage 2a)
 
 Fixed all 36 `F821` undefined-name defects and narrowed all 4 `E722` bare `except:` clauses across `lynguine/`. Enabled `select = ["E9", "F821", "F822", "F823", "E722"]` in `pyproject.toml` so CI gates syntax errors, undefined/unbound names, and bare excepts on every PR. Remaining follow-up (stage 2b): clean up `F401`/`F541`/`F811`/`F841` and evaluate `ruff format --check`.
+
+### 2026-12-27 (stage 2b)
+
+Completed through CIP-0042 step 1. CI now runs all the Pyflakes rules (`F`), with `E9` and
+`E722`, on the package and its tests. The `ruff format --check` criterion above is not met
+here. It is step 8 of CIP-0042.

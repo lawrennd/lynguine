@@ -1,7 +1,5 @@
-import pytest
 import os
 import tempfile
-from unittest.mock import mock_open, patch
 from lynguine.util.html import write_to_file, md_write_to_file, get_reference
 
 def test_write_to_file_basic():

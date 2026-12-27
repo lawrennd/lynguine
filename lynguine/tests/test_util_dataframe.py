@@ -11,8 +11,6 @@ from lynguine.util.dataframe import (
 )
 
 
-import pytest
-import pandas as pd
 
 def test_reorder_dataframe_basic():
     df = pd.DataFrame({
@@ -121,7 +119,6 @@ def test_sorting():
 # Testing recent
 def test_recent():
     df = pd.DataFrame({"year": [2000, 2020]})
-    current_year = datetime.now().year
     df_recent = recent(df, since_year=2019)
     assert df_recent.tolist() == [False, True]
 

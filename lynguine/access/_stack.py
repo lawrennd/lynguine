@@ -351,8 +351,6 @@ def read_series(details):
     unique_index = df.index.unique()
     newdf = _facade().pd.DataFrame(index=unique_index, columns=[details['index']] + list(df.columns), dtype='object')
     for ind in unique_index:
-        # Compute how many times the index should be repeated.
-        ind_length = len(df.loc[ind].index)
         _facade().set_value_with_coercion(newdf, ind, details['index'], ind)
         for col in df.columns:
             if isinstance(df.loc[ind, col], _facade().pd.Series):

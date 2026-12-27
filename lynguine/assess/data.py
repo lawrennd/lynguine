@@ -498,7 +498,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
             if typ is not None and typ in self._data_object._d:
                 if typ in self._data_object.types["parameters"]:
                     raise KeyError(
-                        f"Cannot modify individual elements in 'parameters' type data."
+                        "Cannot modify individual elements in 'parameters' type data."
                     )
                 data = self._data_object._d[typ]
                 if isinstance(data, pd.Series):
@@ -537,7 +537,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                 if typ in self._data_object.types["parameters"]:
                     if isinstance(data, pd.Series) and col_label in data.index:
                         raise KeyError(
-                            f"Cannot modify individual elements in 'parameters' type data."
+                            "Cannot modify individual elements in 'parameters' type data."
                         )
                     continue
                 if (
@@ -899,7 +899,6 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     data = data[[c for c in data.columns if c in wanted]]
             if self._is_singleton_store(typ):
                 if df1 is None:
-                    ind = data.index.name if data.index.name is not None else 0
                     df1 = pd.DataFrame(index=self.index)
                 df1 = df1.assign(**_parameter_assign_kwargs(df1, data))
             else:
@@ -1006,7 +1005,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
             raise ValueError(errmsg)
 
         if not isinstance(interface["index"], str):
-            errmsg = f'"index" should be a string in interface.'
+            errmsg = '"index" should be a string in interface.'
             log.error(errmsg)
             raise ValueError(errmsg)
 
@@ -1034,7 +1033,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     df = pd.concat([df, missing_df], axis=1)
             if strict_columns:
                 if "columns" not in interface:
-                    errmsg = f"You can't have strict_columns set to True and not list the columns in the interface structure."
+                    errmsg = "You can't have strict_columns set to True and not list the columns in the interface structure."
                     log.error(errmsg)
                     raise ValueError(errmsg)
                 

@@ -572,7 +572,7 @@ def finalize_data(
                         )
 
                 else:
-                    errmsg = f"Compute object in interface file is missing field key."
+                    errmsg = "Compute object in interface file is missing field key."
                     log.error(errmsg)
                     raise ValueError(errmsg)
 

@@ -4,7 +4,6 @@ import pandas as pd
 
 from pylatexenc.latexencode import unicode_to_latex
 
-from mimesis import Person
 from mimesis.locales import Locale
 from mimesis.keys import romanize
 
@@ -320,7 +319,6 @@ def author_editor():
 def row():
     familyName = person.surname()
     givenName = person.name(gender=mi.enums.Gender.FEMALE)
-    date_time = datetime.datetime()
     name = familyName + "_" + givenName
     for repl in ["'", " "]:
         name = name.replace(repl, "-")
@@ -332,7 +330,6 @@ def row():
         "email": person.email(),
         "city": addess.city(),
         "state": addess.state(),
-        # "date_time": date_time,
         "tagline": text.text(quantity=3),
         "randomdata": random.randint(1000, 2000),
         "content": text.text(quantity=30),
@@ -409,7 +406,6 @@ def bibliography_entry():
     else:
         num_editors = 0
 
-    person = Person()
     # Create the authors
     authors = []
     for i in range(num_authors):
@@ -674,46 +670,6 @@ def to_bibtex(entry, translate_unicode=True):
         converted[key] = str(converted[key])
 
     return converted
-
-
-def row_allocation_additional_scores_series(num_ruows):
-    given_name = person.first_name()
-    family_name = person.surname()
-    date1 = datetime.datetime()
-    date2 = datetime.datetime()
-    if date1 > date2:
-        updated = date1
-        timestamp = date2
-    else:
-        updated = date2
-        timestamp = date1
-    allocation = {
-        "family": family_name,
-        "given": given_name,
-        "timestamp": timestamp,
-        "updated": updated,
-    }
-    allocation["index"] = allocation["family"] + "_" + allocation["given"]
-    additional = {
-        "index": allocation["index"],
-        "address": addess.address(),
-        "email": person.email(),
-        "city": addess.city(),
-        "state": addess.state(),
-    }
-    scores = {
-        "index": allocation["index"],
-        "tagline": text.text(quantity=3),
-        "randomdata": random.randint(1000, 2000),
-        "content": text.text(quantity=30),
-    }
-
-    series = {
-        "index": allocation["index"],
-        "tagline": text.text(quantity=3),
-        "randomdata": random.randint(1000, 2000),
-        "content": text.text(quantity=30),
-    }
 
 
 def DataFrame(num_rows):

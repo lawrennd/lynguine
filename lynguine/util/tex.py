@@ -68,7 +68,6 @@ def substitute_inputs(filename, directories=None):
         full_filename = os.path.join(directory, filename)
         if os.path.exists(full_filename):
             tex_file_handle = open(full_filename, "r")
-            dirname = directory
             break
     if not tex_file_handle:
         return None

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from lynguine.access.io import read_directory, read_yaml_directory, read_files
+from lynguine.access.io import read_yaml_directory
 from lynguine.access.io import explode_from_spec
 
 

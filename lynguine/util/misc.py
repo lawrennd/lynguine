@@ -79,7 +79,7 @@ def extract_full_filename(details : dict) -> str:
 
     if "directory" not in details or details["directory"] is None:
         if "filename" not in details or details["filename"] is None:
-            errmsg = f"No filename provided in details."
+            errmsg = "No filename provided in details."
             log.error(errmsg)
             raise ValueError(errmsg)
         return confine_configured_path(details["filename"], details)

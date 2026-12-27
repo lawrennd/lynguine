@@ -73,9 +73,6 @@ def get_svn_version(filename : str, full_path : str) -> str:
         svn_ver = []
     return svn_ver
 
-import subprocess
-import os
-
 def get_git_version(filename: str, full_path: str, git_path: str) -> str:
     """
     Get the latest Git version (commit hash) of a file.

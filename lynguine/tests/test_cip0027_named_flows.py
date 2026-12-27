@@ -1,6 +1,5 @@
 """CIP-0027 named flow registry."""
 
-import os
 
 import pytest
 

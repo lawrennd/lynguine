@@ -1,7 +1,6 @@
 """``CustomDataFrame.empty`` must not materialise the joined frame."""
 
 import pandas as pd
-import pytest
 
 from lynguine.assess.data import CustomDataFrame
 

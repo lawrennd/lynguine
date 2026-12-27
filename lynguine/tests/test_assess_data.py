@@ -438,7 +438,7 @@ def test_dtypes_with_no_subframes():
 # Edge Cases and Error Handling
 def test_invalid_data_creation():
     with pytest.raises(ValueError):
-        df = lynguine.assess.data.CustomDataFrame({'A': [1, 2], 'B': [3, 4, 5]})
+        lynguine.assess.data.CustomDataFrame({'A': [1, 2], 'B': [3, 4, 5]})
 
 
 # Test ismutable method
@@ -588,7 +588,7 @@ def test_drop_duplicates():
 @pytest.mark.slow
 def test_large_dataframe_performance():
     large_df = lynguine.assess.data.CustomDataFrame({'A': range(1000000)})
-    result = large_df.sum()
+    large_df.sum()
     # Include some form of performance assertion or benchmarking here
 
 # Compatibility with Pandas
@@ -770,7 +770,7 @@ def test_viewer_to_value_list_of_dicts(custom_dataframe):
 def test_viewer_to_value_empty(custom_dataframe):
     viewer = {}
     with pytest.raises(KeyError):
-        value = custom_dataframe.viewer_to_value(viewer)
+        custom_dataframe.viewer_to_value(viewer)
 
 # Test view_to_value with a simple dict
 def test_view_to_value_dict(custom_dataframe):
@@ -1014,8 +1014,6 @@ def test_apply_respects_colspecs(sample_df):
 
             
 import pytest
-import pandas as pd
-import numpy as np
 from lynguine.assess.data import CustomDataFrame
 
 def test_augment_with_df():

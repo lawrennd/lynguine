@@ -3,7 +3,7 @@ import yaml
 import pytest
 import tempfile
 from io import StringIO
-from lynguine.config.interface import Interface, _HConfig
+from lynguine.config.interface import Interface
 from unittest.mock import patch, MagicMock, PropertyMock
 
 # Test data for additional test cases
