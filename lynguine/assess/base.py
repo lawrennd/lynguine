@@ -1166,12 +1166,12 @@ class DataObject:
         return frozenset((item for key in cls.types for item in cls.types[key]))
 
     @classmethod
-    def from_pandas(cls, df: pd.DataFrame, colspecs: dict) -> 'DataObject':
+    def from_pandas(cls, df: pd.DataFrame, colspecs: dict | str | None = None) -> 'DataObject':
         """
         Create a CustomDataFrame from a pandas DataFrame.
 
         :param df: DataFrame to create from.
-        :param colspecs: dictionary of the column specifications.
+        :param colspecs: The column specifications, or None for the constructor's default.
         :return: A CustomDataFrame object.
         """
         return cls(df, colspecs)
@@ -1956,7 +1956,7 @@ class DataObject:
 
     def dot(self, other):
         other = self.convert(other)
-        return self.__class__(self.dot(self.to_pandas(), other.to_pandas()), colspecs='cache')
+        return self.__class__(self.to_pandas().dot(other.to_pandas()), colspecs='cache')
 
     def isna(self):
         return self.__class__(data=self.to_pandas().isna(), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())

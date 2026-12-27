@@ -1,7 +1,7 @@
 ---
 id: "2026-12-27_from-dict-and-dot-always-fail"
 title: "CustomDataFrame.from_dict and dot fail on every call"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2026-12-27"
 last_updated: "2026-12-27"
@@ -30,9 +30,9 @@ were reproduced on a `CustomDataFrame`:
 
 ## Acceptance Criteria
 
-- [ ] `from_dict` returns a frame, with the same default `colspecs` as the constructor
-- [ ] `dot` and `@` return the same values as pandas
-- [ ] Each has a test that fails before the fix
+- [x] `from_dict` returns a frame, with the same default `colspecs` as the constructor
+- [x] `dot` and `@` return the same values as pandas
+- [x] Each has a test that fails before the fix
 
 ## Related
 
@@ -44,3 +44,8 @@ were reproduced on a `CustomDataFrame`:
 ### 2026-12-27
 
 Task created from ty's findings, and both failures reproduced.
+
+### 2026-12-27 (fix)
+
+`from_pandas` now defaults `colspecs` to `None`, as the constructor does, and `dot` calls
+the pandas method. The four new tests failed before the change and pass after it.
