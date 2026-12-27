@@ -257,12 +257,6 @@ class DataObject:
         def __init__(self, data):
             super().__init__(data=data)
 
-    def get_subindex(self):
-        raise NotImplementedError('This is a base class')
-
-    def set_subindex(self, val):
-        raise NotImplementedError('This is a base class')
-
     def get_subseries(self) -> pd.DataFrame:
         """
         Get the subseries that is the focus for the DataFrame.
@@ -508,18 +502,6 @@ class DataObject:
             return False
         else:
             return True
-
-    def isseries(self, column):
-        """
-        Is a given column a series column?
-
-        :param column: The column to check.
-        :return: True if the column is a series column, False otherwise.
-        """
-        if self._col_source(column) in self.types['series']:
-            return True
-        else:
-            return False
 
     @property
     def autocache(self):
