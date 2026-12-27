@@ -4,9 +4,10 @@ title: "CIP-0042: Clear the remaining Pyflakes findings and turn on all F rules"
 status: "Completed"
 priority: "Medium"
 created: "2026-12-27"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [181]
 owner: "Neil D. Lawrence"
 dependencies:
 - "2026-12-27_cip0042-unused-imports"
@@ -57,3 +58,7 @@ After the package's unused imports were cleared, 246 findings remained: 99 `F811
 
 All findings cleared and `F` selected. lynguine: 2,065 passed, 2 skipped. referia against
 this branch: 2,335 passed, no failures.
+
+### 2026-12-28 (CI)
+
+PR 181 passes CI and is merged.

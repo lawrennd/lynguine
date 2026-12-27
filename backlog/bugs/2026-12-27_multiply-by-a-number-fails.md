@@ -4,9 +4,10 @@ title: "Multiplying a CustomDataFrame by a number fails"
 status: "Completed"
 priority: "Medium"
 created: "2026-12-27"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [181]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -39,3 +40,7 @@ unused (`F841`).
 ### 2026-12-27
 
 `multiply` now returns `data`. The new test failed before the change and passes after it.
+
+### 2026-12-28 (CI)
+
+PR 181 passes CI and is merged.

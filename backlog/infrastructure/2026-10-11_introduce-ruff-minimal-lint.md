@@ -4,9 +4,10 @@ title: "Introduce Ruff with a minimal lint/format config"
 status: "Completed"
 priority: "Medium"
 created: "2026-10-11"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [181]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -106,3 +107,7 @@ Fixed all 36 `F821` undefined-name defects and narrowed all 4 `E722` bare `excep
 Completed through CIP-0042 step 1. CI now runs all the Pyflakes rules (`F`), with `E9` and
 `E722`, on the package and its tests. The `ruff format --check` criterion above is not met
 here. It is step 8 of CIP-0042.
+
+### 2026-12-28 (CI)
+
+PR 181 passes CI and is merged.
