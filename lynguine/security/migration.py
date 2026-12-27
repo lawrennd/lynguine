@@ -8,19 +8,15 @@ to the new secure credential management system.
 import os
 import yaml
 import json
-import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 from pathlib import Path
 import shutil
 from datetime import datetime
 
 from .credentials import (
     get_credential_manager,
-    EnvironmentCredentialProvider,
-    EncryptedFileCredentialProvider,
     CredentialError,
-    CredentialManager,
-    CRYPTO_AVAILABLE
+    CredentialManager
 )
 from .secure_logging import get_secure_logger
 

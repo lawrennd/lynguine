@@ -3,13 +3,7 @@
 # Text utilities
 
 import os
-import sys
 import re
-import shutil
-import time
-import string
-import glob
-import datetime
 import subprocess
 
 def get_cvs_version(filename : str, full_path : str) -> str:

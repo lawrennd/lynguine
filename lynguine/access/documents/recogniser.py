@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .model import Document, TextLayer
+from .model import Document
 from .strategy import ensure_builtin_strategies, list_strategies
 
 _PARTICIPANT = re.compile(r"^\s*Participant\s+\d{3,}\s*$", re.I | re.M)

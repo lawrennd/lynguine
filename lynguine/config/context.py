@@ -2,7 +2,6 @@
 import os
 import yaml
 import re
-from itertools import chain
 
 # Import secure credential management
 try:

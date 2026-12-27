@@ -2,7 +2,7 @@
 
 import stringcase
 import tokenize
-from tokenize import NUMBER, STRING, NAME, OP, COMMENT
+from tokenize import NAME
 
 def handle_token(typ, token, srowcols, erowcols, line):
     (srow, scol) = srowcols

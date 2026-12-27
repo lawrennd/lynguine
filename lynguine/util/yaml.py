@@ -1,6 +1,5 @@
 from ..config.interface import Interface
 
-import re
 from ..access import io
 
 

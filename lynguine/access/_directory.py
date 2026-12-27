@@ -4,31 +4,11 @@ Public names are re-exported from ``lynguine.access.io``.
 """
 from __future__ import annotations
 
-import codecs
-import difflib
-import os
-import errno
-import glob
-import gzip
-import fnmatch
-import functools
-from contextlib import contextmanager
-from datetime import datetime
 
-import sys
-import re
-import tempfile
 
-import yaml
-import json
 
-import numpy as np
-import pandas as pd
 
-import frontmatter
-import pypandoc
 
-import bibtexparser as bp
 
 
 from ._yaml_markdown import (
@@ -44,8 +24,6 @@ from ._bibtex_tex import (
     read_bibtex_file,
     read_file,
     read_docx_file,
-    write_bibtex_file,
-    write_docx_file,
 )
 
 

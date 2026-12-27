@@ -7,6 +7,7 @@ created: "2026-12-27"
 last_updated: "2026-12-27"
 category: "infrastructure"
 related_cips: ["0042", "0017"]
+github_prs: [179]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -57,3 +58,7 @@ unused imports are a separate part of step 1.
 
 Removed all five. The compiled methods of every class in both modules are the same before
 and after.
+
+### 2026-12-27 (CI)
+
+PR 179 passes CI and is merged.

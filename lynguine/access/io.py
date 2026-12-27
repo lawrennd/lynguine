@@ -12,45 +12,41 @@ passed in raw from HTTP or interface YAML. CodeQL ``py/path-injection``
 on those ``open()`` sites is a trusted-caller primitive, not a missing
 jail (CIP-000D cluster A).
 """
-import codecs
-import difflib
+# Imports marked ``noqa: F401`` look unused here, but the modules split from this one
+# (``_tabular``, ``_yaml_markdown`` and so on) reach them through ``_facade()``, and
+# tests patch some of them on this module. Removing one breaks those modules (CIP-0042).
 import os
 import errno
-import glob
-import gzip
-import fnmatch
-import functools
-from contextlib import contextmanager
+import glob  # noqa: F401
+import gzip  # noqa: F401
+import fnmatch  # noqa: F401
+import functools  # noqa: F401
 from datetime import datetime
 
 
-import sys
-import re
-import tempfile
+import re  # noqa: F401
 
-import yaml
-import json
+import yaml  # noqa: F401
+import json  # noqa: F401
 
-import numpy as np
+import numpy as np  # noqa: F401
 import pandas as pd
 
-import frontmatter
-import pypandoc
+import frontmatter  # noqa: F401
+import pypandoc  # noqa: F401
 
-import bibtexparser as bp
+import bibtexparser as bp  # noqa: F401
 
 from ..util.misc import (
     extract_full_filename,
-    extract_root_directory,
+    extract_root_directory,  # noqa: F401
     extract_file_type,
-    get_path_env,
-    remove_nan,
-    reorder_dictionary,
-    prompt_stdin,
-    sub_path_environment,
+    remove_nan,  # noqa: F401
+    reorder_dictionary,  # noqa: F401
+    sub_path_environment,  # noqa: F401
 )
 from .paths import confine_configured_path
-from .yaml_load import safe_load as safe_load_yaml
+from .yaml_load import safe_load as safe_load_yaml  # noqa: F401
 
 
 # CIP-0030 facade re-exports
@@ -253,10 +249,10 @@ from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
 )
 from ..config.context import Context
 from ..util.dataframe import (
-    is_missing_store_value,
-    reorder_dataframe,
+    is_missing_store_value,  # noqa: F401
+    reorder_dataframe,  # noqa: F401
     set_value_with_coercion,
-    to_store_dtypes,
+    to_store_dtypes,  # noqa: F401
 )
 from ..log import Logger
 
@@ -264,7 +260,7 @@ from ..config.interface import Interface
 
 GSPREAD_AVAILABLE = True
 try:
-    import gspread_pandas as gspd
+    import gspread_pandas as gspd  # noqa: F401
 except ImportError:
     GSPREAD_AVAILABLE = False
 
@@ -277,17 +273,17 @@ GSHEETS_EXTRA_MESSAGE = (
 # Import secure credential management
 try:
     from ..security.credentials import (
-        get_credential_manager,
-        CredentialNotFoundError,
-        CredentialValidationError
+        get_credential_manager,  # noqa: F401
+        CredentialNotFoundError,  # noqa: F401
+        CredentialValidationError  # noqa: F401
     )
     from ..security.access_control import (
-        get_access_controller,
-        AccessLevel,
-        AccessDeniedError,
-        RateLimitError
+        get_access_controller,  # noqa: F401
+        AccessLevel,  # noqa: F401
+        AccessDeniedError,  # noqa: F401
+        RateLimitError  # noqa: F401
     )
-    from ..security.secure_logging import redact_credential_identifier
+    from ..security.secure_logging import redact_credential_identifier  # noqa: F401
     SECURE_CREDENTIALS_AVAILABLE = True
 except ImportError:
     SECURE_CREDENTIALS_AVAILABLE = False
