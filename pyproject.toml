@@ -127,7 +127,14 @@ src = ["lynguine"]
 
 [tool.ruff.lint]
 # Syntax errors, all Pyflakes rules, and bare excepts.
-select = ["E9", "E722", "F"]
+select = ["E9", "E722", "F", "ANN"]
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true
+
+[tool.ruff.lint.per-file-ignores]
+# CIP-0042 step 3: full annotations in security/, and not yet elsewhere.
+"!lynguine/security/**" = ["ANN"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -162,10 +169,6 @@ include = [
     "lynguine/config/interface.py",
     "lynguine/convert.py",
     "lynguine/ndlconvert.py",
-    "lynguine/security/access_control.py",
-    "lynguine/security/credentials.py",
-    "lynguine/security/migration.py",
-    "lynguine/security/secure_logging.py",
     "lynguine/session_manager.py",
     "lynguine/util/fake.py",
     "lynguine/util/files.py",

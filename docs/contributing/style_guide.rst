@@ -18,6 +18,8 @@ Current rules:
 - Line length: 88 characters
 - CI checks for syntax errors (``E9``), all Pyflakes rules (``F``) and bare excepts (``E722``),
   in the package and its tests
+- Every function in ``lynguine/security`` must have full type annotations (``ANN``). Other
+  folders follow as CIP-0042 reaches them
 - An import that looks unused but is needed is marked ``# noqa: F401``. ``access/io.py`` has
   several, because other modules reach them through it
 - Format settings prefer double quotes; ``ruff format --check`` is not yet a CI gate
