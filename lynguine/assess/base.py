@@ -1926,7 +1926,7 @@ class DataObject:
             data = self.to_pandas().multiply(other.to_pandas())
         else:
             data = self.to_pandas().multiply(other)
-        return self.__class__(data=self.to_pandas().multiply(other.to_pandas()), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self.__class__(data=data, colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def equals(self, other):
         other = self.convert(other)
