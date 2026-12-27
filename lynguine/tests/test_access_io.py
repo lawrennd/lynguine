@@ -648,7 +648,7 @@ def test_read_yaml_file(mocker):
 
 
 # test for write_yaml_file
-def test_write_yaml_file(mocker):
+def test_write_yaml_file_opens_and_dumps_once(mocker):
     mock_open = mocker.patch('builtins.open', mocker.mock_open())
     yaml_dump = mocker.patch('yaml.dump')
 

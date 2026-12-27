@@ -49,7 +49,7 @@ def test_extract_all_with_fields(mocker):
 
 
 # Test when the file does not exist and is not in the snippets path
-def test_extract_inputs_file_not_exist(mocker):
+def test_extract_inputs_file_not_exist_normalised_path(mocker):
     mocker.patch('os.path.exists', return_value=False)
     mocker.patch('os.path.join', side_effect=lambda a, b: os.path.normpath(f"{a}/{b}"))
 
@@ -57,22 +57,28 @@ def test_extract_inputs_file_not_exist(mocker):
     assert result == ['nonexistent.md']
 
 # Test when the file exists and has includes
-def test_extract_inputs_with_includes(mocker):
+def test_extract_inputs_lists_missing_includes(mocker):
     # Mocking os.path.exists to simulate file existence
     exists_side_effect = lambda filename: filename in ['sample_talk.md', 'include1.md']
     mocker.patch('os.path.exists', side_effect=exists_side_effect)
+    mocker.patch('os.path.isfile', side_effect=exists_side_effect)
+    mocker.patch('builtins.open', mocker.mock_open(read_data='data'))
 
     # Mocking os.path.join
     mocker.patch('os.path.join', side_effect=lambda a, b: os.path.normpath(f"{a}/{b}"))
 
-    # Mocking latex.extract_inputs to return include filenames
-    mocker.patch('lynguine.util.tex.extract_inputs', return_value=['include1.md', 'missing_include.md'])
+    # The talk includes two files, and include1.md includes a third
+    mocker.patch(
+        'lynguine.util.tex.extract_inputs',
+        side_effect=[['include1.md', 'missing_include.md'], ['nested_missing.md']],
+    )
 
     result = talk.extract_inputs('sample_talk.md')
     
-    # Checking if the function has recursively included files and skipped non-existent ones
+    # Checking if the function has recursively included files and still listed missing ones
     assert 'include1.md' in result
     assert 'missing_include.md' in result
+    assert 'nested_missing.md' in result  # Found by following include1.md
     assert 'sample_talk.md' not in result  # The original file should not be in the output
 
 # Test for special filename case
