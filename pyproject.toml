@@ -100,6 +100,8 @@ dev = [
     "pytest-mock>=3.14.0,<4",
     "deepdiff>=8.6.2,<9",
     "ruff>=0.17.0,<0.18",
+    # Minor releases may report new errors, so upgrade in a separate PR.
+    "ty>=1.5.0,<1.6",
 ]
 # docutils>=0.23.1 (security fixes) requires sphinx>=9.2, which requires Python>=3.13.
 docs = [
@@ -133,3 +135,52 @@ select = ["E9", "F821", "F822", "F823", "E722"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+# CIP-0042 step 2: type checks. New files are checked without changes here.
+[tool.ty.src]
+include = ["lynguine"]
+exclude = ["**/tests/**"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.analysis]
+# Optional packages that CI does not install. Checked if they are present.
+allowed-unresolved-imports = ["keyring", "tqdm"]
+
+# Files not yet clean. Remove entries; do not add them.
+[[tool.ty.overrides]]
+include = [
+    "lynguine/access/_stack.py",
+    "lynguine/access/_tabular.py",
+    "lynguine/access/documents/strategy.py",
+    "lynguine/access/io.py",
+    "lynguine/access/paths.py",
+    "lynguine/assess/base.py",
+    "lynguine/assess/compute.py",
+    "lynguine/assess/data.py",
+    "lynguine/assess/display.py",
+    "lynguine/assess/views.py",
+    "lynguine/client.py",
+    "lynguine/config/context.py",
+    "lynguine/config/interface.py",
+    "lynguine/convert.py",
+    "lynguine/ndlconvert.py",
+    "lynguine/security/access_control.py",
+    "lynguine/security/credentials.py",
+    "lynguine/security/migration.py",
+    "lynguine/security/secure_logging.py",
+    "lynguine/session_manager.py",
+    "lynguine/util/fake.py",
+    "lynguine/util/files.py",
+    "lynguine/util/misc.py",
+    "lynguine/util/redact.py",
+]
+
+[tool.ty.overrides.rules]
+all = "ignore"
+# Calls must still match the function, even in these files.
+missing-argument = "error"
+unknown-argument = "error"
+too-many-positional-arguments = "error"
+parameter-already-assigned = "error"

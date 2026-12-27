@@ -927,10 +927,11 @@ class DataObject:
         """
         return self.to_pandas().describe()
 
-    def to_pandas(self):
+    def to_pandas(self, columns=None):
         """
         Convert the custom DataFrame to a Pandas DataFrame.
 
+        :param columns: The columns to include, or None for all of them.
         :raise NotImplementedError: Indicates the method needs to be implemented in a subclass.
         """
         raise NotImplementedError('This is a base class')

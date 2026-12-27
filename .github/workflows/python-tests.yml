@@ -7,6 +7,25 @@ on:
     branches: [ main ]
 
 jobs:
+  types:
+    name: types
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v5
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        python-version: "3.12"
+    - name: Install dependencies
+      # ty reads the installed packages, including vongole.
+      run: |
+        uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
+    - name: Check types with ty
+      run: |
+        uv run ty check
+
   build:
     name: ${{ matrix.install }} (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

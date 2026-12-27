@@ -28,7 +28,7 @@ class PyMuPDFMissingError(ImportError):
 
 def _import_fitz():
     try:
-        import fitz  # type: ignore  # PyMuPDF
+        import fitz  # PyMuPDF
     except ImportError as exc:
         raise PyMuPDFMissingError(_PYMUPDF_INSTALL) from exc
     return fitz

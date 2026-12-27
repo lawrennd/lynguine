@@ -22,7 +22,7 @@ class PythonDocxMissingError(ImportError):
 
 def _import_docx():
     try:
-        from docx import Document as DocxDocument  # type: ignore
+        from docx import Document as DocxDocument
     except ImportError as exc:
         raise PythonDocxMissingError(_DOCX_INSTALL) from exc
     return DocxDocument
