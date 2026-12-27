@@ -634,9 +634,11 @@ class DataObject:
         if column is None:
             _facade().log.warning('No column selected for selector, setting to "None".')
             self._selector = None
+            self._invalidate_mapping_cache()
         elif column in self.columns:
             if self.isseries(column):
                 self._selector = column
+                self._invalidate_mapping_cache()
                 _facade().log.debug(f'Column "{column}" of CustomDataFrame selected for selection.')
                 if self.get_subindex() not in self[column]:
                     _facade().log.warning(f'Subindex "{self.get_subindex()}" not found in column "{column}", resetting to None.')
@@ -676,8 +678,10 @@ class DataObject:
         """
         if index is None:
             self._subindex = None  # Will select the last row.
+            self._invalidate_mapping_cache()
         elif index in self.get_subindices():
             self._subindex = index
+            self._invalidate_mapping_cache()
         else:
             raise KeyError('Invalid subindex set.')
 
