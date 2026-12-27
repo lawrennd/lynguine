@@ -9,6 +9,7 @@ import hashlib
 import logging
 import re
 import traceback
+from numbers import Number
 from typing import Any, Dict, List, Optional, Pattern
 import sys
 
@@ -66,7 +67,7 @@ SENSITIVE_PATTERNS = [
     (re.compile(r'["\']?refresh[_-]?token["\']?\s*[:=]\s*["\']?([a-zA-Z0-9_\-\.]{20,})["\']?', re.IGNORECASE), '***REFRESH_TOKEN***'),
     
     # Private keys
-    (re.compile(r'-----BEGIN [A-Z\s]+ PRIVATE KEY-----[\s\S]+?-----END [A-Z\s]+ PRIVATE KEY-----', re.MULTILINE), '***PRIVATE_KEY***'),
+    (re.compile(r'-----BEGIN (?:[A-Z\s]+ )?PRIVATE KEY-----[\s\S]+?-----END (?:[A-Z\s]+ )?PRIVATE KEY-----', re.MULTILINE), '***PRIVATE_KEY***'),
     (re.compile(r'["\']?private[_-]?key["\']?\s*[:=]\s*["\']?([a-zA-Z0-9+/=\n\r]{100,})["\']?', re.IGNORECASE), '***PRIVATE_KEY***'),
     
     # Connection strings
@@ -350,14 +351,8 @@ def secure_repr(obj: Any, max_len: int = 100) -> str:
     """
     try:
         if isinstance(obj, dict):
-            sanitized = sanitize_dict(obj)
-            repr_str = repr(sanitized)
-        elif isinstance(obj, str):
-            # Sanitize string directly
-            formatter = SanitizingFormatter()
-            repr_str = formatter.sanitize(repr(obj))
-        else:
-            repr_str = repr(obj)
+            obj = sanitize_dict(obj)
+        repr_str = SanitizingFormatter().sanitize(repr(obj))
         
         # Truncate if too long
         if len(repr_str) > max_len:
@@ -390,8 +385,11 @@ class SecureLogger:
         self.formatter = SanitizingFormatter()
     
     def _sanitize_args(self, *args) -> tuple:
-        """Sanitize log arguments."""
-        return tuple(self.formatter.sanitize(str(arg)) for arg in args)
+        """Sanitize log arguments. Numbers are kept, so that ``%d`` and ``%f`` work."""
+        return tuple(
+            arg if isinstance(arg, Number) else self.formatter.sanitize(str(arg))
+            for arg in args
+        )
     
     def debug(self, msg: str, *args, **kwargs):
         """Log debug message with sanitization."""
@@ -433,6 +431,9 @@ class SecureLogger:
         if exc_info[0] is not None:
             handler = SecureExceptionHandler()
             sanitized_tb = handler.format_exception(*exc_info)
+            if sanitized_args:
+                # The traceback is joined to the format string.
+                sanitized_tb = sanitized_tb.replace("%", "%%")
             # Log with the sanitized traceback
             self.logger.error(f"{sanitized_msg}\n{sanitized_tb}", *sanitized_args)
         else:
