@@ -60,3 +60,9 @@ def test_tally_text_uses_the_selected_entry_and_restores_the_subindex(frame):
     text = frame.tally_to_value({"display": "{year}: {score}", "which": "previous"})
     assert text.strip() == "2022: 10"
     assert frame.get_subindex() == MIDDLE
+
+
+def test_empty_tally_text_adds_no_blank_lines(frame):
+    frame.set_subindex(MIDDLE)
+    tally = {"begin": "", "display": "", "end": "", "which": "all"}
+    assert frame.tally_to_value(tally) == ""

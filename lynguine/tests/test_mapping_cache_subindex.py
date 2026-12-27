@@ -46,6 +46,14 @@ def test_mapping_follows_the_selector():
     assert cdf.mapping() == {"s": 2}
 
 
+def test_mapping_does_not_outlive_a_cleared_selector(frame):
+    frame.set_subindex("2024")
+    assert frame.mapping()["score"] == 30
+    frame.set_selector(None)
+    with pytest.raises(KeyError, match="Selector not set"):
+        frame.mapping()
+
+
 def test_tally_text_covers_every_entry(frame):
     text = frame.tally_to_value({"display": "{year}: {score}", "which": "all"})
     assert text.split() == ["2024:", "30", "2023:", "20"]
