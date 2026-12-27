@@ -1,7 +1,7 @@
 ---
 id: "2026-12-27_tally-which-options-fail"
 title: "Four of the tally "which" options always fail"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-27"
 last_updated: "2026-12-27"
@@ -28,8 +28,8 @@ tags:
 
 ## Acceptance Criteria
 
-- [ ] All eight options return the expected subindices
-- [ ] Each has a test, including the first and last positions, where `previous` and `next`
+- [x] All eight options return the expected subindices
+- [x] Each has a test, including the first and last positions, where `previous` and `next`
       run off the end
 
 ## Implementation Notes
@@ -47,3 +47,16 @@ the `IndexError` that the code expects. Both helpers also accept `reverse` and i
 ### 2026-12-27
 
 Found while clearing `F841`, and reproduced for all four options. Not fixed.
+
+Fixed later the same day. Tests for all eight options were written first. With only the typo
+corrected, `next` at the first entry returned the last one, as suspected. It now stays on
+the current entry, as `previous` does at the last.
+
+An existing test had hidden the typo by ignoring `AttributeError`. It no longer does.
+
+Two points are left as they were:
+
+- `reverse` is accepted and has no effect.
+- The option names assume the latest entry comes first. `set_subindex` assumes the latest
+  is last, and referia sorts ascending unless told otherwise. For a series in that order,
+  `previous` gives the entry after the current one in time.

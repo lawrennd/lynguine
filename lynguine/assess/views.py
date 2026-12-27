@@ -394,6 +394,16 @@ class ViewsMixin:
         """
         Return the series to be used for a tally.
 
+        The option names assume the series is sorted with the latest entry first. The
+        order is not checked. The ``which`` options are:
+
+        - ``pop`` and ``bottom``: the first and the last entry.
+        - ``previous`` and ``next``: the entry after or before the current one in that
+          order. If there is none, the current entry is used and a warning is logged.
+        - ``earlier`` and ``later``: every entry after or before the current one.
+        - ``others``: every entry but the current one.
+        - ``all``: every entry, as when ``which`` is not given.
+
         :param tally: The tally to create the text of.
         :type tally: dict
         :returns: The series to be used for a tally.
@@ -414,7 +424,10 @@ class ViewsMixin:
 
         def subind_val(ind, reverse=False):
             try:
-                return _facade().pd.Index([subindices[ind]], dtype=subindices.dtypegg)
+                # A negative position would count from the end instead of failing.
+                if ind < 0:
+                    raise IndexError(ind)
+                return _facade().pd.Index([subindices[ind]], dtype=subindices.dtype)
             except IndexError:
                 _facade().log.warning('Requested invalid index in Data.tally_series()')
                 return _facade().pd.Index([subindices[cur_loc]], dtype=subindices.dtype)
@@ -440,7 +453,7 @@ class ViewsMixin:
         elif tally['which'] == 'pop':
             return subind_val(0, reverse=reverse)
         elif tally['which'] == 'bottom':
-            return subind_val(-1, reverse=reverse)
+            return subind_val(len(subindices) - 1, reverse=reverse)
         elif tally['which'] == 'previous':
             return subind_val(cur_loc + 1, reverse=reverse)
         elif tally['which'] == 'next':

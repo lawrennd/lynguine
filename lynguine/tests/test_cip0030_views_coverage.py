@@ -162,16 +162,12 @@ def test_tally_helpers_cover_series_selection_and_errors(monkeypatch):
 
     cdf.set_subindex("A")
     for which in ("pop", "bottom", "previous", "next", "earlier", "later", "others"):
-        try:
-            cdf.tally_series({"which": which, "reverse": True})
-        except AttributeError:
-            pass
+        cdf.tally_series({"which": which, "reverse": True})
 
     class Subindices:
         def __init__(self, values):
             self._idx = _PANDAS_INDEX(values)
             self.dtype = self._idx.dtype
-            self.dtypegg = self._idx.dtype
 
         def __getitem__(self, item):
             return self._idx[item]
