@@ -172,7 +172,7 @@ def test_extract_abs_filename():
     ("TEXT", "TEXT"),
     ("tExt", "Text")
 ])
-def test_camel_capitalize(input, expected):
+def test_camel_capitalize_cases(input, expected):
     assert camel_capitalize(input) == expected
 
 # Testing remove_nan

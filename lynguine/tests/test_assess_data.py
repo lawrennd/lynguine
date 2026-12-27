@@ -459,7 +459,7 @@ def test_mutable():
     assert custom_df.mutable == True
 
 # Test isseries method
-def test_isseries():
+def test_isseries_by_colspecs_type():
     custom_df = create_test_dataframe(colspecs="output")
     assert custom_df.isseries("A") == False
     custom_df = create_test_dataframe(colspecs="series")
