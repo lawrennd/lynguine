@@ -41,6 +41,24 @@ Format check / apply (optional locally until gated in CI):
 Follow-up work will enable a narrow rule set (for example ``E4``/``E7``/``E9``/``F``)
 and then a format gate once the tree is clean enough.
 
+Type Checks with ty
+-------------------
+
+CI runs `ty <https://docs.astral.sh/ty/>`_ on the package. Check locally, with the same
+extras as CI:
+
+.. code-block:: bash
+
+   uv sync --extra documents --extra parquet --extra gsheets --extra server --group dev
+   uv run ty check
+
+Files that are not yet clean are listed under ``[[tool.ty.overrides]]`` in
+``pyproject.toml``. Remove files from that list as they are cleaned; do not add any. New
+files are checked automatically.
+
+If a line needs an exception, name the rule and give the reason:
+``# ty: ignore[rule-name]``.
+
 PEP 8 Compliance
 -----------------
 

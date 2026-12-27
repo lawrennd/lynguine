@@ -1863,7 +1863,8 @@ class Compute():
 
         filt = pd.Series(True, index=data.index)
         for filter in filters:
-            filter_prep = self.prep(filter)
+            # 2026-12-27_unfinished-filter-and-compute-views
+            filter_prep = self.prep(filter)  # ty: ignore[missing-argument]
             fargs = filter_prep["args"]
             newfilt = filter_prep["function"](data, **fargs)
             filt = (filt & newfilt)

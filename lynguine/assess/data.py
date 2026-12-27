@@ -1157,7 +1157,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
             if "field" in view:
                 value += self.get_value_column(view["field"])
             if "compute" in view:
-                value += self.compute_to_value(view["compute"], kwargs, local)
+                # 2026-12-27_unfinished-filter-and-compute-views
+                value += self.compute_to_value(view["compute"], kwargs, local)  # ty: ignore[too-many-positional-arguments]
             if "liquid" in view:
                 value += self.liquid_to_value(view["liquid"], kwargs, local)
             if "tally" in view:
