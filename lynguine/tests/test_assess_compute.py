@@ -4,7 +4,6 @@ from datetime import datetime
 from lynguine.assess.compute import Compute  # Adjust the import as necessary
 from lynguine.assess.data import CustomDataFrame
 from unittest.mock import MagicMock, patch
-import liquid as lq
 
 @pytest.fixture
 def mock_interface(mocker):
@@ -194,9 +193,6 @@ def test_gca_(compute_instance, mocker):
 
 # Test run method
 def test_run(compute_instance, mock_data, mocker):
-    # Create a mock interface with compute operations
-    mock_interface = {"compute": [{"function": "test_function", "args": {}}]}
-    
     # Create a function that returns 42
     test_func = lambda **kwargs: 42
     

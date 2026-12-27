@@ -13,22 +13,17 @@ import os
 import logging
 import pytest
 import tempfile
-import json
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import MagicMock
 
 from lynguine.security.credentials import (
-    CredentialProvider,
     EnvironmentCredentialProvider,
     EncryptedFileCredentialProvider,
     CredentialManager,
     CredentialCache,
     CredentialError,
     CredentialNotFoundError,
-    CredentialValidationError,
     CredentialEncryptionError,
-    get_credential_manager,
-    set_credential_manager,
     CRYPTO_AVAILABLE,
     _resolve_master_key,
     _create_default_manager,
@@ -45,13 +40,10 @@ from lynguine.security.access_control import (
     AccessPolicy,
     RateLimiter,
     CredentialAccessController,
-    AccessDeniedError,
-    RateLimitError,
 )
 
 from lynguine.security.secure_logging import (
     SanitizingFormatter,
-    SecureExceptionHandler,
     SecureLogger,
     sanitize_dict,
     secure_repr,
@@ -60,7 +52,6 @@ from lynguine.security.secure_logging import (
 
 from lynguine.security.migration import (
     CredentialMigrator,
-    MigrationError,
 )
 
 

@@ -1,8 +1,6 @@
 import os
 import pytest
-from pytest_mock import mocker
 import lynguine.util.talk as talk
-import lynguine.util.yaml as ny
 
 # Test for talk_field function
 def test_talk_field(mocker):

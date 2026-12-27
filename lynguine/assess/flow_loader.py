@@ -113,7 +113,6 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
     # read_vstack. Make it illegal to do a read_hstack or
     # read_vstack if it's an output.
     interface = _normalise_flow_interface(interface)
-    default_joins = 'outer'
     selector = None
     # Initialize compute from the interface so it can be used below.
     compute = _run_flow_compute(cls, interface, compute=compute, compute_cls=compute_cls, compute_profile=compute_profile, candidate_paths=candidate_paths, project_root=project_root)

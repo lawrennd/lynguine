@@ -1,8 +1,6 @@
 import pytest
 import pandas as pd
-import numpy as np
-import liquid as lq
-from unittest.mock import MagicMock, patch, Mock
+from unittest.mock import MagicMock, patch
 from lynguine.assess.compute import Compute
 from lynguine.assess.data import CustomDataFrame
 
@@ -102,9 +100,9 @@ def custom_dataframe():
 @pytest.fixture
 def compute_instance(mock_interface):
     """Create a compute instance with real methods for testing"""
-    with patch('lynguine.assess.compute.Compute.load_liquid') as mock_load:
-        with patch('lynguine.assess.compute.Compute.add_liquid_filters') as mock_add:
-            with patch('lynguine.assess.compute.Logger') as mock_logger:
+    with patch('lynguine.assess.compute.Compute.load_liquid'):
+        with patch('lynguine.assess.compute.Compute.add_liquid_filters'):
+            with patch('lynguine.assess.compute.Logger'):
                 # Allow the real __init__ to run but mock sub-methods
                 compute = Compute(mock_interface)
                 
@@ -133,7 +131,6 @@ def compute_instance(mock_interface):
                 compute.run = patched_run
                 
                 # Also patch filter_row method to use filter_rows
-                original_filter = compute.filter
                 def patched_filter(data, interface):
                     # Mock implementation to avoid filter_row call
                     if "filter" in interface:

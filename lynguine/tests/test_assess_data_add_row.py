@@ -1,6 +1,5 @@
 import pytest
 import pandas as pd
-import numpy as np
 from lynguine.assess.data import CustomDataFrame
 
 @pytest.fixture

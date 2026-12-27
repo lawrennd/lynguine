@@ -580,12 +580,8 @@ class LynguineHandler(BaseHTTPRequestHandler):
             import pandas as pd
             if 'data' in request_data:
                 data_spec = request_data['data']
-                df = pd.DataFrame.from_records(data_spec['records'])
-            else:
-                df = None
-            
-            # Get parameters
-            params = request_data.get('params', {})
+                # Rejects malformed records; nothing uses the frame yet (see TODO).
+                pd.DataFrame.from_records(data_spec['records'])
             
             # Execute compute operation
             # TODO: Implement actual compute framework integration
@@ -735,38 +731,38 @@ def run_server(
     _session_manager.start_cleanup_thread()
     log.info("Session manager initialized with crash recovery")
     
-    print(f"Lynguine Server Mode")
-    print(f"====================")
+    print("Lynguine Server Mode")
+    print("====================")
     print(f"Server starting on http://{host}:{port}")
     print(f"PID: {os.getpid()}")
     if idle_timeout > 0:
         print(f"Idle timeout: {idle_timeout}s ({idle_timeout/60:.1f} minutes)")
-    print(f"Session recovery: enabled")
-    print(f"Press Ctrl+C to stop")
+    print("Session recovery: enabled")
+    print("Press Ctrl+C to stop")
     print()
-    print(f"Available endpoints:")
-    print(f"  GET    /api/health                       - Health check")
-    print(f"  GET    /api/ping                         - Connectivity test")
-    print(f"  GET    /api/status                       - Server status and diagnostics")
-    print(f"  POST   /api/read_data                    - Read data via lynguine")
-    print(f"  POST   /api/write_data                   - Write data via lynguine")
-    print(f"  POST   /api/compute                      - Run compute operations")
-    print(f"")
-    print(f"  Stateful Sessions (CustomDataFrame API):")
-    print(f"  POST   /api/sessions                     - Create session")
-    print(f"  GET    /api/sessions                     - List sessions")
-    print(f"  GET    /api/sessions/{{id}}                - Get session info")
-    print(f"  DELETE /api/sessions/{{id}}                - Delete session")
-    print(f"  POST   /api/sessions/{{id}}/set_index      - Set current row focus")
-    print(f"  GET    /api/sessions/{{id}}/get_index      - Get current row focus")
-    print(f"  POST   /api/sessions/{{id}}/set_column     - Set current column focus")
-    print(f"  GET    /api/sessions/{{id}}/get_column     - Get current column focus")
-    print(f"  GET    /api/sessions/{{id}}/get_value      - Get value at focus")
-    print(f"  POST   /api/sessions/{{id}}/set_value      - Set value at focus")
-    print(f"  POST   /api/sessions/{{id}}/get_value_at   - Get value at (index, column)")
-    print(f"  GET    /api/sessions/{{id}}/get_shape      - Get DataFrame shape")
-    print(f"  GET    /api/sessions/{{id}}/get_columns    - Get all columns")
-    print(f"  ... (see docs for full CustomDataFrame API)")
+    print("Available endpoints:")
+    print("  GET    /api/health                       - Health check")
+    print("  GET    /api/ping                         - Connectivity test")
+    print("  GET    /api/status                       - Server status and diagnostics")
+    print("  POST   /api/read_data                    - Read data via lynguine")
+    print("  POST   /api/write_data                   - Write data via lynguine")
+    print("  POST   /api/compute                      - Run compute operations")
+    print("")
+    print("  Stateful Sessions (CustomDataFrame API):")
+    print("  POST   /api/sessions                     - Create session")
+    print("  GET    /api/sessions                     - List sessions")
+    print("  GET    /api/sessions/{id}                - Get session info")
+    print("  DELETE /api/sessions/{id}                - Delete session")
+    print("  POST   /api/sessions/{id}/set_index      - Set current row focus")
+    print("  GET    /api/sessions/{id}/get_index      - Get current row focus")
+    print("  POST   /api/sessions/{id}/set_column     - Set current column focus")
+    print("  GET    /api/sessions/{id}/get_column     - Get current column focus")
+    print("  GET    /api/sessions/{id}/get_value      - Get value at focus")
+    print("  POST   /api/sessions/{id}/set_value      - Set value at focus")
+    print("  POST   /api/sessions/{id}/get_value_at   - Get value at (index, column)")
+    print("  GET    /api/sessions/{id}/get_shape      - Get DataFrame shape")
+    print("  GET    /api/sessions/{id}/get_columns    - Get all columns")
+    print("  ... (see docs for full CustomDataFrame API)")
     print()
     
     log.info(f"Server started on {host}:{port} (PID: {os.getpid()}, idle_timeout: {idle_timeout}s)")

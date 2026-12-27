@@ -4,12 +4,9 @@
 import pytest
 import lynguine.assess.data
 import lynguine.config.interface
-import yaml
 import pandas as pd
-import numpy as np
 import datetime
 
-from deepdiff import DeepDiff
 
 
     

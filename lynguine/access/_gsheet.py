@@ -137,7 +137,9 @@ def read_gsheet(details):
     :raises ImportError: If the ``gsheets`` extra is not installed
     """
     _facade()._require_gspread()
-    dtypes = _facade().extract_dtypes(details)
+    # Rejects an invalid declaration, but the dtypes are not applied:
+    # 2026-12-27_gsheet-ignores-dtypes
+    _facade().extract_dtypes(details)
     filename = _facade().extract_full_filename(details)
     _facade().log.debug(f'Reading Google sheet named {filename}')
     sheet = _facade().extract_sheet(details)

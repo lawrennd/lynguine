@@ -12,11 +12,14 @@ We use `Ruff <https://docs.astral.sh/ruff/>`_ for linting and (planned) formatti
 Ruff replaces the previously documented Black workflow. Configuration lives in
 ``pyproject.toml`` under ``[tool.ruff]``.
 
-Current baseline (stage 1):
+Current rules:
 
 - Target Python version: 3.12
 - Line length: 88 characters
-- Lint ``select`` starts empty so CI can run Ruff without a mass cleanup
+- CI checks for syntax errors (``E9``), all Pyflakes rules (``F``) and bare excepts (``E722``),
+  in the package and its tests
+- An import that looks unused but is needed is marked ``# noqa: F401``. ``access/io.py`` has
+  several, because other modules reach them through it
 - Format settings prefer double quotes; ``ruff format --check`` is not yet a CI gate
 
 Check locally:
@@ -25,7 +28,7 @@ Check locally:
 
    uv run ruff check lynguine
 
-Auto-fix what the active rule set allows (none in stage 1):
+Auto-fix what the active rules allow:
 
 .. code-block:: bash
 
@@ -38,8 +41,7 @@ Format check / apply (optional locally until gated in CI):
    uv run ruff format --check lynguine
    uv run ruff format lynguine
 
-Follow-up work will enable a narrow rule set (for example ``E4``/``E7``/``E9``/``F``)
-and then a format gate once the tree is clean enough.
+CIP-0042 plans further rules, and then a format gate.
 
 Type Checks with ty
 -------------------

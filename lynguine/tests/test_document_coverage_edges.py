@@ -26,7 +26,6 @@ from lynguine.access.documents import (
     read_docx,
     read_pdf,
     resolve_strategy_id,
-    segment_document,
     segment_pdf,
     units_to_frame,
 )
@@ -34,7 +33,6 @@ from lynguine.access.documents.chrome_filters import apply_chrome_filters
 from lynguine.access.documents.pdf import (
     PyMuPDFMissingError,
     _block_type_name,
-    _import_fitz,
 )
 from lynguine.access.documents.strategies.pmlr_references_v1 import (
     find_references_region,
@@ -51,7 +49,6 @@ from lynguine.tests.fixtures.documents.builders import (
     make_chatbot_transcript,
     make_pmlr_twocolumn,
     make_scan_like,
-    make_workshop_transcript,
 )
 
 

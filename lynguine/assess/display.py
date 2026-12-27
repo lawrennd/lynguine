@@ -91,7 +91,7 @@ class WidgetCluster:
                 errmsg = f"Invalid entry type \"{type(entry)}\"."
                 log.error(errmsg)
                 raise KeyError(errmsg)
-        log.debug(f"Finished refreshing")
+        log.debug("Finished refreshing")
         
     def add(self, cluster=None, **kwargs):
         """

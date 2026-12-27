@@ -1,8 +1,6 @@
 import pytest
 from io import StringIO
 from unittest.mock import MagicMock
-import os
-import re
 from lynguine.util import tex  
 
 # Sample YAML content for the settings file

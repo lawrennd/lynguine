@@ -4,9 +4,7 @@ import os
 import urllib.error
 
 import numpy as np
-import pandas as pd
 
-from datetime import datetime
 from lynguine.util.misc import (
     reorder_dictionary,
     extract_full_filename,  extract_root_directory, extract_file_type, extract_abs_filename, camel_capitalize,

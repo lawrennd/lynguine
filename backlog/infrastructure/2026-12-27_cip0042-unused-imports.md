@@ -7,6 +7,7 @@ created: "2026-12-27"
 last_updated: "2026-12-27"
 category: "infrastructure"
 related_cips: ["0042", "0030"]
+github_prs: [180]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -63,3 +64,7 @@ Removed 184 and marked 28. No use of a removed name was found in lynguine, refer
 vongole, lamd, referia-mail or the three IO plugins. Notebooks and scripts elsewhere were
 not checked. lynguine: 2,063 passed, 2 skipped. referia against this branch: 2,335 passed,
 no failures.
+
+### 2026-12-27 (CI)
+
+PR 180 passes CI and is merged.

@@ -387,7 +387,6 @@ def test_wide_helpers_cover_parse_flatten_and_unflatten_edges():
         assert "a_title" in flattened.columns
     finally:
         pd.DataFrame.stack = real_stack
-    named = pd.DataFrame({"a_title": [1]}, index=["row"])
     with pytest.raises(ValueError, match="collides with a widened column name"):
         io.wide_flatten_dataframe(
             pd.DataFrame({"title": ["A"]}, index=["a"]),

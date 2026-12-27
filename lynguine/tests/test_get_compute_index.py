@@ -12,7 +12,6 @@ import pytest
 import pandas as pd
 import lynguine.assess.data
 from lynguine.assess.compute import Compute
-from lynguine.config.interface import Interface
 
 
 def test_get_compute_index_with_valid_index_and_compute():

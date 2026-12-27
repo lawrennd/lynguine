@@ -7,7 +7,6 @@ from tokenize import NAME
 def handle_token(typ, token, srowcols, erowcols, line):
     (srow, scol) = srowcols
     (erow, ecol) = erowcols
-    tok = repr(token)
     if typ == NAME:
         token = stringcase.snakecase(token)
     return (typ, token, srowcols, erowcols, line)

@@ -1,14 +1,13 @@
+import importlib.util
 import os
 import subprocess
 import sys
 
 import pandas as pd
 import numpy as np
-import tempfile
 import pytest
 import yaml
-from pytest_mock import mocker
-from unittest.mock import patch, mock_open, MagicMock
+from unittest.mock import patch
 from datetime import datetime
 from pandas.testing import assert_frame_equal
 
@@ -17,8 +16,7 @@ from lynguine.util.fake import Generate
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
 from lynguine.access.io import (
-    read_json, write_json, read_json_file, write_json_file,
-    write_csv, read_csv, write_excel, read_excel, read_local, read_fake, read_bibtex, write_yaml,
+    read_json, write_json, write_csv, read_csv, write_excel, read_excel, read_local, read_fake, read_bibtex, write_yaml,
     read_yaml, write_json_directory, read_json_directory,
     write_yaml_directory, read_yaml_directory, write_markdown_directory, write_bibtex, write_bibtex_file,
     read_markdown_directory,
@@ -26,7 +24,6 @@ from lynguine.access.io import (
 )
 from lynguine.util.misc import (
     extract_full_filename,
-    extract_root_directory,
     sub_path_environment,
 )
 from lynguine.util.dataframe import reorder_dataframe, to_store_dtypes
@@ -36,11 +33,7 @@ import lynguine.util.fake
 
 import bibtexparser as bp
 
-GSPREAD_AVAILABLE = True
-try:
-    import gspread_pandas as gspd
-except ImportError:
-    GSPREAD_AVAILABLE = False
+GSPREAD_AVAILABLE = importlib.util.find_spec("gspread_pandas") is not None
 
 
 # Sample data setup
@@ -73,11 +66,6 @@ def mock_read_json_file():
 @pytest.fixture
 def mock_write_json_file():
     with patch('lynguine.access.io.write_json_file') as mock:
-        yield mock
-
-@pytest.fixture
-def mock_open():
-    with patch('builtins.open', new_callable=mock_open) as mock:
         yield mock
 
 @pytest.fixture
@@ -662,7 +650,7 @@ def test_read_bibtex_file(mocker):
     mock_open = mocker.patch('builtins.open', mocker.mock_open(read_data='@article{key, title={Title}}'))
     bibdata = bp.bibdatabase.BibDatabase()
     bibdata.entries = {'entries': [{'ID': 'key', 'ENTRYTYPE' : 'article', 'title': 'Title'}]}
-    moker_bibtexparser_load = mocker.patch('bibtexparser.load', return_value=bibdata)
+    mocker.patch('bibtexparser.load', return_value=bibdata)
 
     result = io_module.read_bibtex_file("test.bib")
 
@@ -973,7 +961,7 @@ def test_create_document_content():
     # Test Case 3: Only 'content' provided
     kwargs_3 = {'content': 'Sample content'}
     with pytest.raises(ValueError):
-        result_3 = io_module.create_document_content(**kwargs_3)
+        io_module.create_document_content(**kwargs_3)
 
     
 # test for create_letter 

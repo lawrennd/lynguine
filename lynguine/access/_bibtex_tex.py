@@ -86,7 +86,7 @@ def write_bibtex_file(data, filename):
         else:
             raise ValueError(f'Entry {entry} does not have an ID field.')
     if len(ids) != len(set(ids)):
-        raise ValueError(f'There are repeated IDs in the data.')
+        raise ValueError('There are repeated IDs in the data.')
     # Ensure that the ids are valid keys for bibtex.
     for entry in data:
         # invalid bibtex identifier characters are: @',#}{~% and whitespace characters such as space, tab, newline, and carriage return.

@@ -1148,7 +1148,6 @@ def test_parquet_round_trips_embedded_phrase_dicts(tmp_path):
 @requires_pyarrow
 def test_output_explode_drop_incomplete_and_skip_child_grain_reload(tmp_path):
     """output.explode supports drop_incomplete and skips loading child-grain output on reload."""
-    from lynguine.access import io
 
     info = tmp_path / "info"
     info.mkdir()

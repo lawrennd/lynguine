@@ -160,7 +160,7 @@ class ViewsMixin:
         :returns: The text of the view.
         """
         # Ensure view is a dictionary or an Interface
-        _facade().log.debug(f'Entering view to value')
+        _facade().log.debug('Entering view to value')
         if isinstance(view, Interface):
             view = view.to_dict()
         elif not isinstance(view, dict):
@@ -320,7 +320,7 @@ class ViewsMixin:
         """
         _facade().log.debug('Calling liquid_to_value with display argument "%s".', display)
         if self.compute is None:
-            errmsg = f'Compute needs to be initialised before liquid_to_value is called.'
+            errmsg = 'Compute needs to be initialised before liquid_to_value is called.'
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
         omitted = kwargs is None or kwargs == {}
@@ -414,8 +414,8 @@ class ViewsMixin:
         def subind_val(ind, reverse=False):
             try:
                 return _facade().pd.Index([subindices[ind]], dtype=subindices.dtypegg)
-            except IndexError as e:
-                _facade().log.warning(f'Requested invalid index in Data.tally_series()')
+            except IndexError:
+                _facade().log.warning('Requested invalid index in Data.tally_series()')
                 return _facade().pd.Index([subindices[cur_loc]], dtype=subindices.dtype)
 
         def subind_series(ind, starter=True, reverse=False):
@@ -424,8 +424,8 @@ class ViewsMixin:
                     return _facade().pd.Index(subindices[ind:], dtype=subindices.dtype)
                 else:
                     return _facade().pd.Index(subindices[:ind], dtype=subindices.dtype)
-            except IndexError as e:
-                _facade().log.warning(f'Requested invalid index in Data.tally_series()')
+            except IndexError:
+                _facade().log.warning('Requested invalid index in Data.tally_series()')
                 if starter:
                     return _facade().pd.Index(subindices[cur_loc:], dtype=subindices.dtype)
                 else:

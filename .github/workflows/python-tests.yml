@@ -61,8 +61,7 @@ jobs:
         uv sync --group dev
     - name: Lint with Ruff
       run: |
-        # Stage 2a: enforce correctness rules configured in pyproject.toml
-        # (E9 syntax errors, F821/F822/F823 undefined/unbound names, E722 bare except).
+        # Rules are set in pyproject.toml: syntax errors, Pyflakes and bare excepts.
         uv run ruff check lynguine
     - name: Run tests with pytest and coverage
       run: |

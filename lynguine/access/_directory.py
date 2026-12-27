@@ -173,7 +173,7 @@ def read_directory(details, filereader=None, filereader_args={}, default_glob='*
                 regexp = source['regexp']
                 addfiles = [filename for filename in newfiles if _facade().re.match(regexp, _facade().os.path.basename(filename))]
                 if len(addfiles) == 0:
-                    _facade().log.warning(f'No files match "regexp"')
+                    _facade().log.warning('No files match "regexp"')
             else:
                 addfiles = newfiles
             if include_start_directory is False:

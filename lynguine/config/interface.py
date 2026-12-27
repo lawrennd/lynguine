@@ -325,18 +325,18 @@ class Interface(_HConfig):
             if "user_file" not in data:
                 data["user_file"] = user_file
 
-        log.debug(f"Initialising lynguine.assess.Interface object.")
+        log.debug("Initialising lynguine.assess.Interface object.")
         if data is None:
             data = {}
         self._data = data
 
         if directory is None:
-            errmsg = f"A directory must be provided when initialising an Interface object."
+            errmsg = "A directory must be provided when initialising an Interface object."
             log.error(errmsg)
             raise ValueError(errmsg)
 
         if user_file is None:
-            errmsg = f"A user_file must be provided when initialising an Interface object."
+            errmsg = "A user_file must be provided when initialising an Interface object."
             log.error(errmsg)
             raise ValueError(errmsg)
 
@@ -355,7 +355,7 @@ class Interface(_HConfig):
         self._inherited = False
 
         if "inherit" in self._data:
-            log.debug(f"Inheriting another Interface.")
+            log.debug("Inheriting another Interface.")
             if "directory" not in self._data["inherit"]:
                 raise ValueError(
                     f"Inherit specified in interface file {self._user_file} in directory {directory} but no directory to inherit from is specified."
@@ -541,7 +541,7 @@ class Interface(_HConfig):
                 self._validate_child_input_grain(
                     self._parent["input"], self._data["input"]
                 )
-                log.debug(f"Appending contents of parent input to input.")
+                log.debug("Appending contents of parent input to input.")
                 # stack the input horizontally.
                 mapping = {}
                 if "mapping" in self._parent["input"]:
@@ -594,7 +594,7 @@ class Interface(_HConfig):
                 elif "constants" not in self._data:
                     return self._parent["constants"]
                 
-                log.debug(f"Appending contents of parent constants to constants.")
+                log.debug("Appending contents of parent constants to constants.")
                 # stack the constants horizontally.
                 parent_constants = self._parent["constants"]
                 child_constants = self._data["constants"]
@@ -709,7 +709,7 @@ class Interface(_HConfig):
             return columns
         else:
             log.warning(
-                f'No output columns specified in interface file.'
+                'No output columns specified in interface file.'
             )
             return []
 
@@ -734,7 +734,7 @@ class Interface(_HConfig):
             return columns
         else:
             log.warning(
-                f'No cache columns specified in interface file.'
+                'No cache columns specified in interface file.'
             )
             return []
     

@@ -7,7 +7,6 @@ PerformanceWarning: DataFrame is highly fragmented. This is usually the result
 of calling `frame.insert` many times, which has poor performance.
 """
 
-import pytest
 import pandas as pd
 import lynguine.assess.data
 import lynguine.config.interface
