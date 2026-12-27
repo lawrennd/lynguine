@@ -60,7 +60,8 @@ class ViewsMixin:
 
         Subset and full maps for the current index are memoized. The cache
         is a per-object render memo, not a second data store; it is cleared
-        on ``set_index``, ``set_value``, and new ``from_flow`` instances.
+        on ``set_index``, ``set_selector``, ``set_subindex``, ``set_value``, and
+        new ``from_flow`` instances.
 
         :param mapping: mapping to use, if None use default mapping
         :param series: series to use, if None use current series
