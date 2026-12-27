@@ -207,7 +207,7 @@ def _load_credential_json(args: argparse.Namespace) -> Dict[str, Any]:
 
 
 def _split_credential_metadata(
-    credential: Any,
+    credential: object,
     name: str,
 ) -> Tuple[Any, Dict[str, Optional[str]]]:
     """

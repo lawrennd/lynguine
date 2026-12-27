@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 import os
 
+from ._clock import utc_now
 from .secure_logging import (
     get_secure_logger,
     redact_credential_identifier,
@@ -64,11 +65,11 @@ class AuditEvent:
         self,
         event_type: AuditEventType,
         credential_key: str,
-        user: str = None,
-        context: str = None,
+        user: Optional[str] = None,
+        context: Optional[str] = None,
         success: bool = True,
-        details: Dict[str, Any] = None
-    ):
+        details: Optional[Dict[str, Any]] = None
+    ) -> None:
         """
         Initialize an audit event.
         
@@ -91,7 +92,7 @@ class AuditEvent:
         self.context = context
         self.success = success
         self.details = details or {}
-        self.timestamp = datetime.utcnow()
+        self.timestamp = utc_now()
     
     def to_dict(self) -> Dict[str, Any]:
         """
@@ -129,10 +130,10 @@ class AuditLogger:
     
     def __init__(
         self,
-        log_path: str = None,
+        log_path: Optional[str] = None,
         enable_console: bool = False,
         enable_file: bool = True
-    ):
+    ) -> None:
         """
         Initialize the audit logger.
         
@@ -218,10 +219,10 @@ class AuditLogger:
     
     def query_events(
         self,
-        event_type: AuditEventType = None,
-        user: str = None,
-        start_time: datetime = None,
-        end_time: datetime = None,
+        event_type: Optional[AuditEventType] = None,
+        user: Optional[str] = None,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
         limit: int = 100
     ) -> List[Dict[str, Any]]:
         """
@@ -279,7 +280,7 @@ class AccessPolicy:
     Defines who can access which credentials with what permissions.
     """
     
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the access policy."""
         self.logger = get_secure_logger(f"{__name__}.AccessPolicy")
         self._rules: List[Dict[str, Any]] = []
@@ -321,8 +322,8 @@ class AccessPolicy:
         self,
         credential_key: str,
         operation: AccessLevel,
-        user: str = None,
-        context: str = None
+        user: Optional[str] = None,
+        context: Optional[str] = None
     ) -> bool:
         """
         Check if access is allowed.
@@ -402,7 +403,7 @@ class RateLimiter:
         self,
         max_requests: int = 100,
         time_window: int = 60
-    ):
+    ) -> None:
         """
         Initialize the rate limiter.
         
@@ -420,7 +421,7 @@ class RateLimiter:
     def check_rate_limit(
         self,
         key: str,
-        user: str = None
+        user: Optional[str] = None
     ) -> bool:
         """
         Check if request is within rate limit.
@@ -435,7 +436,7 @@ class RateLimiter:
         user = user or os.environ.get("USER", "unknown")
         limit_key = f"{user}:{key}"
         
-        now = datetime.utcnow()
+        now = utc_now()
         
         with self._lock:
             # Initialize or clean old requests
@@ -443,7 +444,7 @@ class RateLimiter:
                 self._requests[limit_key] = []
             
             # Remove requests outside the time window
-            cutoff_time = datetime.utcnow().timestamp() - self.time_window
+            cutoff_time = utc_now().timestamp() - self.time_window
             self._requests[limit_key] = [
                 req for req in self._requests[limit_key]
                 if req.timestamp() > cutoff_time
@@ -470,10 +471,10 @@ class CredentialAccessController:
     
     def __init__(
         self,
-        audit_logger: AuditLogger = None,
-        access_policy: AccessPolicy = None,
-        rate_limiter: RateLimiter = None
-    ):
+        audit_logger: Optional[AuditLogger] = None,
+        access_policy: Optional[AccessPolicy] = None,
+        rate_limiter: Optional[RateLimiter] = None
+    ) -> None:
         """
         Initialize the access controller.
         
@@ -493,8 +494,8 @@ class CredentialAccessController:
         self,
         credential_key: str,
         operation: AccessLevel,
-        user: str = None,
-        context: str = None
+        user: Optional[str] = None,
+        context: Optional[str] = None
     ) -> None:
         """
         Authorize credential access.

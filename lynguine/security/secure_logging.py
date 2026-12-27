@@ -10,7 +10,8 @@ import logging
 import re
 import traceback
 from numbers import Number
-from typing import Any, Dict, List, Optional, Pattern
+from types import TracebackType
+from typing import Any, Dict, List, Literal, Optional, Pattern, Tuple, Union
 import sys
 
 # Truncated hex length for log-safe credential identifiers (CIP-000B).
@@ -48,8 +49,11 @@ def redact_credential_identifier(key: Optional[str]) -> str:
     return f"id:{digest.hex()[:IDENTIFIER_HASH_LENGTH]}"
 
 
+# A compiled pattern or plain text, and what to put in its place.
+Redaction = Tuple[Union[Pattern[str], str], str]
+
 # Patterns that might indicate sensitive information
-SENSITIVE_PATTERNS = [
+SENSITIVE_PATTERNS: List[Redaction] = [
     # API Keys and tokens
     (re.compile(r'["\']?api[_-]?key["\']?\s*[:=]\s*["\']?([a-zA-Z0-9_\-]{20,})["\']?', re.IGNORECASE), '***API_KEY***'),
     (re.compile(r'["\']?token["\']?\s*[:=]\s*["\']?([a-zA-Z0-9_\-\.]{20,})["\']?', re.IGNORECASE), '***TOKEN***'),
@@ -88,11 +92,11 @@ class SanitizingFormatter(logging.Formatter):
     
     def __init__(
         self,
-        fmt: str = None,
-        datefmt: str = None,
-        style: str = '%',
-        additional_patterns: List[tuple] = None
-    ):
+        fmt: Optional[str] = None,
+        datefmt: Optional[str] = None,
+        style: Literal['%', '{', '$'] = '%',
+        additional_patterns: Optional[List[Redaction]] = None
+    ) -> None:
         """
         Initialize the sanitizing formatter.
         
@@ -103,7 +107,7 @@ class SanitizingFormatter(logging.Formatter):
         :param style: Format style ('%', '{', or '$')
         :type style: str
         :param additional_patterns: Additional (pattern, replacement) tuples
-        :type additional_patterns: List[tuple]
+        :type additional_patterns: List[Redaction]
         """
         super().__init__(fmt, datefmt, style)
         self.patterns = SENSITIVE_PATTERNS.copy()
@@ -154,7 +158,7 @@ class SecureExceptionHandler:
     Exception handler that sanitizes sensitive information from exceptions.
     """
     
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the secure exception handler."""
         self.logger = logging.getLogger(f"{__name__}.SecureExceptionHandler")
     
@@ -209,9 +213,9 @@ class SecureExceptionHandler:
     
     def format_exception(
         self,
-        exc_type: type,
-        exc_value: Exception,
-        exc_traceback: Any
+        exc_type: Optional[type[BaseException]],
+        exc_value: Optional[BaseException],
+        exc_traceback: Optional[TracebackType]
     ) -> str:
         """
         Format an exception with sanitized information.
@@ -235,10 +239,10 @@ class SecureExceptionHandler:
 
 
 def setup_secure_logging(
-    logger: logging.Logger = None,
+    logger: Optional[logging.Logger] = None,
     level: int = logging.INFO,
-    format_string: str = None,
-    additional_patterns: List[tuple] = None
+    format_string: Optional[str] = None,
+    additional_patterns: Optional[List[Redaction]] = None
 ) -> logging.Logger:
     """
     Set up secure logging with sanitization for a logger.
@@ -250,7 +254,7 @@ def setup_secure_logging(
     :param format_string: Custom format string
     :type format_string: str
     :param additional_patterns: Additional sanitization patterns
-    :type additional_patterns: List[tuple]
+    :type additional_patterns: List[Redaction]
     :return: Configured logger
     :rtype: logging.Logger
     """
@@ -282,7 +286,7 @@ def setup_secure_logging(
     return logger
 
 
-def sanitize_dict(data: Dict[str, Any], sensitive_keys: List[str] = None) -> Dict[str, Any]:
+def sanitize_dict(data: Dict[str, Any], sensitive_keys: Optional[List[str]] = None) -> Dict[str, Any]:
     """
     Sanitize a dictionary by redacting sensitive keys.
     
@@ -304,7 +308,7 @@ def sanitize_dict(data: Dict[str, Any], sensitive_keys: List[str] = None) -> Dic
     # Normalize sensitive keys to lowercase for comparison
     sensitive_keys_lower = [k.lower() for k in sensitive_keys]
     
-    def sanitize_value(key: str, value: Any) -> Any:
+    def sanitize_value(key: str, value: object) -> object:
         """Sanitize a value based on its key."""
         key_lower = key.lower()
         
@@ -335,7 +339,7 @@ def sanitize_dict(data: Dict[str, Any], sensitive_keys: List[str] = None) -> Dic
     return sanitized
 
 
-def secure_repr(obj: Any, max_len: int = 100) -> str:
+def secure_repr(obj: object, max_len: int = 100) -> str:
     """
     Get a secure string representation of an object.
     
@@ -343,7 +347,7 @@ def secure_repr(obj: Any, max_len: int = 100) -> str:
     exposing sensitive information.
     
     :param obj: Object to represent
-    :type obj: Any
+    :type obj: object
     :param max_len: Maximum length of representation
     :type max_len: int
     :return: Secure representation
@@ -368,7 +372,7 @@ class SecureLogger:
     Wrapper around standard logger with automatic sanitization.
     """
     
-    def __init__(self, name: str, logger: logging.Logger = None):
+    def __init__(self, name: str, logger: Optional[logging.Logger] = None) -> None:
         """
         Initialize secure logger.
         
@@ -384,44 +388,44 @@ class SecureLogger:
             self.logger = logger
         self.formatter = SanitizingFormatter()
     
-    def _sanitize_args(self, *args) -> tuple:
+    def _sanitize_args(self, *args: object) -> Tuple[object, ...]:
         """Sanitize log arguments. Numbers are kept, so that ``%d`` and ``%f`` work."""
         return tuple(
             arg if isinstance(arg, Number) else self.formatter.sanitize(str(arg))
             for arg in args
         )
     
-    def debug(self, msg: str, *args, **kwargs):
+    def debug(self, msg: str, *args: object, **kwargs: Any) -> None:
         """Log debug message with sanitization."""
         sanitized_msg = self.formatter.sanitize(str(msg))
         sanitized_args = self._sanitize_args(*args)
         self.logger.debug(sanitized_msg, *sanitized_args, **kwargs)
     
-    def info(self, msg: str, *args, **kwargs):
+    def info(self, msg: str, *args: object, **kwargs: Any) -> None:
         """Log info message with sanitization."""
         sanitized_msg = self.formatter.sanitize(str(msg))
         sanitized_args = self._sanitize_args(*args)
         self.logger.info(sanitized_msg, *sanitized_args, **kwargs)
     
-    def warning(self, msg: str, *args, **kwargs):
+    def warning(self, msg: str, *args: object, **kwargs: Any) -> None:
         """Log warning message with sanitization."""
         sanitized_msg = self.formatter.sanitize(str(msg))
         sanitized_args = self._sanitize_args(*args)
         self.logger.warning(sanitized_msg, *sanitized_args, **kwargs)
     
-    def error(self, msg: str, *args, **kwargs):
+    def error(self, msg: str, *args: object, **kwargs: Any) -> None:
         """Log error message with sanitization."""
         sanitized_msg = self.formatter.sanitize(str(msg))
         sanitized_args = self._sanitize_args(*args)
         self.logger.error(sanitized_msg, *sanitized_args, **kwargs)
     
-    def critical(self, msg: str, *args, **kwargs):
+    def critical(self, msg: str, *args: object, **kwargs: Any) -> None:
         """Log critical message with sanitization."""
         sanitized_msg = self.formatter.sanitize(str(msg))
         sanitized_args = self._sanitize_args(*args)
         self.logger.critical(sanitized_msg, *sanitized_args, **kwargs)
     
-    def exception(self, msg: str, *args, **kwargs):
+    def exception(self, msg: str, *args: object, **kwargs: Any) -> None:
         """Log exception with sanitized traceback."""
         sanitized_msg = self.formatter.sanitize(str(msg))
         sanitized_args = self._sanitize_args(*args)

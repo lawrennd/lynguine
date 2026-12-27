@@ -88,3 +88,14 @@ def test_exception_traceback_may_contain_a_percent_sign(output, args):
 def test_secure_repr_hides_passwords_in_any_object(value):
     assert "hunter2" not in secure_repr(value)
     assert "***PASSWORD***" in secure_repr(value)
+
+
+def test_credential_times_compare_with_stored_ones():
+    from datetime import datetime, timedelta, timezone
+
+    from lynguine.security._clock import utc_now
+
+    now = utc_now()
+    # Stored times carry no time zone, and must stay comparable.
+    assert datetime.fromisoformat("2023-12-15T14:30:22") < now
+    assert abs(now.replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)) < timedelta(minutes=1)

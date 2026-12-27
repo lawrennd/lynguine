@@ -8,7 +8,7 @@ to the new secure credential management system.
 import os
 import yaml
 import json
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from pathlib import Path
 import shutil
 from datetime import datetime
@@ -43,9 +43,9 @@ class CredentialMigrator:
     
     def __init__(
         self,
-        credential_manager: CredentialManager = None,
-        backup_dir: str = None
-    ):
+        credential_manager: Optional[CredentialManager] = None,
+        backup_dir: Optional[str] = None
+    ) -> None:
         """
         Initialize the credential migrator.
         
@@ -227,7 +227,7 @@ class CredentialMigrator:
     def generate_environment_variable_script(
         self,
         credentials: Dict[str, Dict[str, Any]],
-        output_file: str = None,
+        output_file: Optional[str] = None,
         shell: str = "bash"
     ) -> str:
         """
@@ -283,7 +283,7 @@ class CredentialMigrator:
         
         return script
     
-    def _extract_nested_value(self, data: Dict, key_path: str) -> Any:
+    def _extract_nested_value(self, data: Dict[str, Any], key_path: str) -> object:
         """
         Extract a value from nested dictionary using dot notation.
         
@@ -304,7 +304,7 @@ class CredentialMigrator:
         
         return current
     
-    def _set_nested_value(self, data: Dict, key_path: str, value: Any) -> None:
+    def _set_nested_value(self, data: Dict[str, Any], key_path: str, value: object) -> None:
         """
         Set a value in nested dictionary using dot notation.
         
@@ -381,8 +381,8 @@ class CredentialMigrator:
     
     def _find_credential_references(
         self,
-        data: Any,
-        refs: List[str] = None
+        data: object,
+        refs: Optional[List[str]] = None
     ) -> List[str]:
         """
         Recursively find all credential references in configuration.
@@ -576,7 +576,7 @@ For issues or questions, see the Lynguine documentation or file an issue on GitH
     return guide
 
 
-def save_migration_guide(output_file: str = None) -> str:
+def save_migration_guide(output_file: Optional[str] = None) -> str:
     """
     Save the migration guide to a file.
     
