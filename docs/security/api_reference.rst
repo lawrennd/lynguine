@@ -185,14 +185,14 @@ Access Control
    controller = get_access_controller()
    policy = AccessPolicy()
    
-   # Add access rule
+   # Once there is a rule, a request that no rule grants is refused
    policy.add_rule(
        credential_pattern="prod_*",
        user_pattern="admin",
        access_level=AccessLevel.ADMIN
    )
    
-   controller.set_policy(policy)
+   controller.access_policy = policy
 
 Error Handling
 ~~~~~~~~~~~~~~

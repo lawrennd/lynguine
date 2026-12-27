@@ -667,11 +667,13 @@ else:
 
 ### Role-Based Access Control (RBAC)
 
-Control who can access which credentials:
+Control who can access which credentials. A policy with no rules allows everything.
+Once you add a rule, any request that no rule grants is refused:
 
 ```python
 from lynguine.security import (
     get_access_controller,
+    AccessDeniedError,
     AccessPolicy,
     AccessLevel
 )
@@ -697,7 +699,7 @@ policy.add_rule(
 )
 
 # Set the policy
-controller.set_policy(policy)
+controller.access_policy = policy
 
 # Now authorize access
 try:
@@ -710,6 +712,13 @@ try:
 except AccessDeniedError as e:
     print(f"Access denied: {e}")
 ```
+
+To choose what happens when no rule grants a request, set
+`policy.default_access_level`. For example, `AccessLevel.READ` lets everyone read.
+
+Rules apply where code calls `authorize_access`. lynguine does so for Google Sheets and
+for IO plugins that use a stored credential. Calling `get_credential` directly does not
+check the rules. Without a `user`, the `USER` environment variable is used.
 
 ### Audit Logging
 
@@ -895,14 +904,16 @@ conda install cryptography
 
 1. **Check access policy:**
    ```python
-   from lynguine.security import get_access_controller
+   from lynguine.security import AccessLevel, get_access_controller
    
    controller = get_access_controller()
-   policy = controller.policy
+   policy = controller.access_policy
    
-   # Check rules
-   for rule in policy.rules:
-       print(f"Pattern: {rule.credential_pattern}, Level: {rule.access_level}")
+   # Is this request allowed?
+   print(policy.check_access("XXXX", AccessLevel.READ, user="developer"))
+   
+   # The access given when no rule grants a request
+   print(policy.default_access_level)
    ```
 
 2. **Update policy to allow access:**

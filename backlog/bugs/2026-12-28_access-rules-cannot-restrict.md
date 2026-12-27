@@ -1,7 +1,7 @@
 ---
 id: "2026-12-28_access-rules-cannot-restrict"
 title: "Credential access rules cannot restrict access"
-status: "Proposed"
+status: "Completed"
 priority: "High"
 created: "2026-12-28"
 last_updated: "2026-12-28"
@@ -29,9 +29,9 @@ not exist. The existing test makes no assertion about a user who should be refus
 
 ## Acceptance Criteria
 
-- [ ] Decide whether adding a rule should make the policy refuse by default
-- [ ] The guide's example runs and does what it says
-- [ ] A test covers a user who is refused
+- [x] Decide whether adding a rule should make the policy refuse by default
+- [x] The guide's example runs and does what it says
+- [x] A test covers a user who is refused
 
 ## Implementation Notes
 
@@ -48,3 +48,11 @@ use the default policy, which has no rules, so they would not change.
 ### 2026-12-28
 
 Found while annotating `security/`, and reproduced. Not fixed.
+
+Fixed later the same day. A policy with no rules still allows everything. Once it has a rule,
+a request that no rule grants is refused, unless `default_access_level` has been set. The
+guide's example is corrected, and a test runs it from the guide. Two other examples that
+used names that do not exist are corrected too.
+
+Rules apply only where code calls `authorize_access`. For Google Sheets a refusal does not
+yet stop the read: see `2026-12-28_gsheet-refusal-falls-back`.
