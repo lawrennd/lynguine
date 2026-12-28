@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0005"]
+github_prs: [185]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -56,3 +57,7 @@ Found while fixing the access rules. Not fixed.
 Fixed later the same day. A refused request now raises `AccessDeniedError`, and one over the
 rate limit raises `RateLimitError`, as they already do for IO plugins. A credential that is
 missing or not valid still falls back to the configuration.
+
+### 2026-12-28 (CI)
+
+PR 185 passes CI and is merged.

@@ -7,6 +7,7 @@ created: "2026-12-27"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042", "0024"]
+github_prs: [186]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -61,3 +62,7 @@ Two things follow:
 
 Top-level `dtypes` in an interface are applied later, by CIP-0024, and do not treat a blank
 cell in a sheet as missing.
+
+### 2026-12-28 (CI)
+
+PR 186 passes CI and is merged.

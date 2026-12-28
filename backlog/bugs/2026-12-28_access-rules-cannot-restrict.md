@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [185]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -56,3 +57,7 @@ used names that do not exist are corrected too.
 
 Rules apply only where code calls `authorize_access`. For Google Sheets a refusal did not
 stop the read. That is fixed in `2026-12-28_gsheet-refusal-falls-back`.
+
+### 2026-12-28 (CI)
+
+PR 185 passes CI and is merged.

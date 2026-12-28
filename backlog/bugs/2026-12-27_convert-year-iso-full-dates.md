@@ -7,6 +7,7 @@ created: "2026-12-27"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [186]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -43,3 +44,7 @@ Found while clearing `F841`, and reproduced. Not fixed.
 ### 2026-12-28
 
 The date is now tried when the text is not a year. The new test failed before the fix.
+
+### 2026-12-28 (CI)
+
+PR 186 passes CI and is merged.

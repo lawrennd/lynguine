@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [186]
 owner: "Neil D. Lawrence"
 dependencies:
 - "2026-12-28_cip0042-security-types"
@@ -53,3 +54,7 @@ Nine files in `access/` and `util/` were exempt from ty, with 25 findings betwee
 ### 2026-12-28
 
 lynguine: 2,129 passed, 2 skipped. referia against this branch: 2,335 passed, no failures.
+
+### 2026-12-28 (CI)
+
+PR 186 passes CI and is merged.
