@@ -16,6 +16,7 @@ from lynguine.security.secure_logging import (
     SecureLogger,
     secure_repr,
 )
+from datetime import UTC
 
 KEY_BODY = "FAKE" * 20
 
@@ -91,11 +92,11 @@ def test_secure_repr_hides_passwords_in_any_object(value):
 
 
 def test_credential_times_compare_with_stored_ones():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from lynguine.security._clock import utc_now
 
     now = utc_now()
     # Stored times carry no time zone, and must stay comparable.
     assert datetime.fromisoformat("2023-12-15T14:30:22") < now
-    assert abs(now.replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)) < timedelta(minutes=1)
+    assert abs(now.replace(tzinfo=UTC) - datetime.now(UTC)) < timedelta(minutes=1)

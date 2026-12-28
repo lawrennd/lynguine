@@ -7,7 +7,7 @@ optimized for lamd's mdfield utility integration.
 
 import os
 import datetime
-from typing import Any, Dict
+from typing import Any
 
 from lynguine.config.interface import Interface
 from lynguine.util.talk import talk_field
@@ -40,7 +40,7 @@ def _make_json_serializable(value: Any) -> Any:
         return value
 
 
-def handle_interface_read(request_data: Dict[str, Any]) -> Dict[str, Any]:
+def handle_interface_read(request_data: dict[str, Any]) -> dict[str, Any]:
     """
     Read field from interface file without loading data.
     
@@ -116,7 +116,7 @@ def handle_interface_read(request_data: Dict[str, Any]) -> Dict[str, Any]:
         }
 
 
-def handle_talk_field(request_data: Dict[str, Any]) -> Dict[str, Any]:
+def handle_talk_field(request_data: dict[str, Any]) -> dict[str, Any]:
     """
     Extract field from markdown frontmatter with config fallback.
     

@@ -8,7 +8,7 @@ to the new secure credential management system.
 import os
 import yaml
 import json
-from typing import Dict, Any, List, Optional
+from typing import Any
 from pathlib import Path
 import shutil
 from datetime import datetime
@@ -43,8 +43,8 @@ class CredentialMigrator:
     
     def __init__(
         self,
-        credential_manager: Optional[CredentialManager] = None,
-        backup_dir: Optional[str] = None
+        credential_manager: CredentialManager | None = None,
+        backup_dir: str | None = None
     ) -> None:
         """
         Initialize the credential migrator.
@@ -94,9 +94,9 @@ class CredentialMigrator:
     def migrate_yaml_config(
         self,
         config_file: str,
-        credential_mappings: Dict[str, str],
+        credential_mappings: dict[str, str],
         dry_run: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Migrate credentials from a YAML configuration file.
         
@@ -121,7 +121,7 @@ class CredentialMigrator:
             backup_path = None
         
         # Load configuration
-        with open(config_file, 'r') as f:
+        with open(config_file) as f:
             config = yaml.safe_load(f) or {}
         
         # Track migration results
@@ -203,7 +203,7 @@ class CredentialMigrator:
         config_file: str,
         credential_name: str = "google_sheets_oauth",
         dry_run: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Migrate Google Sheets credentials specifically.
         
@@ -226,8 +226,8 @@ class CredentialMigrator:
     
     def generate_environment_variable_script(
         self,
-        credentials: Dict[str, Dict[str, Any]],
-        output_file: Optional[str] = None,
+        credentials: dict[str, dict[str, Any]],
+        output_file: str | None = None,
         shell: str = "bash"
     ) -> str:
         """
@@ -283,7 +283,7 @@ class CredentialMigrator:
         
         return script
     
-    def _extract_nested_value(self, data: Dict[str, Any], key_path: str) -> object:
+    def _extract_nested_value(self, data: dict[str, Any], key_path: str) -> object:
         """
         Extract a value from nested dictionary using dot notation.
         
@@ -304,7 +304,7 @@ class CredentialMigrator:
         
         return current
     
-    def _set_nested_value(self, data: Dict[str, Any], key_path: str, value: object) -> None:
+    def _set_nested_value(self, data: dict[str, Any], key_path: str, value: object) -> None:
         """
         Set a value in nested dictionary using dot notation.
         
@@ -324,7 +324,7 @@ class CredentialMigrator:
         
         current[keys[-1]] = value
     
-    def validate_migration(self, config_file: str) -> Dict[str, Any]:
+    def validate_migration(self, config_file: str) -> dict[str, Any]:
         """
         Validate that a migrated configuration works correctly.
         
@@ -344,7 +344,7 @@ class CredentialMigrator:
         
         try:
             # Load configuration
-            with open(config_file, 'r') as f:
+            with open(config_file) as f:
                 config = yaml.safe_load(f) or {}
             
             # Find all credential references
@@ -382,8 +382,8 @@ class CredentialMigrator:
     def _find_credential_references(
         self,
         data: object,
-        refs: Optional[List[str]] = None
-    ) -> List[str]:
+        refs: list[str] | None = None
+    ) -> list[str]:
         """
         Recursively find all credential references in configuration.
         
@@ -576,7 +576,7 @@ For issues or questions, see the Lynguine documentation or file an issue on GitH
     return guide
 
 
-def save_migration_guide(output_file: Optional[str] = None) -> str:
+def save_migration_guide(output_file: str | None = None) -> str:
     """
     Save the migration guide to a file.
     

@@ -655,7 +655,7 @@ def test_read_bibtex_file(mocker):
     result = io_module.read_bibtex_file("test.bib")
 
     assert result == {'entries': [{'ID': 'key', 'ENTRYTYPE' : 'article', 'title': 'Title'}]}
-    mock_open.assert_called_once_with("test.bib", "r")
+    mock_open.assert_called_once_with("test.bib")
 
 # test for write_bibtex_file
 def test_write_bibtex_file(mocker):
@@ -700,7 +700,7 @@ def test_write_yaml_file_multiline_strings(tmp_path):
     io_module.write_yaml_file(data, str(test_file))
     
     # Read back the file content as text to check formatting
-    with open(test_file, 'r') as f:
+    with open(test_file) as f:
         content = f.read()
     
     # Multiline strings should use block scalar (|- or |)
@@ -875,7 +875,7 @@ def test_read_markdown_file(mocker):
     assert result["key"] == "value"
     assert result["content"] == "content"
     assert "contents" not in result
-    mock_open.assert_called_once_with(filename, "r")
+    mock_open.assert_called_once_with(filename)
     mock_frontmatter_load.assert_called_once()
 
 # test for read_docx_file

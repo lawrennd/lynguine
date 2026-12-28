@@ -12,7 +12,7 @@ trusted-caller APIs. Untrusted names belong at flow boundaries
 from __future__ import annotations
 
 import os
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 
 class _DefaultRootsType:

@@ -10,7 +10,8 @@ import sys
 import time
 import subprocess
 import urllib.parse
-from typing import Dict, Any, Optional, Callable
+from typing import Any
+from collections.abc import Callable
 import pandas as pd
 
 try:
@@ -223,7 +224,7 @@ class ServerClient:
             log.warning(f"Ping failed: {e}")
             return False
     
-    def health_check(self) -> Dict[str, Any]:
+    def health_check(self) -> dict[str, Any]:
         """
         Get server health status (with automatic retry on failure)
         
@@ -243,10 +244,10 @@ class ServerClient:
     
     def read_data(
         self,
-        interface_file: Optional[str] = None,
+        interface_file: str | None = None,
         directory: str = '.',
-        interface_field: Optional[str] = None,
-        data_source: Optional[Dict[str, Any]] = None
+        interface_field: str | None = None,
+        data_source: dict[str, Any] | None = None
     ) -> pd.DataFrame:
         """
         Read data via the lynguine server (with automatic retry on failure)
@@ -351,7 +352,7 @@ class ServerClient:
         self,
         interface_file: str,
         directory: str = '.',
-        interface_field: Optional[str] = None,
+        interface_field: str | None = None,
         timeout: int = 3600
     ) -> 'Session':
         """Create a stateful session by loading interface file.
@@ -500,7 +501,7 @@ class ServerClient:
         self,
         field: str,
         markdown_file: str,
-        config_files: Optional[list] = None
+        config_files: list | None = None
     ) -> str:
         """
         Extract a field from markdown frontmatter with config fallback.
@@ -575,19 +576,19 @@ class Session:
         session.delete()
     """
     
-    def __init__(self, client: ServerClient, session_id: str, metadata: Dict[str, Any]):
+    def __init__(self, client: ServerClient, session_id: str, metadata: dict[str, Any]):
         self.client = client
         self.session_id = session_id
         self._metadata = metadata
     
-    def _post(self, operation: str, data: Optional[Dict] = None):
+    def _post(self, operation: str, data: dict | None = None):
         """POST request to session endpoint"""
         url = f'{self.client.server_url}/api/sessions/{self.session_id}/{operation}'
         response = self.client._session.post(url, json=data or {}, timeout=self.client.timeout)
         response.raise_for_status()
         return response.json()
     
-    def _get(self, operation: Optional[str] = None):
+    def _get(self, operation: str | None = None):
         """GET request to session endpoint"""
         url = f'{self.client.server_url}/api/sessions/{self.session_id}'
         if operation:
@@ -737,7 +738,7 @@ class Session:
     
     # Session management
     
-    def get_info(self) -> Dict[str, Any]:
+    def get_info(self) -> dict[str, Any]:
         """Get session metadata"""
         result = self._get()
         if result['status'] != 'success':

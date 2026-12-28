@@ -8,7 +8,8 @@ Selection is by injection (``compute`` / ``compute_cls``) or by an interface
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, Type
+from typing import Any
+from collections.abc import Mapping
 
 from .compute import Compute
 
@@ -63,7 +64,7 @@ def _interface_contains(interface: Any, key: str) -> bool:
 
 def profile_from_interface(
     interface: Any,
-    compute_profile: Optional[str] = None,
+    compute_profile: str | None = None,
 ) -> str:
     """Return the compute profile id for *interface*.
 
@@ -82,7 +83,7 @@ def profile_from_interface(
         if compute_profile is not None and str(compute_profile).strip() != ""
         else None
     )
-    iface_profile: Optional[str] = None
+    iface_profile: str | None = None
     if _interface_contains(interface, "compute_profile"):
         value = interface["compute_profile"]
         if value is not None and str(value).strip() != "":
@@ -99,7 +100,7 @@ def profile_from_interface(
     return _DEFAULT_PROFILE
 
 
-def require_vongole_compute(profile: str) -> Type[Compute]:
+def require_vongole_compute(profile: str) -> type[Compute]:
     """Import ``vongole.assess.compute.Compute`` shim (optional referia path).
 
     CIP-0021 selection no longer requires this class; prefer composing the
@@ -119,9 +120,9 @@ def require_vongole_compute(profile: str) -> Type[Compute]:
 def resolve_compute_cls(
     interface: Any = None,
     *,
-    compute_cls: Optional[Type[Compute]] = None,
-    compute_profile: Optional[str] = None,
-) -> Type[Compute]:
+    compute_cls: type[Compute] | None = None,
+    compute_profile: str | None = None,
+) -> type[Compute]:
     """Resolve which Compute class to construct.
 
     CIP-0021: all profiles use :class:`lynguine.assess.compute.Compute`; the
@@ -149,7 +150,7 @@ def resolve_compute_cls(
     return Compute
 
 
-def missing_component_hint(function: str, *, extra: Optional[str] = None) -> str:
+def missing_component_hint(function: str, *, extra: str | None = None) -> str:
     """Actionable suffix for unknown / not-installed compute names."""
     parts = [
         f"Function {function!r} is not registered on the selected compute engine."

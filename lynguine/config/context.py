@@ -15,7 +15,7 @@ try:
 except ImportError:
     SECURE_CREDENTIALS_AVAILABLE = False
 
-class _Config(object):
+class _Config:
     """
     Base class for context and settings objects.
 

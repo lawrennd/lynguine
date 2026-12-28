@@ -62,7 +62,7 @@ def read_bibtex_file(filename):
     parser.ignore_nonstandard_types = False
     parser.homogenize_fields = False
     parser.common_strings = False
-    with open(filename, 'r') as stream:
+    with open(filename) as stream:
         _facade().log.debug(f'Reading bibtex file "{filename}"')
         data = _facade().bp.load(stream, parser)
     return _facade().reorder_dictionary(data.entries, _facade().bibtex_column_order)
@@ -209,7 +209,7 @@ def read_txt_file(filename):
 
     Trusted-caller I/O: does not confine ``filename`` (CIP-000A).
     """
-    with open(filename, 'r') as f:
+    with open(filename) as f:
         content = f.read()
     return {'content': content}
 

@@ -7,7 +7,8 @@ from enum import Enum
 from typing import Any
 
 
-class TextLayer(str, Enum):
+# StrEnum would change what str() gives, from "TextLayer.ABSENT" to "absent".
+class TextLayer(str, Enum):  # noqa: UP042
     """Extractable text-layer quality for a document.
 
     ``absent`` — no extractable words.

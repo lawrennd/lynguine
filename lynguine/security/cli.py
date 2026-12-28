@@ -13,7 +13,7 @@ import argparse
 import getpass
 import json
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .credentials import (
     CRYPTO_AVAILABLE,
@@ -192,7 +192,7 @@ def _require_cryptography() -> None:
         )
 
 
-def _load_credential_json(args: argparse.Namespace) -> Dict[str, Any]:
+def _load_credential_json(args: argparse.Namespace) -> dict[str, Any]:
     if args.file:
         try:
             with open(args.file, encoding="utf-8") as handle:
@@ -209,7 +209,7 @@ def _load_credential_json(args: argparse.Namespace) -> Dict[str, Any]:
 def _split_credential_metadata(
     credential: object,
     name: str,
-) -> Tuple[Any, Dict[str, Optional[str]]]:
+) -> tuple[Any, dict[str, str | None]]:
     """
     Separate a stored payload from encrypted-file metadata.
 
@@ -230,7 +230,7 @@ def _split_credential_metadata(
     return credential, {"key": name, "created_at": None, "updated_at": None}
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """
     Run the credentials CLI.
 

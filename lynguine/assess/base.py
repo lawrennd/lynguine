@@ -404,7 +404,7 @@ class DataObject:
             return None
         # Check if _computes is a dict with any non-empty lists
         if isinstance(self.compute._computes, dict):
-            has_computes = any((isinstance(v, list) and len(v) > 0 for v in self.compute._computes.values()))
+            has_computes = any(isinstance(v, list) and len(v) > 0 for v in self.compute._computes.values())
             if not has_computes:
                 _facade().log.debug('No compute operations defined (all lists empty), returning None for compute.')
                 return None
@@ -1148,7 +1148,7 @@ class DataObject:
         the stacked decorators return a bound method under Python 3.13+, so
         ``key in cls.valid_data_types`` raises TypeError.
         """
-        return frozenset((item for key in cls.types for item in cls.types[key]))
+        return frozenset(item for key in cls.types for item in cls.types[key])
 
     @classmethod
     def from_pandas(cls, df: pd.DataFrame, colspecs: dict | str | None = None) -> 'DataObject':
@@ -1578,7 +1578,7 @@ class DataObject:
             return pd.DataFrame()
         work = frame.to_pandas() if hasattr(frame, 'to_pandas') else frame
         field = spec['field']
-        if not any((f in work.columns for f in access.io.explode_fields(spec))):
+        if not any(f in work.columns for f in access.io.explode_fields(spec)):
             _facade().log.warning(f'pack explode field "{field}" is not on the parent grain (have {list(work.columns)}); writing an empty pack.')
             return pd.DataFrame()
         tall = access.io.explode_from_spec(work, spec, index=index or spec.get('index'), apply_drop_incomplete=False)
@@ -1593,7 +1593,7 @@ class DataObject:
             spec = details.get('explode')
             fields = access.io.explode_fields(spec)
             work = df.to_pandas() if hasattr(df, 'to_pandas') else df
-            if fields and isinstance(work, pd.DataFrame) and any((f in work.columns for f in fields)):
+            if fields and isinstance(work, pd.DataFrame) and any(f in work.columns for f in fields):
                 df = access.io.explode_from_spec(work, spec, index=access.io._store_index_name(details) or spec.get('index'), apply_drop_incomplete=False)
                 df = self._merge_output_columns(df, typ=typ)
                 if spec.get('drop_incomplete') and (not df.empty):
@@ -2376,7 +2376,7 @@ class DataObject:
         # embedding cells) onto every row.
         if isinstance(key, str):
             needed = [key]
-        elif isinstance(key, list) and key and all((isinstance(k, str) for k in key)):
+        elif isinstance(key, list) and key and all(isinstance(k, str) for k in key):
             needed = list(key)
         else:
             needed = None
@@ -2442,8 +2442,7 @@ class DataObject:
                 self._d['cache'][key] = value
 
     def __iter__(self):
-        for column in self.columns:
-            yield column
+        yield from self.columns
 
     def __str__(self):
         return str(self.to_pandas())

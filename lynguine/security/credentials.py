@@ -11,7 +11,8 @@ import abc
 import json
 import base64
 import hashlib
-from typing import Dict, Any, Optional, List, Callable, Set
+from typing import Any
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 import threading
@@ -90,7 +91,7 @@ def _require_keyring() -> ModuleType:
     return keyring
 
 
-def _resolve_master_key(master_key: Optional[str] = None) -> Optional[str]:
+def _resolve_master_key(master_key: str | None = None) -> str | None:
     """
     Resolve the encrypted-file master key. First hit wins:
 
@@ -192,7 +193,7 @@ class CredentialProvider(abc.ABC):
     retrieving credentials securely.
     """
     
-    def __init__(self, name: Optional[str] = None) -> None:
+    def __init__(self, name: str | None = None) -> None:
         """
         Initialize the credential provider.
         
@@ -203,7 +204,7 @@ class CredentialProvider(abc.ABC):
         self.logger = get_secure_logger(f"{__name__}.{self.name}")
     
     @abc.abstractmethod
-    def get_credential(self, key: str, **kwargs: Any) -> Optional[Dict[str, Any]]:
+    def get_credential(self, key: str, **kwargs: Any) -> dict[str, Any] | None:
         """
         Retrieve a credential by key.
         
@@ -217,7 +218,7 @@ class CredentialProvider(abc.ABC):
         pass
     
     @abc.abstractmethod
-    def set_credential(self, key: str, value: Dict[str, Any], **kwargs: Any) -> None:
+    def set_credential(self, key: str, value: dict[str, Any], **kwargs: Any) -> None:
         """
         Store a credential.
         
@@ -243,7 +244,7 @@ class CredentialProvider(abc.ABC):
         pass
     
     @abc.abstractmethod
-    def list_credentials(self, **kwargs: Any) -> List[str]:
+    def list_credentials(self, **kwargs: Any) -> list[str]:
         """
         List available credential keys.
         
@@ -254,7 +255,7 @@ class CredentialProvider(abc.ABC):
         """
         pass
     
-    def validate_credential(self, key: str, value: Dict[str, Any]) -> bool:
+    def validate_credential(self, key: str, value: dict[str, Any]) -> bool:
         """
         Validate a credential's format and content.
         
@@ -284,7 +285,7 @@ class EnvironmentCredentialProvider(CredentialProvider):
     - Validation of environment variable names
     """
     
-    def __init__(self, prefix: str = "LYNGUINE_CRED", name: Optional[str] = None) -> None:
+    def __init__(self, prefix: str = "LYNGUINE_CRED", name: str | None = None) -> None:
         """
         Initialize the environment credential provider.
         
@@ -310,7 +311,7 @@ class EnvironmentCredentialProvider(CredentialProvider):
         safe_key = key.upper().replace("-", "_").replace(".", "_")
         return f"{self.prefix}_{safe_key}"
     
-    def get_credential(self, key: str, **kwargs: Any) -> Optional[Dict[str, Any]]:
+    def get_credential(self, key: str, **kwargs: Any) -> dict[str, Any] | None:
         """
         Retrieve a credential from environment variables.
         
@@ -341,7 +342,7 @@ class EnvironmentCredentialProvider(CredentialProvider):
         self.logger.debug(f"Retrieved credential: {redact_credential_identifier(key)}")
         return credential
     
-    def set_credential(self, key: str, value: Dict[str, Any], **kwargs: Any) -> None:
+    def set_credential(self, key: str, value: dict[str, Any], **kwargs: Any) -> None:
         """
         Store a credential in environment variables (current process only).
         
@@ -371,7 +372,7 @@ class EnvironmentCredentialProvider(CredentialProvider):
             del os.environ[env_key]
             self.logger.info(f"Deleted credential from environment: {redact_credential_identifier(key)}")
     
-    def list_credentials(self, **kwargs: Any) -> List[str]:
+    def list_credentials(self, **kwargs: Any) -> list[str]:
         """
         List available credentials in environment variables.
         
@@ -398,9 +399,9 @@ class EncryptedFileCredentialProvider(CredentialProvider):
     
     def __init__(
         self,
-        storage_path: Optional[str] = None,
-        master_key: Optional[str] = None,
-        name: Optional[str] = None
+        storage_path: str | None = None,
+        master_key: str | None = None,
+        name: str | None = None
     ) -> None:
         """
         Initialize the encrypted file credential provider.
@@ -442,7 +443,7 @@ class EncryptedFileCredentialProvider(CredentialProvider):
             )
         self.master_key: str = resolved_key
         
-        self._fernet: Optional['Fernet'] = None
+        self._fernet: Fernet | None = None
         self._lock = threading.Lock()
         self.logger.debug(f"Initialized with storage path: {self.storage_path}")
     
@@ -483,7 +484,7 @@ class EncryptedFileCredentialProvider(CredentialProvider):
         key_hash = hashlib.sha256(key.encode()).hexdigest()[:16]
         return self.storage_path / f"{key_hash}.cred"
     
-    def get_credential(self, key: str, **kwargs: Any) -> Optional[Dict[str, Any]]:
+    def get_credential(self, key: str, **kwargs: Any) -> dict[str, Any] | None:
         """
         Retrieve and decrypt a credential from file.
         
@@ -512,7 +513,7 @@ class EncryptedFileCredentialProvider(CredentialProvider):
             self.logger.error(f"Failed to retrieve credential {redact_credential_identifier(key)}: {e}")
             raise CredentialEncryptionError(f"Failed to decrypt credential: {key}") from e
     
-    def set_credential(self, key: str, value: Dict[str, Any], **kwargs: Any) -> None:
+    def set_credential(self, key: str, value: dict[str, Any], **kwargs: Any) -> None:
         """
         Encrypt and store a credential to file.
         
@@ -562,7 +563,7 @@ class EncryptedFileCredentialProvider(CredentialProvider):
             cred_path.unlink()
             self.logger.info(f"Deleted credential file: {redact_credential_identifier(key)}")
     
-    def list_credentials(self, **kwargs: Any) -> List[str]:
+    def list_credentials(self, **kwargs: Any) -> list[str]:
         """
         List available credentials (by decrypting and reading metadata).
         
@@ -598,12 +599,12 @@ class CredentialCache:
         :param default_ttl: Default time-to-live in seconds
         :type default_ttl: int
         """
-        self._cache: Dict[str, Dict[str, Any]] = {}
+        self._cache: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
         self.default_ttl = default_ttl
         self.logger = get_secure_logger(f"{__name__}.CredentialCache")
     
-    def get(self, key: str) -> Optional[Dict[str, Any]]:
+    def get(self, key: str) -> dict[str, Any] | None:
         """
         Get a credential from cache if not expired.
         
@@ -624,7 +625,7 @@ class CredentialCache:
                     self.logger.debug(f"Cache expired: {redact_credential_identifier(key)}")
         return None
     
-    def set(self, key: str, value: Dict[str, Any], ttl: Optional[int] = None) -> None:
+    def set(self, key: str, value: dict[str, Any], ttl: int | None = None) -> None:
         """
         Store a credential in cache with TTL.
         
@@ -674,7 +675,7 @@ class CredentialManager:
     
     def __init__(
         self,
-        providers: Optional[List[CredentialProvider]] = None,
+        providers: list[CredentialProvider] | None = None,
         cache_ttl: int = 300,
         enable_cache: bool = True
     ) -> None:
@@ -692,7 +693,7 @@ class CredentialManager:
         self.providers = providers or []
         self.enable_cache = enable_cache
         self.cache = CredentialCache(default_ttl=cache_ttl) if enable_cache else None
-        self._validators: Dict[str, Callable[[Dict[str, Any]], bool]] = {}
+        self._validators: dict[str, Callable[[dict[str, Any]], bool]] = {}
         self._lock = threading.Lock()
         
         self.logger.info(
@@ -700,7 +701,7 @@ class CredentialManager:
             f"cache: {enable_cache}"
         )
     
-    def add_provider(self, provider: CredentialProvider, priority: Optional[int] = None) -> None:
+    def add_provider(self, provider: CredentialProvider, priority: int | None = None) -> None:
         """
         Add a credential provider.
         
@@ -731,7 +732,7 @@ class CredentialManager:
     def register_validator(
         self,
         credential_type: str,
-        validator: Callable[[Dict[str, Any]], bool]
+        validator: Callable[[dict[str, Any]], bool]
     ) -> None:
         """
         Register a validator for a specific credential type.
@@ -747,10 +748,10 @@ class CredentialManager:
     def get_credential(
         self,
         key: str,
-        credential_type: Optional[str] = None,
+        credential_type: str | None = None,
         use_cache: bool = True,
         **kwargs: Any
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Retrieve a credential from available providers.
         
@@ -806,9 +807,9 @@ class CredentialManager:
     def set_credential(
         self,
         key: str,
-        value: Dict[str, Any],
-        provider_name: Optional[str] = None,
-        credential_type: Optional[str] = None,
+        value: dict[str, Any],
+        provider_name: str | None = None,
+        credential_type: str | None = None,
         **kwargs: Any
     ) -> None:
         """
@@ -857,7 +858,7 @@ class CredentialManager:
     def delete_credential(
         self,
         key: str,
-        provider_name: Optional[str] = None,
+        provider_name: str | None = None,
         **kwargs: Any
     ) -> None:
         """
@@ -886,7 +887,7 @@ class CredentialManager:
         
         self.logger.info(f"Deleted credential: {redact_credential_identifier(key)}")
     
-    def list_credentials(self, provider_name: Optional[str] = None) -> List[str]:
+    def list_credentials(self, provider_name: str | None = None) -> list[str]:
         """
         List available credentials.
         
@@ -902,7 +903,7 @@ class CredentialManager:
             return []
         else:
             # Collect from all providers
-            all_keys: Set[str] = set()
+            all_keys: set[str] = set()
             for provider in self.providers:
                 try:
                     keys = provider.list_credentials()
@@ -931,7 +932,7 @@ class CredentialManager:
             "provider_name='EnvironmentCredentialProvider'."
         )
 
-    def _find_provider(self, name: str) -> Optional[CredentialProvider]:
+    def _find_provider(self, name: str) -> CredentialProvider | None:
         """
         Find a provider by name.
         
@@ -947,7 +948,7 @@ class CredentialManager:
     
     def _validate_credential_type(
         self,
-        credential: Dict[str, Any],
+        credential: dict[str, Any],
         credential_type: str
     ) -> bool:
         """
@@ -983,7 +984,7 @@ class CredentialManager:
 
 
 # Global credential manager instance
-_global_manager: Optional[CredentialManager] = None
+_global_manager: CredentialManager | None = None
 _global_manager_lock = threading.Lock()
 
 
@@ -1032,7 +1033,7 @@ def _create_default_manager() -> CredentialManager:
     """
     logger = get_secure_logger(f"{__name__}._create_default_manager")
     
-    providers: List[CredentialProvider] = []
+    providers: list[CredentialProvider] = []
     
     # Add environment provider (highest priority)
     try:
@@ -1071,7 +1072,7 @@ def _create_default_manager() -> CredentialManager:
     return manager
 
 
-def _validate_google_oauth_credential(credential: Dict[str, Any]) -> bool:
+def _validate_google_oauth_credential(credential: dict[str, Any]) -> bool:
     """
     Validate Google OAuth credential format.
     
@@ -1090,7 +1091,7 @@ def _validate_google_oauth_credential(credential: Dict[str, Any]) -> bool:
     return False
 
 
-def _validate_gspread_pandas_credential(credential: Dict[str, Any]) -> bool:
+def _validate_gspread_pandas_credential(credential: dict[str, Any]) -> bool:
     """
     Validate gspread-pandas credential format.
     
@@ -1113,9 +1114,9 @@ def _validate_gspread_pandas_credential(credential: Dict[str, Any]) -> bool:
 
 def get_credential(
     key: str,
-    credential_type: Optional[str] = None,
-    default: Optional[Dict[str, Any]] = None
-) -> Optional[Dict[str, Any]]:
+    credential_type: str | None = None,
+    default: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
     """
     Get a credential using the global credential manager.
     
@@ -1137,8 +1138,8 @@ def get_credential(
 
 def set_credential(
     key: str,
-    value: Dict[str, Any],
-    credential_type: Optional[str] = None
+    value: dict[str, Any],
+    credential_type: str | None = None
 ) -> None:
     """
     Set a credential using the global credential manager.

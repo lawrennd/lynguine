@@ -221,7 +221,7 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
                                 newdf.index.name = idx['name'] if isinstance(idx, dict) else idx
                 else:
                     raise ValueError(f'Item data descriptions must be in the form of a dictionary unless they are of type "input", when a list is valid and implies an "hstack" type is needed. The type of item you have provided for the key "{key}" is "{type(item)}".')
-            elif key in cls.types['parameters'] and isinstance(read_item, dict) and (read_item.get('type') == 'hstack') and isinstance(read_item.get('specifications'), list) and any((isinstance(s, dict) and 'select' in s for s in read_item['specifications'])):
+            elif key in cls.types['parameters'] and isinstance(read_item, dict) and (read_item.get('type') == 'hstack') and isinstance(read_item.get('specifications'), list) and any(isinstance(s, dict) and 'select' in s for s in read_item['specifications']):
                 merged_vals = {}
                 for sub_spec in read_item['specifications']:
                     if not isinstance(sub_spec, dict):
