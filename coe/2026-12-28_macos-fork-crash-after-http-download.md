@@ -112,7 +112,7 @@ sets a working directory.
 
 7. **When restored?** 2026-12-28, in the fix.
 8. **How does the owner know?** Clone and pull work after a real `http://` download, and a
-   test fails if Git is started by forking on macOS.
+   test fails if the macOS code starts Git by forking.
 9. **How was mitigation chosen?** Skipping the proxy lookup also avoids the crash, but would
    stop downloads for anyone who relies on the macOS proxy settings.
 10. **Halve time-to-mitigate?** Not a factor: the fix followed the diagnosis the same day.
@@ -152,7 +152,8 @@ It stayed hidden because a workaround was accepted without confirming the cause.
 ### Validation tripwires
 
 - Regression: `test_materialise_github_clones_and_pulls` in
-  `lynguine/tests/test_access_download.py`. It checks for forks only when run on macOS.
+  `lynguine/tests/test_access_download.py`. It checks
+  the macOS code for forks on every system, so Linux CI covers it too.
 
 ## Checklist
 

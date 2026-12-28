@@ -1,13 +1,15 @@
 import json
 import os
 import subprocess
-import sys
-from unittest.mock import MagicMock
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
 import git
 import pytest
 
+from lynguine.access import download
 from lynguine.access.download import (
     FileDownloader,
     GitDownloader,
@@ -1437,17 +1439,26 @@ def _commit(repo, text):
     repo.git.commit("-m", "Change data")
 
 
-def _forbid_fork(monkeypatch):
-    """Fail if Python forks to start a program.
+@pytest.fixture(params=["darwin", "linux"])
+def git_platform(request, monkeypatch):
+    """Run Git as on macOS, then as on other systems. Both work on either."""
+    monkeypatch.setattr(download, "sys", SimpleNamespace(platform=request.param))
+    return request.param
+
+
+@contextmanager
+def _no_fork_on_macos(git_platform):
+    """Fail if Python forks to start a program as on macOS.
 
     After an ``http://`` download, macOS can crash the fork (exit code -11).
     Forbidding it gives the same result every time, and needs no network.
     """
-
-    def no_fork(*args):
-        raise AssertionError("forked to start a program")
-
-    monkeypatch.setattr(subprocess, "_fork_exec", no_fork)
+    if git_platform != "darwin":
+        yield
+        return
+    forked = AssertionError("forked to start a program")
+    with patch.object(subprocess, "_fork_exec", side_effect=forked):
+        yield
 
 
 def _github_item(tmp_path, url, **remote):
@@ -1460,22 +1471,18 @@ def _github_item(tmp_path, url, **remote):
     )
 
 
-def test_materialise_github_clones_and_pulls(tmp_path, source_repo, monkeypatch):
-    with monkeypatch.context() as patch:
-        if sys.platform == "darwin":
-            _forbid_fork(patch)
+def test_materialise_github_clones_and_pulls(tmp_path, source_repo, git_platform):
+    with _no_fork_on_macos(git_platform):
         materialise(_github_item(tmp_path, source_repo.working_dir))
     assert (tmp_path / "clone" / "data.csv").read_text() == "a\n1\n"
 
     _commit(source_repo, "a\n2\n")
-    with monkeypatch.context() as patch:
-        if sys.platform == "darwin":
-            _forbid_fork(patch)
+    with _no_fork_on_macos(git_platform):
         materialise(_github_item(tmp_path, source_repo.working_dir, refresh=True))
     assert (tmp_path / "clone" / "data.csv").read_text() == "a\n2\n"
 
 
-def test_materialise_github_reports_git_errors(tmp_path, source_repo):
+def test_materialise_github_reports_git_errors(tmp_path, source_repo, git_platform):
     with pytest.raises(ValueError, match="Error cloning") as clone_error:
         materialise(_github_item(tmp_path, tmp_path / "missing"))
     assert "does not exist" in str(clone_error.value)
@@ -1485,3 +1492,49 @@ def test_materialise_github_reports_git_errors(tmp_path, source_repo):
     with pytest.raises(ValueError, match="Error pulling") as pull_error:
         materialise(_github_item(tmp_path, source_repo.working_dir, refresh=True))
     assert "does not appear to be a git repository" in str(pull_error.value)
+
+
+def test_materialise_github_refuses_unsafe_url(tmp_path, git_platform):
+    marker = tmp_path / "ran"
+    with pytest.raises(ValueError, match="ext::"):
+        materialise(_github_item(tmp_path, f"ext::touch {marker}"))
+    assert not marker.exists()
+
+
+def test_git_results_match_gitpython(source_repo, git_platform):
+    folder = source_repo.working_dir
+    ours, theirs = download._Git(folder), git.Git(folder)
+    for command, options in [
+        (["git", "log", "--format=%s"], {}),
+        (["git", "log", "--format=%s"], {"with_extended_output": True}),
+        (["git", "config", "no.such"], {"with_exceptions": False}),
+        (
+            ["git", "rev-parse", "no-such"],
+            {"with_exceptions": False, "with_extended_output": True},
+        ),
+        # GitPython handles the options that _Git does not.
+        (["git", "log", "--format=%s"], {"stdout_as_string": False}),
+    ]:
+        assert ours.execute(command, **options) == theirs.execute(command, **options)
+
+
+def test_git_uses_given_environment(source_repo, git_platform):
+    runner = download._Git(source_repo.working_dir)
+    runner.update_environment(GIT_AUTHOR_NAME="First", GIT_AUTHOR_EMAIL="a@example.com")
+    assert runner.var("GIT_AUTHOR_IDENT").startswith("First <a@example.com>")
+    # The environment for one command comes before the lasting one.
+    ident = runner.var("GIT_AUTHOR_IDENT", env={"GIT_AUTHOR_NAME": "Second"})
+    assert ident.startswith("Second <a@example.com>")
+
+
+def test_git_error_hides_password(source_repo, git_platform):
+    runner = download._Git(source_repo.working_dir)
+    with pytest.raises(git.GitCommandError) as error:
+        runner.execute(["git", "no-such", "https://user:s3cret@example.com/x.git"])
+    assert error.value.status == 1
+    assert "s3cret" not in str(error.value)
+
+
+def test_git_not_installed(tmp_path, git_platform):
+    with pytest.raises(git.GitCommandNotFound):
+        download._Git(tmp_path).execute(["no-such-git", "version"])
