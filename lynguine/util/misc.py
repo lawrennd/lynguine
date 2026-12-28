@@ -10,6 +10,7 @@ import os
 import shutil
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from typing import overload
 
 import numpy as np
@@ -102,7 +103,7 @@ def extract_full_filename(details : dict) -> str:
 
 
 def extract_root_directory(
-    directory, environs : list[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP"] 
+    directory, environs : Sequence[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP"] 
 ) -> tuple[str, str] | tuple[None, None]:
     """
     Extract a root directory and a subdirectory from a given directory string.
@@ -117,7 +118,7 @@ def extract_root_directory(
         return None, None
 
     # Extract a list of environment variables from the directory string
-    environs = re.findall(r"\$([A-Za-z0-9_]+)", directory) + environs
+    environs = re.findall(r"\$([A-Za-z0-9_]+)", directory) + list(environs)
 
     # Replace the environment variables with their values
     directory = os.path.expandvars(directory)
@@ -304,7 +305,7 @@ def to_camel_case(text : str) -> str:
 
 
 def sub_path_environment(
-    path : str, environs : list[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP", "BASE"] 
+    path : str, environs : Sequence[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP", "BASE"] 
 ) -> str:
     """
     Replace a path with values from environment variables.
@@ -322,7 +323,7 @@ def sub_path_environment(
     return path
 
 
-def get_path_env(environs : list[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP", "BASE"]) -> str:
+def get_path_env(environs : Sequence[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP", "BASE"]) -> str:
     """
     Return the current path with environment variables.
 

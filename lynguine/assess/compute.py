@@ -947,7 +947,7 @@ class Compute():
             compute_prep["field"] = settings["field"]
         return compute_prep
 
-    def gca_(self, function, field=None, refresh=False, args={}, row_args={}, view_args={}, function_args={}, subseries_args={}, column_args={}, store_args={}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
+    def gca_(self, function, field=None, refresh=False, args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, store_args: Mapping = {}, mode=None, separator=None, on_error=None, arg_types=None, skip_if_inputs_unchanged=None, memo=None):
         """
         Args generator for compute functions.
 
@@ -1041,7 +1041,7 @@ class Compute():
             raise self._lookup_error_for_missing(function, exc) from exc
 
 
-        def resolve_kwargs(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args={}, default_args={}, arg_types=None, store_args={}):
+        def resolve_kwargs(data, args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, default_args: Mapping = {}, arg_types=None, store_args: Mapping = {}):
             """Resolve and coerce kwargs without calling the underlying function."""
             kwargs = default_args.copy()
             kwargs.update(args)
@@ -1113,7 +1113,7 @@ class Compute():
                 kwargs = _coerce_compute_kwargs(kwargs, type_map)
             return kwargs
 
-        def compute_function(data, args={}, subseries_args={}, column_args={}, row_args={}, view_args={}, function_args = {}, default_args={}, arg_types=None, store_args={}):
+        def compute_function(data, args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, default_args: Mapping = {}, arg_types=None, store_args: Mapping = {}):
             """
             Compute a function using arguments found in subseries, columns, or the same row.
             

@@ -1,4 +1,5 @@
 import os
+from collections.abc import Sequence
 from datetime import date
 import warnings
 
@@ -7,7 +8,7 @@ import lynguine.util.yaml as ny
 
 today = date.today()    
 
-def talk_field(field, filename, user_file=["_config.yml"]):
+def talk_field(field, filename, user_file: str | Sequence[str] = ["_config.yml"]):
     """
     Return one field from a talk.
 
@@ -31,7 +32,7 @@ def extract_bibinputs(filename):
     # Hard coded for the moment
     raise NotImplementedError
 
-def extract_all(filename, user_file=["_config.yml"]):
+def extract_all(filename, user_file: str | Sequence[str] = ["_config.yml"]):
     """
     List the different files the talk file creates.
 
@@ -220,7 +221,7 @@ def _extract_diagrams_scoped(filename, inherited_macros, diagrams_dir, diagram_e
 
 def extract_diagrams(filename, 
                      absolute_path=True,
-                     diagram_exts=['svg', 'png', 'emf', 'pdf'],
+                     diagram_exts=('svg', 'png', 'emf', 'pdf'),
                      diagrams_dir=None,
                      snippets_path=None):
     """
@@ -243,7 +244,7 @@ def extract_diagrams(filename,
     :param absolute_path: Whether to use absolute paths.
     :type absolute_path: bool
     :param diagram_exts: The diagram extensions.
-    :type diagram_exts: list
+    :type diagram_exts: list or tuple
     :param diagrams_dir: The diagrams directory.
     :type diagrams_dir: str
     :param snippets_path: The snippets path.
