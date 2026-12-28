@@ -122,8 +122,8 @@ def split_reference_entries(region: str) -> list[str]:
 class PmlrReferencesV1:
     """Extract bibliographic reference strings from an academic PDF model."""
 
-    id = "pmlr_references.v1"
-    aspects = ("references",)
+    id: str = "pmlr_references.v1"
+    aspects: tuple[str, ...] = ("references",)
 
     def segment(self, document: Document, **_params) -> list[Unit]:
         region = find_references_region(document.full_text)

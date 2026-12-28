@@ -4,11 +4,8 @@ Public names are re-exported from ``lynguine.access.io``.
 """
 from __future__ import annotations
 
-
-
-
-
-
+# For annotations. The code uses ``_facade().pd``, so that patches on the facade apply.
+import pandas as pd
 
 
 def _facade():
@@ -428,7 +425,7 @@ def parse_wide_column_name(name, *, separator: str='_', order: str='index_then_f
     _facade().log.error(errmsg)
     raise ValueError(errmsg)
 
-def wide_flatten_dataframe(df: _facade().pd.DataFrame, *, separator: str='_', order: str='index_then_field', columns: list | None=None, keys_field: str | None='flattenKeys') -> _facade().pd.DataFrame:
+def wide_flatten_dataframe(df: pd.DataFrame, *, separator: str='_', order: str='index_then_field', columns: list | None=None, keys_field: str | None='flattenKeys') -> pd.DataFrame:
     """Reshape many rows into one row with index-augmented column names (CIP-0010).
 
     Turns an ``N × M`` DataFrame with a **unique** index into a ``1 × (N×M)``
@@ -499,7 +496,7 @@ def wide_flatten_dataframe(df: _facade().pd.DataFrame, *, separator: str='_', or
         wide[keys_field] = [keys_list]
     return wide
 
-def wide_unflatten_dataframe(wide: _facade().pd.DataFrame, *, separator: str='_', order: str='index_then_field', keys_field: str | None='flattenKeys', fields: list | None=None) -> _facade().pd.DataFrame:
+def wide_unflatten_dataframe(wide: pd.DataFrame, *, separator: str='_', order: str='index_then_field', keys_field: str | None='flattenKeys', fields: list | None=None) -> pd.DataFrame:
     """Inverse of materialized :func:`wide_flatten_dataframe` (CIP-0010 Pattern B).
 
     Rebuilds a tall frame from a single wide row. Uses ``keys_field`` (default
@@ -679,7 +676,7 @@ def read_wide_flatten(details):
     _facade().log.debug(f'wide_flatten: output_rows={len(wide.index)} output_cols={len(wide.columns)} result_index={list(wide.index)!r}')
     return wide
 
-def explode_list_field(df, field, inherit=None, index=None, drop_incomplete=False, incomplete_field='embedding', source=None, position=None, key=None, key_separator=':') -> _facade().pd.DataFrame:
+def explode_list_field(df, field, inherit=None, index=None, drop_incomplete=False, incomplete_field='embedding', source=None, position=None, key=None, key_separator=':') -> pd.DataFrame:
     """Expand a list-of-mappings column into one row per item (CIP-0014).
 
     Parent columns listed in *inherit* are copied onto every child row.
@@ -843,7 +840,7 @@ def _packable_cell(val):
         return val
     return val
 
-def _empty_packed_frame(columns, index_value, index_name) -> _facade().pd.DataFrame:
+def _empty_packed_frame(columns, index_value, index_name) -> pd.DataFrame:
     """One corpus row with empty array cells for each packed column."""
     packed = {dest: [[]] for dest in columns}
     idx_name = index_name or 'Name'
@@ -852,7 +849,7 @@ def _empty_packed_frame(columns, index_value, index_name) -> _facade().pd.DataFr
         out.insert(0, idx_name, index_value)
     return out
 
-def pack_dataframe(df, columns, index_value='corpus', index_name='Name', drop_incomplete=False, incomplete_field='embedding') -> _facade().pd.DataFrame:
+def pack_dataframe(df, columns, index_value='corpus', index_name='Name', drop_incomplete=False, incomplete_field='embedding') -> pd.DataFrame:
     """Stack selected columns into one row of aligned array cells (CIP-0014)."""
     work = _facade()._as_pandas(df).copy()
     if not isinstance(columns, dict) or not columns:
@@ -930,7 +927,7 @@ def omit_columns_frame(df, details):
         return df
     return work.drop(columns=drop)
 
-def reshape_for_write(df, details) -> _facade().pd.DataFrame:
+def reshape_for_write(df, details) -> pd.DataFrame:
     """Apply CIP-0014 explode / pack declared on a store, then write."""
     frame = _facade()._as_pandas(df)
     if 'explode' in details:

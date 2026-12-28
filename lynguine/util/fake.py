@@ -6,6 +6,7 @@ from pylatexenc.latexencode import unicode_to_latex
 
 from mimesis.locales import Locale
 from mimesis.keys import romanize
+from mimesis.random import Random
 
 from anyascii import anyascii
 
@@ -14,7 +15,7 @@ addess = mi.Address()
 datetime = mi.Datetime()
 text = mi.Text("en")
 code = mi.Code()
-random = mi.random.Random()
+random = Random()
 
 suffices = [
     "Jr.",

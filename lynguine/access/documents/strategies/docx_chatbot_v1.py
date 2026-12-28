@@ -43,8 +43,8 @@ def _paragraphs(document: Document) -> list[str]:
 
 
 class DocxChatbotV1:
-    id = "docx_chatbot.v1"
-    aspects = ("dialogue_units",)
+    id: str = "docx_chatbot.v1"
+    aspects: tuple[str, ...] = ("dialogue_units",)
 
     def segment(self, document: Document, **_params) -> list[Unit]:
         paras = _paragraphs(document)

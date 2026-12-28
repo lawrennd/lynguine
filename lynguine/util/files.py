@@ -31,7 +31,7 @@ def get_cvs_version(filename : str, full_path : str) -> str:
                 cvs_ver = split_vals[2]
     return cvs_ver
 
-def get_svn_version(filename : str, full_path : str) -> str:
+def get_svn_version(filename : str, full_path : str) -> dict[str, str] | list:
     """
     Get the SVN version of a file.
 
@@ -39,8 +39,8 @@ def get_svn_version(filename : str, full_path : str) -> str:
     :type filename: str
     :param full_path: The full path to the file.
     :type full_path: str
-    :return: The SVN version of the file.
-    :rtype: str
+    :return: The SVN details of the file, or an empty list if there are none.
+    :rtype: dict or list
     """
     
     # extract SVN version.

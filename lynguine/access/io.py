@@ -427,16 +427,16 @@ _COMPOSITE_TYPES = ("hstack", "vstack", "stack", "series")
 
 def finalize_data(
     df: pd.DataFrame,
-    interface: Interface,
+    interface: Interface | dict,
     compute=None,
-) -> tuple[pd.DataFrame, Interface]:
+) -> tuple[pd.DataFrame, Interface | dict]:
     """
     Finalize the data frame by augmenting with any columns.
 
     :param df: The data frame to be finalized.
     :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
-    :param interface: The interface of the data frame.
-    :type interface: lynguine.config.interface.Interface
+    :param interface: The interface of the data frame, or the details of its source.
+    :type interface: lynguine.config.interface.Interface or dict
     :param compute: Optional pre-built Compute-like engine (must expose
         ``prep`` / ``computes``). When omitted and ``interface`` has a
         ``compute`` section, ``lynguine.assess.compute.Compute`` is

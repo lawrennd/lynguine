@@ -7,10 +7,8 @@ from __future__ import annotations
 import codecs
 import difflib
 
-
-
-
-
+# For annotations. The code uses ``_facade().pd``, so that patches on the facade apply.
+import pandas as pd
 
 
 def _facade():
@@ -358,7 +356,7 @@ def _cell_from_arrow(value):
         return int(value)
     return value
 
-def _python_lists_from_parquet(df: _facade().pd.DataFrame) -> _facade().pd.DataFrame:
+def _python_lists_from_parquet(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     for col in out.columns:
         sample = out[col].dropna()
