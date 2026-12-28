@@ -163,8 +163,12 @@ def to_i(string):
     :rtype: int
     """
     try:
-        if string:
+        if not string:
+            return 0
+        try:
+            return int(string)
+        except ValueError:
+            # Only text such as "3.7" goes through float, which rounds large numbers.
             return int(float(string))
-        return 0
-    except ValueError:
-        raise ValueError(f"Invalid input for conversion to integer: '{string}'")
+    except (ValueError, OverflowError) as err:
+        raise ValueError(f"Invalid input for conversion to integer: '{string}'") from err

@@ -1643,10 +1643,10 @@ c        Expand the environment variables in the configuration.
             try:
                 log.debug(f'Reading yaml file "{fname}"')
                 data = load_yaml_mapping(fname)
-            except yaml.YAMLError as exc:
+            except (yaml.YAMLError, UnicodeDecodeError) as exc:
                 errmsg = f'Error reading yaml file "{fname}", error: {exc}'
                 log.error(errmsg)
-                raise ValueError(errmsg)
+                raise ValueError(errmsg) from exc
             if field is not None:
                 if field in data:
                     data = data[field]
@@ -1737,10 +1737,10 @@ c        Expand the environment variables in the configuration.
             try:
                 log.debug(f'Reading yaml file "{fname}"')
                 data = load_yaml_mapping(fname)
-            except yaml.YAMLError as exc:
+            except (yaml.YAMLError, UnicodeDecodeError) as exc:
                 errmsg = f'Error reading yaml file "{fname}", error: {exc}'
                 log.error(errmsg)
-                raise ValueError(errmsg)
+                raise ValueError(errmsg) from exc
             if field is not None:
                 if field in data:
                     data = data[field]
@@ -1779,10 +1779,10 @@ c        Expand the environment variables in the configuration.
             try:
                 log.debug(f'Reading yaml file "{fname}"')
                 data = load_yaml_mapping(fname)
-            except yaml.YAMLError as exc:
+            except (yaml.YAMLError, UnicodeDecodeError) as exc:
                 errmsg = f'Error reading yaml file "{fname}", error: {exc}'
                 log.error(errmsg)
-                raise ValueError(errmsg)
+                raise ValueError(errmsg) from exc
             if field is not None:
                 if field in data:
                     data = data[field]
