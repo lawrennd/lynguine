@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [187]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -40,3 +41,7 @@ Two related faults had the same effect on a smaller scale:
 
 Found while checking mutable defaults for CIP-0042 step 5, and fixed. No view in the
 lynguine or referia code and configuration was found to rely on the old behaviour.
+
+### 2026-12-28 (CI)
+
+PR 187 passes CI and is merged.

@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [187]
 owner: "Neil D. Lawrence"
 dependencies:
 - "2026-12-28_cip0042-access-util-types"
@@ -51,3 +52,7 @@ changed, fix those that are, and turn the rule on.
 ### 2026-12-28
 
 lynguine: 2,140 passed, 2 skipped. referia against this branch: 2,335 passed, no failures.
+
+### 2026-12-28 (CI)
+
+PR 187 passes CI and is merged.

@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [188]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -35,3 +36,7 @@ invalid input raises.
 ### 2026-12-28
 
 Found while checking raised errors for CIP-0042 step 5, and fixed.
+
+### 2026-12-28 (CI)
+
+PR 188 passes CI and is merged.
