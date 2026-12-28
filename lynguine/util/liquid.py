@@ -77,7 +77,7 @@ def load_template_env(ext=".md", template_dir=None):
         return env
     except Exception as e:
         # Handle specific exceptions as needed
-        raise RuntimeError(f"Failed to load template environment: {e}")
+        raise RuntimeError(f"Failed to load template environment: {e}") from e
 
 
 def _string_filter(fn):
@@ -112,8 +112,8 @@ def url_escape(string):
     """
     try:
         return urllib.parse.quote(string.encode('utf8'))
-    except UnicodeEncodeError:
-        raise ValueError("String encoding to UTF-8 failed")
+    except UnicodeEncodeError as err:
+        raise ValueError("String encoding to UTF-8 failed") from err
 
 def markdownify(string):
     """
@@ -127,7 +127,7 @@ def markdownify(string):
     try:
         return lynguine.util.misc.markdown2html(string)
     except Exception as e:
-        raise ValueError(f"Error converting markdown to HTML: {e}")
+        raise ValueError(f"Error converting markdown to HTML: {e}") from e
 
 def relative_url(string):
     """

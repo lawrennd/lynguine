@@ -947,11 +947,11 @@ def read_local(details):
     except KeyError as e:
         errmsg = f'Could not create data frame from details specified in "local" entry. Missing key {e}.'
         _facade().log.error(errmsg)
-        raise ValueError(errmsg)
+        raise ValueError(errmsg) from e
     except Exception as e:
         errmsg = f'Could not create data frame from details specified in "local" entry. {e}'
         _facade().log.error(errmsg)
-        raise ValueError(errmsg)
+        raise ValueError(errmsg) from e
     # Optionally set index name if not already set
     if df.index.name is None:
         _facade().log.debug('Index name not set in data frame. Setting to "index".')

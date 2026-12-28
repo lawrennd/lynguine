@@ -3,8 +3,14 @@
 Backlog: 2026-12-28_to-i-large-and-infinite, 2026-12-28_config-not-utf8-names-no-file.
 """
 
+from urllib.error import URLError
+
+import pandas as pd
 import pytest
 
+import lynguine.access.download as download
+import lynguine.util.liquid as liquid
+from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
 from lynguine.util.liquid import to_i
 
@@ -35,3 +41,36 @@ def test_a_file_that_cannot_be_read_is_named(loader, content, tmp_path, monkeypa
     with pytest.raises(ValueError, match=r"Error reading yaml file .*bad\.yml") as raised:
         LOADERS[loader](str(tmp_path))
     assert raised.value.__cause__ is not None
+
+
+def test_an_unreachable_url_is_named(tmp_path, monkeypatch):
+    error = URLError("no route")
+
+    def urlopen(url):
+        raise error
+
+    monkeypatch.setattr(download, "urlopen", urlopen)
+    downloader = object.__new__(download.FileDownloader)
+    with pytest.raises(ValueError, match="URL error no route when accessing http://localhost/f") as raised:
+        downloader._download_url("http://localhost/f", dir_name=str(tmp_path))
+    assert raised.value.__cause__ is error
+
+
+def test_a_selector_that_is_not_a_column_is_named():
+    frame = CustomDataFrame(pd.DataFrame({"s": [1]}, index=["x"]), colspecs={"writeseries": ["s"]})
+    frame._selector = "absent"
+    with pytest.raises(KeyError, match="absent") as raised:
+        frame.get_subindices()
+    assert isinstance(raised.value.__cause__, KeyError)
+
+
+def test_a_template_environment_that_fails_keeps_its_cause(monkeypatch):
+    error = OSError("unreadable")
+
+    def loader(path):
+        raise error
+
+    monkeypatch.setattr(liquid.liq, "FileSystemLoader", loader)
+    with pytest.raises(RuntimeError, match="unreadable") as raised:
+        liquid.load_template_env()
+    assert raised.value.__cause__ is error

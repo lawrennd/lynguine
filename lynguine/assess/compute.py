@@ -254,7 +254,7 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
                 raise ValueError(f"Cannot coerce argument {name!r} to int from empty string.")
             try:
                 return int(text, 10)
-            except ValueError:
+            except ValueError as err:
                 try:
                     f = float(text)
                 except ValueError as exc:
@@ -264,7 +264,7 @@ def _coerce_compute_arg(name: str, value: Any, type_name: str) -> Any:
                 if not np.isfinite(f) or f != int(f):
                     raise ValueError(
                         f"Cannot coerce argument {name!r} to int from {value!r}."
-                    )
+                    ) from err
                 return int(f)
         raise ValueError(
             f"Cannot coerce argument {name!r} to int from type "

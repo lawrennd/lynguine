@@ -288,7 +288,7 @@ class DataObject:
             subseries = self.get_subseries()[self._selector]
             return pd.Index(subseries.values, name=self._selector, dtype='object')
         except KeyError as err:
-            raise KeyError(f'Could not find index "{err}" in the subseries when using it as a selector.')
+            raise KeyError(f'Could not find index "{err}" in the subseries when using it as a selector.') from err
 
     def get_subseries_values(self):
         """

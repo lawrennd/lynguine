@@ -687,9 +687,9 @@ class FileDownloader:
         try:
             response = urlopen(url + suffix)
         except HTTPError as e:
-            raise ValueError(f"HTTP error {e.code} when accessing {url}")
+            raise ValueError(f"HTTP error {e.code} when accessing {url}") from e
         except URLError as e:
-            raise ValueError(f"URL error {e.reason} when accessing {url}")
+            raise ValueError(f"URL error {e.reason} when accessing {url}") from e
 
         self._save_file(response, save_path)
 
