@@ -10,21 +10,21 @@ Tests cover:
 - Performance characteristics
 """
 
+import subprocess
 import sys
 import time
-import subprocess
-import pytest
 from pathlib import Path
+
+import pytest
 
 requests = pytest.importorskip(
     "requests",
     reason="server mode client tests require requests (lynguine[server])",
 )
 
-from lynguine.server import check_server_running, get_lockfile_path
-from lynguine.client import ServerClient
 from lynguine import __version__
-
+from lynguine.client import ServerClient
+from lynguine.server import check_server_running, get_lockfile_path
 
 # Test configuration
 TEST_PORT = 8766  # Different from default to avoid conflicts
@@ -177,8 +177,8 @@ class TestServerInstanceChecking:
     def test_detect_non_lynguine_port_usage(self):
         """Test detecting when a non-lynguine application is using the port"""
         # Start a basic HTTP server (not lynguine)
-        from http.server import HTTPServer, BaseHTTPRequestHandler
         import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
         
         test_port = 58888  # Unusual port for testing
         
@@ -1222,8 +1222,8 @@ input:
     
     def test_session_recovery_simulation(self, server_process, client):
         """Test session recovery by checking persistence file"""
-        from pathlib import Path
         import json
+        from pathlib import Path
         
         interface_file = 'test_recovery.yml'
         interface_content = """

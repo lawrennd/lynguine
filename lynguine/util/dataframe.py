@@ -5,13 +5,12 @@ tests and vongole/referia to reuse without pulling the compute engine.
 """
 
 import datetime
+
 import numpy as np
 import pandas as pd
 
 import lynguine.config.context as context
 from lynguine.log import Logger
-
-
 
 cntxt = context.Context(name="lynguine")
 log = Logger(

@@ -1,11 +1,13 @@
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
+
 from lynguine.util.yaml import (
-    update_from_file,
+    FileFormatError,
+    extract_header_body,
     header_field,
     header_fields,
-    extract_header_body,
-    FileFormatError,
+    update_from_file,
 )
 
 # Mock Data

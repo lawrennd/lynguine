@@ -4,13 +4,8 @@ Public names are re-exported from ``lynguine.access.io``.
 """
 from __future__ import annotations
 
-
 import re
 import tempfile
-
-
-
-
 
 
 def _facade():

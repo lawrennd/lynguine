@@ -4,8 +4,9 @@ Tests for compute mode parameter (replace, append, prepend).
 This test file covers CIP-0007: Append Mode for Compute Operations.
 """
 
-import pytest
 import pandas as pd
+import pytest
+
 from lynguine.assess.compute import Compute
 from lynguine.assess.data import CustomDataFrame
 

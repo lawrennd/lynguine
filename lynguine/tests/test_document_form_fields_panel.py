@@ -54,7 +54,6 @@ from lynguine.tests.fixtures.documents.builders import (
     make_scan_like,
 )
 
-
 PANEL_ID = "panel_application.fixture.v1"
 PANEL_YML = (
     Path(__file__).resolve().parent

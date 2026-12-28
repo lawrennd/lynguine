@@ -7,10 +7,9 @@ from __future__ import annotations
 
 import os
 
+import pandas as pd
 import pytest
 import yaml
-
-import pandas as pd
 
 from lynguine.access.io import (
     _matches_exclude,

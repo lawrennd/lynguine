@@ -1,14 +1,11 @@
 # Fake data ideas initially from https://stackoverflow.com/questions/45574191/using-python-faker-generate-different-data-for-5000-rows
 import mimesis as mi
 import pandas as pd
-
-from pylatexenc.latexencode import unicode_to_latex
-
-from mimesis.locales import Locale
-from mimesis.keys import romanize
-from mimesis.random import Random
-
 from anyascii import anyascii
+from mimesis.keys import romanize
+from mimesis.locales import Locale
+from mimesis.random import Random
+from pylatexenc.latexencode import unicode_to_latex
 
 person = mi.Person("en")
 addess = mi.Address()

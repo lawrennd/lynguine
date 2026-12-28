@@ -8,8 +8,8 @@ Selection is by injection (``compute`` / ``compute_cls``) or by an interface
 
 from __future__ import annotations
 
-from typing import Any
 from collections.abc import Mapping
+from typing import Any
 
 from .compute import Compute
 

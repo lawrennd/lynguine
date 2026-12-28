@@ -1,11 +1,10 @@
 
-import yaml
 import unittest
 
+import yaml
 
 import lynguine.talk as nt
 
-    
 
 class TalkTests(unittest.TestCase):
     def test_talk_field(self):

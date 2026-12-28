@@ -1,9 +1,12 @@
-import pytest
-import pandas as pd
 from datetime import datetime
+from unittest.mock import MagicMock, patch
+
+import pandas as pd
+import pytest
+
 from lynguine.assess.compute import Compute  # Adjust the import as necessary
 from lynguine.assess.data import CustomDataFrame
-from unittest.mock import MagicMock, patch
+
 
 @pytest.fixture
 def mock_interface(mocker):

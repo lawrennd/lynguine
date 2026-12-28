@@ -2,36 +2,51 @@ import importlib.util
 import os
 import subprocess
 import sys
+from datetime import datetime
+from unittest.mock import patch
 
-import pandas as pd
+import bibtexparser as bp
 import numpy as np
+import pandas as pd
 import pytest
 import yaml
-from unittest.mock import patch
-from datetime import datetime
 from pandas.testing import assert_frame_equal
 
 import lynguine
-from lynguine.util.fake import Generate
+import lynguine.access.io as io_module
+import lynguine.config.context as context
+import lynguine.util.fake
+from lynguine.access.io import (
+    bibtex_column_order,
+    bibtex_sort_by,
+    read_bibtex,
+    read_csv,
+    read_excel,
+    read_fake,
+    read_json,
+    read_json_directory,
+    read_local,
+    read_markdown_directory,
+    read_yaml,
+    read_yaml_directory,
+    write_bibtex,
+    write_bibtex_file,
+    write_csv,
+    write_excel,
+    write_json,
+    write_json_directory,
+    write_markdown_directory,
+    write_yaml,
+    write_yaml_directory,
+)
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
-from lynguine.access.io import (
-    read_json, write_json, write_csv, read_csv, write_excel, read_excel, read_local, read_fake, read_bibtex, write_yaml,
-    read_yaml, write_json_directory, read_json_directory,
-    write_yaml_directory, read_yaml_directory, write_markdown_directory, write_bibtex, write_bibtex_file,
-    read_markdown_directory,
-    bibtex_column_order, bibtex_sort_by
-)
+from lynguine.util.dataframe import reorder_dataframe, to_store_dtypes
+from lynguine.util.fake import Generate
 from lynguine.util.misc import (
     extract_full_filename,
     sub_path_environment,
 )
-from lynguine.util.dataframe import reorder_dataframe, to_store_dtypes
-import lynguine.access.io as io_module
-import lynguine.config.context as context
-import lynguine.util.fake
-
-import bibtexparser as bp
 
 GSPREAD_AVAILABLE = importlib.util.find_spec("gspread_pandas") is not None
 
@@ -307,8 +322,9 @@ def test_pop_markdown_body_legacy_contents_and_na():
 
 
 def test_read_yaml_markdown_yaml_error_returns_empty(tmp_path, mocker):
-    from lynguine.access.io import _read_yaml_markdown
     import yaml as _yaml
+
+    from lynguine.access.io import _read_yaml_markdown
 
     path = tmp_path / "bad.md"
     path.write_text("---\nbroken: [\n---\n", encoding="utf-8")
@@ -352,7 +368,7 @@ def test_read_yaml_markdown_non_dict_metadata(tmp_path, mocker):
 
 
 def test_write_yaml_markdown_accepts_legacy_contents(tmp_path):
-    from lynguine.access.io import write_yaml_file, read_yaml_file
+    from lynguine.access.io import read_yaml_file, write_yaml_file
 
     path = tmp_path / "legacy.md"
     write_yaml_file({"Name": "n1", "contents": "old field body"}, str(path))

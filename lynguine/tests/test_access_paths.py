@@ -1,6 +1,7 @@
 """Tests for CIP-000A path confinement."""
 
 import os
+
 import pytest
 
 from lynguine.access.paths import PathEscapeError, resolve_under_roots
@@ -260,8 +261,8 @@ def test_from_file_inherit_binds_glob_source_directory(tmp_path):
 
 def test_from_flow_reads_inherited_glob_from_parent_dir(tmp_path):
     """from_flow must discover glob matches from inherit.directory, not the child."""
-    from lynguine.config.interface import Interface
     from lynguine.assess.data import CustomDataFrame
+    from lynguine.config.interface import Interface
 
     parent_dir = tmp_path / "catalog"
     child_dir = tmp_path / "today"
@@ -301,8 +302,8 @@ def test_inherited_glob_source_directory_is_relative_to_glob_root(tmp_path, monk
     then treated absolute matches as (parent, basename) and truncated
     ``applications/panel/...`` to ``panel``, which 404'd listing URLs.
     """
-    from lynguine.config.interface import Interface
     from lynguine.assess.data import CustomDataFrame
+    from lynguine.config.interface import Interface
 
     parent_dir = tmp_path / "catalog"
     child_dir = tmp_path / "today"
@@ -379,8 +380,8 @@ def test_bind_leaves_absolute_glob_directory():
 
 def test_from_flow_reads_inherited_data_under_parent_dir(tmp_path):
     """from_flow must read inherited data files from inherit.directory."""
-    from lynguine.config.interface import Interface
     from lynguine.assess.data import CustomDataFrame
+    from lynguine.config.interface import Interface
 
     parent_dir = tmp_path / "parent"
     child_dir = tmp_path / "child"

@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 
 from lynguine.security.secure_logging import SanitizingFormatter
 

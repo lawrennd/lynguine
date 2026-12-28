@@ -15,223 +15,219 @@ jail (CIP-000D cluster A).
 # Imports marked ``noqa: F401`` look unused here, but the modules split from this one
 # (``_tabular``, ``_yaml_markdown`` and so on) reach them through ``_facade()``, and
 # tests patch some of them on this module. Removing one breaks those modules (CIP-0042).
-import os
 import errno
-import glob  # noqa: F401
-import gzip  # noqa: F401
 import fnmatch  # noqa: F401
 import functools  # noqa: F401
+import glob  # noqa: F401
+import gzip  # noqa: F401
+import json  # noqa: F401
+import os
+import re  # noqa: F401
 from datetime import datetime
 
-
-import re  # noqa: F401
-
-import yaml  # noqa: F401
-import json  # noqa: F401
-
+import bibtexparser as bp  # noqa: F401
+import frontmatter  # noqa: F401
 import numpy as np  # noqa: F401
 import pandas as pd
-
-import frontmatter  # noqa: F401
 import pypandoc  # noqa: F401
+import yaml  # noqa: F401
 
-import bibtexparser as bp  # noqa: F401
-
+from ..config.context import Context
+from ..config.interface import Interface
+from ..log import Logger
+from ..util.dataframe import (
+    is_missing_store_value,  # noqa: F401
+    reorder_dataframe,  # noqa: F401
+    set_value_with_coercion,
+    to_store_dtypes,  # noqa: F401
+)
 from ..util.misc import (
+    extract_file_type,
     extract_full_filename,
     extract_root_directory,  # noqa: F401
-    extract_file_type,
     remove_nan,  # noqa: F401
     reorder_dictionary,  # noqa: F401
     sub_path_environment,  # noqa: F401
 )
-from .paths import confine_configured_path
-from .yaml_load import safe_load as safe_load_yaml  # noqa: F401
 
-
-# CIP-0030 facade re-exports
-from ._gsheet import (  # noqa: E402,F401
-    _require_gspread,
-    extract_sheet,
-    _get_google_sheets_config,
-    read_gsheet,
-    write_gsheet,
-)
+# CIP-0030 facade re-exports, from here to ``io_types``.
 from ._bibtex_tex import (  # noqa: E402,F401
     read_bibtex,
-    write_bibtex,
     read_bibtex_file,
-    write_bibtex_file,
-    read_docx_file,
     read_docx,
+    read_docx_file,
+    read_file,
     read_talk_file,
     read_talk_include_file,
+    read_txt_file,
+    write_bibtex,
+    write_bibtex_file,
     write_docx_file,
     write_tex_file,
-    read_txt_file,
-    read_file,
 )
-from ._yaml_markdown import (  # noqa: E402,F401
-    _compress_kwargs,
-    gzip_codec_from_name,
-    resolve_text_codec,
-    _raise_if_undeclared_gzip,
-    open_text_store,
-    multiline_str_representer,
-    LynguineSafeDumper,
-    _dig_mapping_path,
-    _project_yaml_document_fields,
-    _yaml_mapping_to_frame,
-    read_yaml,
-    read_markdown,
-    write_markdown,
-    write_yaml,
-    is_markdown_yaml_path,
-    _pop_markdown_body,
-    read_yaml_file,
-    _read_yaml_markdown,
-    yaml_prep,
-    write_yaml_file,
-    read_yaml_meta_file,
-    write_yaml_meta_file,
-    read_markdown_file,
-    write_markdown_file,
-    write_url_file,
-    create_document_content,
-    create_letter,
-    write_letter_file,
-    write_formlink,
-)
-from ._tabular import (  # noqa: E402,F401
-    PyArrowMissingError,
-    _import_pyarrow,
-    _parquet_compression,
-    _cell_as_nested_list,
-    _arrow_list_type,
-    _list_column_arrow_types,
-    _float32_block,
-    _offsets_array,
-    _numeric_list_column_to_arrow,
-    _list_type_depth,
-    _contains_float_list,
-    _numeric_list_array,
-    _dataframe_to_arrow_table,
-    _declared_parquet_types,
-    _declared_column_to_arrow,
-    _json_cell_default,
-    _is_missing_cell,
-    _store_frame,
-    _object_column_to_arrow,
-    _cell_from_arrow,
-    _python_lists_from_parquet,
-    parquet_codec_from_file,
-    str_type,
-    bool_type,
-    int_type,
-    float_type,
-    extract_dtypes,
-    read_json,
-    write_json,
-    read_json_file,
-    write_json_file,
-    _warn_unused_csv_keys,
-    _csv_column_names,
-    _csv_encoding,
-    read_csv,
-    read_parquet,
-    _PartialProjection,
-    _ProjectionLedger,
-    _with_projection_ledger,
-    _check_projection,
-    _projection_missing_message,
-    _projection_names,
-    _partial_projection,
-    _rename_keys,
-    _parquet_projection,
-    read_excel,
-    _uniquify_index_values,
-    read_fake,
-    read_local,
-    read_list,
-    write_excel,
-    write_csv,
-    write_parquet,
-    _parquet_write_options,
-    read_parquet_files,
-    _project_mapping_fields,
-    _wrap_list_payload,
-    read_files,
-)
-
-
-# CIP-0030 directory/stack facade re-exports
 from ._directory import (  # noqa: E402,F401
+    _matches_exclude,
     _relative_posix,
     _store_path_fields,
-    _matches_exclude,
-    read_directory,
-    read_parquet_directory,
-    write_directory,
     default_file_reader,
     default_file_writer,
     directory_readers,
     directory_writers,
     gdrf_,
-    update_store_fields,
     gdwf_,
     populate_directory_readers,
     populate_directory_writers,
-    read_yaml_directory,
-    read_json_directory,
     read_bibtex_directory,
-    read_markdown_directory,
-    read_plain_directory,
-    read_meta_directory,
+    read_directory,
     read_docx_directory,
+    read_json_directory,
+    read_markdown_directory,
+    read_meta_directory,
+    read_parquet_directory,
+    read_plain_directory,
+    read_yaml_directory,
+    update_store_fields,
+    write_directory,
     write_json_directory,
-    write_yaml_directory,
     write_markdown_directory,
     write_meta_directory,
+    write_yaml_directory,
+)
+from ._gsheet import (  # noqa: E402,F401
+    _get_google_sheets_config,
+    _require_gspread,
+    extract_sheet,
+    read_gsheet,
+    write_gsheet,
 )
 from ._stack import (  # noqa: E402,F401
-    _propagate_path_context,
-    read_hstack,
-    _hstack_normalize_mode,
-    _casefold_join_value,
-    _raise_if_casefold_collision,
+    EXPLODE_SPEC_KEYS,
     _casefold_display_map,
-    _join_on_casefolded_index,
-    _merge_on_casefolded_column,
+    _casefold_join_value,
     _drop_join_suffix_collisions,
     _drop_merge_suffix_collisions,
+    _drop_nested_keys,
+    _empty_packed_frame,
+    _explode_key,
+    _hstack_normalize_mode,
+    _join_on_casefolded_index,
+    _merge_on_casefolded_column,
+    _nested_tall_index_column,
+    _packable_cell,
+    _propagate_path_context,
+    _raise_if_casefold_collision,
+    _validate_wide_flatten_index,
+    _validate_wide_flatten_order,
+    compose_wide_column_name,
+    explode_fields,
+    explode_from_spec,
+    explode_list_field,
+    omit_columns_frame,
+    omit_nested_keys_frame,
+    pack_dataframe,
+    parse_wide_column_name,
+    read_hstack,
+    read_series,
     read_stack,
     read_vstack,
-    read_series,
-    _validate_wide_flatten_order,
-    _validate_wide_flatten_index,
-    compose_wide_column_name,
-    parse_wide_column_name,
+    read_wide_flatten,
+    reshape_for_write,
     wide_flatten_dataframe,
     wide_unflatten_dataframe,
     wide_view_get,
     wide_view_set,
-    _nested_tall_index_column,
-    read_wide_flatten,
-    explode_list_field,
-    _explode_key,
-    EXPLODE_SPEC_KEYS,
-    explode_fields,
-    explode_from_spec,
-    _packable_cell,
-    _empty_packed_frame,
-    pack_dataframe,
-    _drop_nested_keys,
-    omit_nested_keys_frame,
-    omit_columns_frame,
-    reshape_for_write,
 )
-
-
+from ._tabular import (  # noqa: E402,F401
+    PyArrowMissingError,
+    _arrow_list_type,
+    _cell_as_nested_list,
+    _cell_from_arrow,
+    _check_projection,
+    _contains_float_list,
+    _csv_column_names,
+    _csv_encoding,
+    _dataframe_to_arrow_table,
+    _declared_column_to_arrow,
+    _declared_parquet_types,
+    _float32_block,
+    _import_pyarrow,
+    _is_missing_cell,
+    _json_cell_default,
+    _list_column_arrow_types,
+    _list_type_depth,
+    _numeric_list_array,
+    _numeric_list_column_to_arrow,
+    _object_column_to_arrow,
+    _offsets_array,
+    _parquet_compression,
+    _parquet_projection,
+    _parquet_write_options,
+    _partial_projection,
+    _PartialProjection,
+    _project_mapping_fields,
+    _projection_missing_message,
+    _projection_names,
+    _ProjectionLedger,
+    _python_lists_from_parquet,
+    _rename_keys,
+    _store_frame,
+    _uniquify_index_values,
+    _warn_unused_csv_keys,
+    _with_projection_ledger,
+    _wrap_list_payload,
+    bool_type,
+    extract_dtypes,
+    float_type,
+    int_type,
+    parquet_codec_from_file,
+    read_csv,
+    read_excel,
+    read_fake,
+    read_files,
+    read_json,
+    read_json_file,
+    read_list,
+    read_local,
+    read_parquet,
+    read_parquet_files,
+    str_type,
+    write_csv,
+    write_excel,
+    write_json,
+    write_json_file,
+    write_parquet,
+)
+from ._yaml_markdown import (  # noqa: E402,F401
+    LynguineSafeDumper,
+    _compress_kwargs,
+    _dig_mapping_path,
+    _pop_markdown_body,
+    _project_yaml_document_fields,
+    _raise_if_undeclared_gzip,
+    _read_yaml_markdown,
+    _yaml_mapping_to_frame,
+    create_document_content,
+    create_letter,
+    gzip_codec_from_name,
+    is_markdown_yaml_path,
+    multiline_str_representer,
+    open_text_store,
+    read_markdown,
+    read_markdown_file,
+    read_yaml,
+    read_yaml_file,
+    read_yaml_meta_file,
+    resolve_text_codec,
+    write_formlink,
+    write_letter_file,
+    write_markdown,
+    write_markdown_file,
+    write_url_file,
+    write_yaml,
+    write_yaml_file,
+    write_yaml_meta_file,
+    yaml_prep,
+)
 from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     MissingIOCredentialError,
     PluginImportError,
@@ -247,16 +243,8 @@ from .io_types import (  # noqa: F401 — re-exported CIP-0019 plugin API
     try_write_registered_type,
     unknown_io_type_message,
 )
-from ..config.context import Context
-from ..util.dataframe import (
-    is_missing_store_value,  # noqa: F401
-    reorder_dataframe,  # noqa: F401
-    set_value_with_coercion,
-    to_store_dtypes,  # noqa: F401
-)
-from ..log import Logger
-
-from ..config.interface import Interface
+from .paths import confine_configured_path
+from .yaml_load import safe_load as safe_load_yaml  # noqa: F401
 
 GSPREAD_AVAILABLE = True
 try:
@@ -272,16 +260,16 @@ GSHEETS_EXTRA_MESSAGE = (
 
 # Import secure credential management
 try:
-    from ..security.credentials import (
-        get_credential_manager,  # noqa: F401
-        CredentialNotFoundError,  # noqa: F401
-        CredentialValidationError  # noqa: F401
-    )
     from ..security.access_control import (
-        get_access_controller,  # noqa: F401
-        AccessLevel,  # noqa: F401
         AccessDeniedError,  # noqa: F401
-        RateLimitError  # noqa: F401
+        AccessLevel,  # noqa: F401
+        RateLimitError,  # noqa: F401
+        get_access_controller,  # noqa: F401
+    )
+    from ..security.credentials import (
+        CredentialNotFoundError,  # noqa: F401
+        CredentialValidationError,  # noqa: F401
+        get_credential_manager,  # noqa: F401
     )
     from ..security.secure_logging import redact_credential_identifier  # noqa: F401
     SECURE_CREDENTIALS_AVAILABLE = True

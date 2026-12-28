@@ -1,7 +1,16 @@
-import pytest
 import subprocess
 from unittest.mock import mock_open, patch
-from lynguine.util.files import get_cvs_version, get_svn_version, get_git_version, read_txt_file, extract_file_details
+
+import pytest
+
+from lynguine.util.files import (
+    extract_file_details,
+    get_cvs_version,
+    get_git_version,
+    get_svn_version,
+    read_txt_file,
+)
+
 
 def test_get_cvs_version_found():
     mock_file_content = "D/filename/1.1/\n"

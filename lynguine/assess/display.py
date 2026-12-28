@@ -1,7 +1,7 @@
 import pandas as pd
 
-from ..log import Logger
 from ..config.context import Context
+from ..log import Logger
 
 ctxt = Context()
 log = Logger(

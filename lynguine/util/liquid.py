@@ -5,11 +5,12 @@ must not import ``lynguine.assess``.
 """
 
 import os
-import lynguine
-import liquid as liq  # More descriptive alias
 import urllib.parse
 
+import liquid as liq  # More descriptive alias
 from liquid import FilterContext
+
+import lynguine
 
 
 def liquid_root_identifiers(source, env=None):

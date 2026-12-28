@@ -234,7 +234,7 @@ def test_set_without_master_key_does_not_write_env(
 
 
 def test_module_entry_point_exports_main():
-    from lynguine.security.cli import main as cli_main
     import lynguine.security.__main__ as module_main
+    from lynguine.security.cli import main as cli_main
 
     assert module_main.main is cli_main

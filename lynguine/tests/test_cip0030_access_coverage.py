@@ -12,7 +12,10 @@ import yaml
 
 import lynguine.access.io as io
 from lynguine.security.access_control import AccessDeniedError, RateLimitError
-from lynguine.security.credentials import CredentialNotFoundError, CredentialValidationError
+from lynguine.security.credentials import (
+    CredentialNotFoundError,
+    CredentialValidationError,
+)
 
 
 def test_gsheet_sheet_defaults_and_secure_credential_paths(monkeypatch):

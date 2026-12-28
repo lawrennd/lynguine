@@ -5,20 +5,20 @@ This module provides role-based access control, credential usage auditing,
 and security event logging for the credential management system.
 """
 
+import json
 import logging
+import os
 import threading
-from typing import Any
 from datetime import datetime
 from enum import Enum
-import json
 from pathlib import Path
-import os
+from typing import Any
 
 from ._clock import utc_now
 from .secure_logging import (
+    SanitizingFormatter,
     get_secure_logger,
     redact_credential_identifier,
-    SanitizingFormatter,
 )
 
 

@@ -8,12 +8,12 @@ error messages while maintaining useful debugging information.
 import hashlib
 import logging
 import re
+import sys
 import traceback
 from numbers import Number
+from re import Pattern
 from types import TracebackType
 from typing import Any, Literal
-from re import Pattern
-import sys
 
 # Truncated hex length for log-safe credential identifiers (CIP-000B).
 IDENTIFIER_HASH_LENGTH = 12

@@ -7,11 +7,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 
 
-
-
-
-
-
 def _facade():
     """Return the public io facade so monkeypatches on that module apply."""
     from lynguine.access import io as _io

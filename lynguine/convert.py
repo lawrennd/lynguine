@@ -1,8 +1,10 @@
 #!/usr/bin/env python
 
-import stringcase
 import tokenize
 from tokenize import NAME
+
+import stringcase
+
 
 def handle_token(typ, token, srowcols, erowcols, line):
     (srow, scol) = srowcols

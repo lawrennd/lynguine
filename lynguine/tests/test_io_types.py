@@ -8,7 +8,6 @@ import pytest
 from pandas.testing import assert_frame_equal
 
 from lynguine.access.io import read_data, write_data
-from lynguine.util.dataframe import to_store_dtypes
 from lynguine.access.io_types import (
     MissingIOCredentialError,
     PluginImportError,
@@ -23,6 +22,7 @@ from lynguine.access.io_types import (
 )
 from lynguine.assess.data import CustomDataFrame
 from lynguine.config.interface import Interface
+from lynguine.util.dataframe import to_store_dtypes
 
 
 @pytest.fixture

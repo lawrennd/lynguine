@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from lynguine.access.io import read_yaml_directory
-from lynguine.access.io import explode_from_spec
+from lynguine.access.io import explode_from_spec, read_yaml_directory
 
 
 def _write(path, data):

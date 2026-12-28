@@ -5,20 +5,21 @@ Manages CustomDataFrame instances loaded from interface files,
 providing focus-based navigation and data access with session
 persistence for crash recovery.
 """
+import json
 import os
+import threading
 import time
 import uuid
-import json
-import yaml
-from typing import Any
 from pathlib import Path
-import threading
+from typing import Any
+
+import yaml
 
 from .access.paths import DEFAULT_ROOTS, resolve_under_roots
-from .config.interface import Interface
 from .assess.data import CustomDataFrame
-from .log import Logger
 from .config.context import Context
+from .config.interface import Interface
+from .log import Logger
 
 cntxt = Context(name="lynguine")
 log = Logger(

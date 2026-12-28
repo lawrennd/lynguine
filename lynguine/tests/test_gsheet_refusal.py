@@ -12,8 +12,8 @@ from lynguine.security import (
     AuditLogger,
     CredentialAccessController,
     CredentialManager,
-    RateLimitError,
     RateLimiter,
+    RateLimitError,
 )
 
 DETAILS = {"credential": "google_sheets_oauth"}

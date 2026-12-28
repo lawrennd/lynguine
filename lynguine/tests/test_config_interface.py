@@ -1,8 +1,13 @@
 import os
-import yaml
-import pytest
 from io import StringIO
-from lynguine.config.interface import Interface, _HConfig  # Adjust the import as per your project structure
+
+import pytest
+import yaml
+
+from lynguine.config.interface import (  # Adjust the import as per your project structure
+    Interface,
+    _HConfig,
+)
 
 # Mocked content of YAML files
 

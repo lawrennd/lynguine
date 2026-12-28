@@ -7,9 +7,9 @@ import time
 import types
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from unittest.mock import MagicMock
 
 import pytest
-from unittest.mock import MagicMock
 
 from lynguine.assess.compute import (
     POOLABLE_EFFECTS,

@@ -35,9 +35,9 @@ from lynguine.access.documents.engines.paper_frontmatter import (
     strip_leading_publisher_front_matter,
 )
 from lynguine.access.documents.model import Document, Page, TextLayer
+from lynguine.access.documents.segment import _drop_authors_without_title
 from lynguine.access.documents.strategies.loader import load_strategy_yaml
 from lynguine.assess.compute import Compute
-from lynguine.access.documents.segment import _drop_authors_without_title
 from lynguine.tests.fixtures.documents.builders import (
     make_academic_paper_front,
     make_academic_paper_three_authors,

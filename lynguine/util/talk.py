@@ -1,7 +1,7 @@
 import os
+import warnings
 from collections.abc import Sequence
 from datetime import date
-import warnings
 
 import lynguine.util.tex as latex
 import lynguine.util.yaml as ny

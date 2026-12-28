@@ -260,9 +260,10 @@ def test_extract_dtypes_and_writers_use_logical_mapping(tmp_path):
     assert "nan" not in text.lower()
 
     pytest.importorskip("pyarrow")
-    import lynguine.access.io as io
     import pyarrow as pa
     import pyarrow.parquet as pq
+
+    import lynguine.access.io as io
 
     assert io._declared_parquet_types(None, pa) == {}
     declared = io._declared_parquet_types(

@@ -10,10 +10,10 @@ from typing import Any, Literal
 
 import pandas as pd
 
-from .errors import SparseTextLayerError
-from .model import Document, TextLayer
 from .docx_reader import read_docx
+from .errors import SparseTextLayerError
 from .markdown import read_markdown
+from .model import Document, TextLayer
 from .pdf import read_pdf
 from .recogniser import StrategyCandidate, choose_strategy
 from .strategy import ensure_builtin_strategies, get_strategy, resolve_strategy_arg

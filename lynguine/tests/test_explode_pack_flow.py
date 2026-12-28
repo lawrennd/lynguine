@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
 import gzip
+import importlib.util
 
 import numpy as np
 import pandas as pd
@@ -1262,6 +1262,7 @@ def test_output_explode_drop_incomplete_and_skip_child_grain_reload(tmp_path):
 def test_parquet_write_options_skips_dict_and_stats_for_struct_nested_floats():
     """Struct-nested float lists (unit-grain embed caches) skip dictionary/stat pages."""
     import pyarrow as pa
+
     from lynguine.access.io import _parquet_write_options
 
     table = pa.table(

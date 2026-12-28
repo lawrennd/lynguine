@@ -5,24 +5,22 @@ must not import ``lynguine.assess`` (avoids access↔assess cycles via util).
 """
 
 import math
-import re
 import os
+import re
 import shutil
 import urllib.parse
 import urllib.request
 from collections.abc import Sequence
+from keyword import iskeyword
 from typing import overload
-
-import numpy as np
-import pandas as pd
 
 import markdown
 import markdownify
+import numpy as np
+import pandas as pd
 
 import lynguine.config.context as context
 from lynguine.log import Logger
-
-from keyword import iskeyword
 
 cntxt = context.Context(name="lynguine")
 log = Logger(
