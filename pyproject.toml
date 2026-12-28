@@ -126,8 +126,9 @@ line-length = 88
 src = ["lynguine"]
 
 [tool.ruff.lint]
-# Syntax errors, all Pyflakes rules, bare excepts, and defaults shared between calls.
-select = ["E9", "E722", "F", "ANN", "B006"]
+# Syntax errors, all Pyflakes rules, bare excepts, defaults shared between calls, and
+# errors raised without their cause.
+select = ["E9", "E722", "F", "ANN", "B006", "B904"]
 
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true
