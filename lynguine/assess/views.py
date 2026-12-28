@@ -168,7 +168,8 @@ class ViewsMixin:
             raise TypeError('View should be a "dict" or an "Interface".')
         if self.conditions(view):
             if 'local' in view:
-                local.update(view['local'])
+                # A new dictionary, so other views do not see these values.
+                local = {**local, **view['local']}
             if 'list' in view:
                 values = []
                 for v in view['list']:
@@ -302,7 +303,7 @@ class ViewsMixin:
         """
         if kwargs is None:
             kwargs = self.mapping()
-        kwargs.update(local)
+        kwargs = {**kwargs, **local}
         try:
             return display.format(**kwargs)
         except KeyError as err:
