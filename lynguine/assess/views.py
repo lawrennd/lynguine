@@ -4,6 +4,8 @@ Public methods remain on ``CustomDataFrame`` via ``ViewsMixin``.
 """
 
 
+from collections.abc import Mapping
+
 from ..config.interface import Interface
 from ..util.misc import remove_nan, to_camel_case
 from ..util.liquid import liquid_root_identifiers
@@ -150,7 +152,7 @@ class ViewsMixin:
                 value += '\n\n'
         return value
 
-    def view_to_value(self, view, kwargs=None, local={}):
+    def view_to_value(self, view, kwargs=None, local: Mapping = {}):
         """
         Create the text of the view.
 
@@ -168,7 +170,8 @@ class ViewsMixin:
             raise TypeError('View should be a "dict" or an "Interface".')
         if self.conditions(view):
             if 'local' in view:
-                local.update(view['local'])
+                # A new dictionary, so other views do not see these values.
+                local = {**local, **view['local']}
             if 'list' in view:
                 values = []
                 for v in view['list']:
@@ -245,7 +248,7 @@ class ViewsMixin:
         elif 'display' in view:
             return self.display_to_tmpname(view['display'])
 
-    def tally_to_value(self, tally, kwargs=None, local={}):
+    def tally_to_value(self, tally, kwargs=None, local: Mapping = {}):
         """
         Create the text of the view.
 
@@ -286,7 +289,7 @@ class ViewsMixin:
                         return False
         return True
 
-    def display_to_value(self, display, kwargs=None, local={}):
+    def display_to_value(self, display, kwargs=None, local: Mapping = {}):
         """
         Convert a display string to a string.
 
@@ -302,13 +305,13 @@ class ViewsMixin:
         """
         if kwargs is None:
             kwargs = self.mapping()
-        kwargs.update(local)
+        kwargs = {**kwargs, **local}
         try:
             return display.format(**kwargs)
         except KeyError as err:
             raise KeyError(f'''The mapping doesn't contain the key {err} requested in "{display}". Set the mapping in "_referia.yml".''') from err
 
-    def liquid_to_value(self, display, kwargs=None, local={}):
+    def liquid_to_value(self, display, kwargs=None, local: Mapping = {}):
         """
         Convert a liquid template to a string.
 
@@ -361,7 +364,7 @@ class ViewsMixin:
             tmpname += self.view_to_tmpname(tally['end'])
         return tmpname
 
-    def tally_values(self, tally, kwargs=None, local={}):
+    def tally_values(self, tally, kwargs=None, local: Mapping = {}):
         """
         Create the text of the tally. A tally has a "begin" field, and an "end" field and is used for summarising a series.
 

@@ -13,7 +13,9 @@ from deepdiff import DeepDiff
 def create_test_dataframe(colspecs="cache"):
     return lynguine.assess.data.CustomDataFrame({'A': [1, 2, 3], 'B': [4, 5, 6]}, colspecs=colspecs)
 
-def create_test_dataframe2(colspecs={"parameters" : ["A"], "writeseries" : ["B"]}):
+def create_test_dataframe2(colspecs=None):
+    if colspecs is None:
+        colspecs = {"parameters" : ["A"], "writeseries" : ["B"]}
     return lynguine.assess.data.CustomDataFrame({'A': [1, 1, 1], 'B': [4, 5, 6]}, colspecs=colspecs)
 
 def create_test_dataframe3(colspecs="data"):

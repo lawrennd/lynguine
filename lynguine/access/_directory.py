@@ -4,6 +4,8 @@ Public names are re-exported from ``lynguine.access.io``.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 
 
 
@@ -82,7 +84,7 @@ def _matches_exclude(rel_posix, patterns):
             return True
     return False
 
-def read_directory(details, filereader=None, filereader_args={}, default_glob='*', source=None, batch_reader=None):
+def read_directory(details, filereader=None, filereader_args: Mapping = {}, default_glob='*', source=None, batch_reader=None):
     """
     Read data from a directory of files.
 
@@ -245,7 +247,7 @@ def read_parquet_directory(details):
         batch_reader = _facade().functools.partial(_facade().read_parquet_files, narrow=lambda names: partial.narrow(names, extra))
     return _facade().read_directory(details=details, default_glob=globname, source=details.get('source'), batch_reader=batch_reader)
 
-def write_directory(df, details, filewriter=None, filewriter_args={}):
+def write_directory(df, details, filewriter=None, filewriter_args: Mapping = {}):
     """
     Write scoring data to a directory of files.
 

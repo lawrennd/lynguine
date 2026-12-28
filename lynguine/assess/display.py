@@ -122,12 +122,12 @@ class WidgetCluster:
             else:
                 raise ValueError(f"Attempt to update widget \"{key}\" when it doesn't exist.")
 
-    def to_markdown(self, skip=[]):
+    def to_markdown(self, skip=()):
         """
         Convert the widget cluster to markdown format.
 
-        :param skip: List of widget keys to skip in the conversion, defaults to []
-        :type skip: list, optional
+        :param skip: List of widget keys to skip in the conversion, defaults to none
+        :type skip: list or tuple, optional
         :return: Markdown representation of the widget cluster
         :rtype: str
         """

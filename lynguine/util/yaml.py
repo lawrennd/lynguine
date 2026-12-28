@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from ..config.interface import Interface
 
 from ..access import io
@@ -29,7 +31,7 @@ def update_from_file(dictionary, filename):
     return dictionary
     
 
-def header_field(field, fields, user_file=["_config.yml"]):
+def header_field(field, fields, user_file: str | Sequence[str] = ["_config.yml"]):
     """
     Return one field from yaml header fields.
 

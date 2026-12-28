@@ -1,4 +1,6 @@
 
+from collections.abc import Mapping
+
 import pandas as pd
 import numpy as np
 
@@ -1116,7 +1118,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
 
         
     
-    def summary_view_to_value(self, view, kwargs=None, local={}):
+    def summary_view_to_value(self, view, kwargs=None, local: Mapping = {}):
         """
         Create the text of the summary view.
 
