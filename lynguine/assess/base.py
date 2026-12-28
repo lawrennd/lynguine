@@ -710,37 +710,101 @@ class DataObject:
 
         :return: The value that is the focus for the DataFrame.
         """
-        # Check whether the column is a series column.
         col = self.get_column()
         index = self.get_index()
-        if col == self.index.name:
+        subindex = None
+        # Ask for the subindex only when there is more than one entry to choose from,
+        # because get_subindex can set the focus.
+        if col != self.index.name and self.isseries(col) and self._selector is not None and isinstance(self.at[index, col], pd.Series):
+            subindex = self.get_subindex()
+        return self._read_cell(index, col, self._selector, subindex)
+
+    def _read_cell(self, index, column, selector=None, subindex=None):
+        """
+        Read one cell without using the focus.
+
+        ``get_value`` and ``get_cell`` both read through this method, so a subclass that
+        overrides it changes both (CIP-0040).
+
+        :param index: The index of the cell.
+        :param column: The column of the cell.
+        :param selector: The column that tells the entries of a series apart.
+        :param subindex: The entry to read. If None, the last entry is read.
+        :return: The value of the cell.
+        """
+        if column == self.index.name:
             return index
-        _facade().log.debug('Getting value for index "%s" and column "%s"', index, col)
-        val = self.at[index, col]
-        _facade().log.debug('Got value for column "%s" type=%s', col, type(val).__name__)
-        val = view_missing(val, _declared_logical(self, col))
+        _facade().log.debug('Getting value for index "%s" and column "%s"', index, column)
+        val = self.at[index, column]
+        _facade().log.debug('Got value for column "%s" type=%s', column, type(val).__name__)
+        val = view_missing(val, _declared_logical(self, column))
         if val is None:
             return None
         if not isinstance(val, pd.Series):
             return val
-        if self.isseries(col):
-            # If it is a series column, return the element of val where the self._selector column equals the self._subindex value.
-            if self._selector is None:
+        if self.isseries(column):
+            # If it is a series column, return the element of val where the selector column equals the subindex.
+            if selector is None:
                 errmsg = 'Selector not set.'
                 _facade().log.error(errmsg)
                 raise KeyError(errmsg)
-            if self.get_subindex() is None:
+            if subindex is None:
                 _facade().log.debug('Subindex not set, will default to last row.')
                 selection = val
             else:
-                selection = val[self.at[index, self._selector] == self._subindex]
+                selection = val[self.at[index, selector] == subindex]
             if len(selection) > 1:
-                _facade().log.warning(f'Multiple values found for selector "{self._selector}" and subindex "{self._subindex}". returning the last.')
-            return view_missing(selection.iloc[-1], _declared_logical(self, col))
+                _facade().log.warning(f'Multiple values found for selector "{selector}" and subindex "{subindex}". returning the last.')
+            return view_missing(selection.iloc[-1], _declared_logical(self, column))
         else:
-            errmsg = f'Column "{col}" is not a series column and yet the return value from it was a series..'
+            errmsg = f'Column "{column}" is not a series column and yet the return value from it was a series..'
             _facade().log.error(errmsg)
             raise KeyError(errmsg)
+
+    def get_cell(self, index, column, *, selector=None, subindex=None):
+        """
+        Get the value of one cell, without reading or moving the focus (CIP-0040).
+
+        Hooks that a subclass runs in ``set_index`` are not run.
+
+        :param index: The index of the cell. Ignored for a parameter, which belongs to
+            no record.
+        :param column: The column of the cell. The name of the index gives the index.
+        :param selector: For a series column, the column that tells its entries apart.
+        :param subindex: For a series column, the entry to read.
+        :return: The value of the cell.
+        :raises KeyError: If the index, column, selector or subindex is not found.
+        :raises ValueError: If a series column is given without a selector and subindex.
+        """
+        self._check_cell(index, column, selector, subindex, writing=False)
+        return self._read_cell(index, column, selector, subindex)
+
+    def _check_cell(self, index, column, selector, subindex, writing):
+        """
+        Check that an explicitly named cell exists, and that it is named in full.
+
+        :raises KeyError: If the index, column, selector or subindex is not found.
+        :raises ValueError: If a series column is given without a selector and subindex.
+        """
+        typ = self.get_column_type(column)
+        error = None
+        if typ is None and (writing or column != self.index.name):
+            error = KeyError(f'Column "{column}" not found in data')
+        elif typ is not None and self._is_singleton_store(typ):
+            return
+        elif index not in self.index:
+            error = KeyError(f'Index "{index}" not found in data')
+        elif typ in self.types['series']:
+            store = self._d[typ]
+            if selector is None or subindex is None:
+                error = ValueError(f'"{column}" is a series column, so a selector and subindex are needed.')
+            elif selector not in store.columns:
+                error = KeyError(f'Selector "{selector}" not found in the same store as "{column}"')
+            elif not (store.loc[store.index == index, selector] == subindex).any():
+                error = KeyError(f'Subindex "{subindex}" not found in column "{selector}" for index "{index}"')
+        if error is not None:
+            _facade().log.error(str(error))
+            raise error
 
     def set_value(self, value):
         """
@@ -748,49 +812,83 @@ class DataObject:
 
         :param value: The value to set.
         """
-        col = self.get_column()
-        index = self.get_index()
-        value, allow_upcast = _coerce_declared_write(self, col, value, row_label=index)
-        if not self.isseries(col):
-            typ = self._col_source(col)
+        self._write_cell(self.get_index(), self.get_column(), value, self._selector, self._subindex)
+
+    def set_cell(self, index, column, value, *, selector=None, subindex=None):
+        """
+        Set the value of one cell, without reading or moving the focus (CIP-0040).
+
+        The cell must exist. Use ``add_row`` to add a record, or an entry to a series.
+        Hooks that a subclass runs in ``set_index`` are not run.
+
+        :param index: The index of the cell. Ignored for a parameter, which belongs to
+            no record.
+        :param column: The column of the cell.
+        :param value: The value to set.
+        :param selector: For a series column, the column that tells its entries apart.
+        :param subindex: For a series column, the entry to write.
+        :raises KeyError: If the index, column, selector or subindex is not found, or if
+            the column cannot be modified.
+        :raises ValueError: If a series column is given without a selector and subindex.
+        """
+        self._check_cell(index, column, selector, subindex, writing=True)
+        self._write_cell(index, column, value, selector, subindex)
+
+    def _write_cell(self, index, column, value, selector=None, subindex=None):
+        """
+        Write one cell without using the focus.
+
+        ``set_value`` and ``set_cell`` both write through this method, so a subclass that
+        overrides it changes both. ``set_value`` must not call ``set_cell``, because
+        referia's ``set_cell`` calls ``set_value`` (CIP-0040).
+
+        :param index: The index of the cell.
+        :param column: The column of the cell.
+        :param value: The value to set.
+        :param selector: The column that tells the entries of a series apart.
+        :param subindex: The entry to write. If None, the last entry is written.
+        """
+        value, allow_upcast = _coerce_declared_write(self, column, value, row_label=index)
+        if not self.isseries(column):
+            typ = self._col_source(column)
             if typ is not None and typ in self._d and isinstance(self._d[typ], pd.Series):
-                if not self.ismutable(col):
-                    raise KeyError(f'Column "{col}" is immutable and cannot be modified.')
+                if not self.ismutable(column):
+                    raise KeyError(f'Column "{column}" is immutable and cannot be modified.')
                 updated = self._d[typ].copy() if not allow_upcast else self._d[typ].copy().astype(object)
-                updated.at[col] = value
+                updated.at[column] = value
                 self._d[typ] = updated
-                if col not in self._column_name_map and is_valid_var(col):
-                    self.update_name_column_map(name=col, column=col)
+                if column not in self._column_name_map and is_valid_var(column):
+                    self.update_name_column_map(name=column, column=column)
             else:
-                self.at[index, col] = value
-                if col not in self._column_name_map and is_valid_var(col):
-                    self.update_name_column_map(name=col, column=col)
+                self.at[index, column] = value
+                if column not in self._column_name_map and is_valid_var(column):
+                    self.update_name_column_map(name=column, column=column)
                 # Keep the sub-DataFrame in sync with the main DataFrame.
                 # `self.at` writes to pandas' internal blocks but not to
                 # `self._d[typ]` (a separate object created by _distribute_data).
                 # Without this, save_flows reads stale values from self._d.
                 if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
-                    set_value_with_coercion(self._d[typ], index, col, value, allow_upcast=allow_upcast)
+                    set_value_with_coercion(self._d[typ], index, column, value, allow_upcast=allow_upcast)
         else:
-            if self._selector is None:
+            if selector is None:
                 raise ValueError('A set_value() attempted when selector not set for a series column.')
-            typ = self.get_column_type(col)
+            typ = self.get_column_type(column)
             series_df = self._d[typ]
             mask = series_df.index == index
-            if self._subindex is not None:
+            if subindex is not None:
                 # Find the row(s) that match both the index and subindex
-                mask = mask & (series_df[self._selector] == self._subindex)
+                mask = mask & (series_df[selector] == subindex)
             if mask.sum() == 0:
                 # If no matching row, create a new one
-                _facade().log.debug(f'No matching rows found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Creating a new row.')
-                new_row = pd.DataFrame({self._selector: [self._subindex], col: [value]}, index=[index])
+                _facade().log.debug(f'No matching rows found for index "{index}" and subindex "{subindex}" in selector column "{selector}". Creating a new row.')
+                new_row = pd.DataFrame({selector: [subindex], column: [value]}, index=[index])
                 series_df = pd.concat([series_df, new_row])
             elif mask.sum() == 1:
                 # If one matching row, update it
-                _facade().log.debug(f'One matching row found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Updating it.')
+                _facade().log.debug(f'One matching row found for index "{index}" and subindex "{subindex}" in selector column "{selector}". Updating it.')
                 if allow_upcast:
-                    upcast_string_column(series_df, col)
-                series_df.loc[mask, col] = value
+                    upcast_string_column(series_df, column)
+                series_df.loc[mask, column] = value
             else:
                 # If multiple matching rows, update the last row and warn.
                 # Use positional indices: a boolean mask keeps the series
@@ -799,13 +897,13 @@ class DataObject:
                 index_last_val = int(positions[-1])
                 _facade().log.debug(f'Last position is "{index_last_val}".')
                 if allow_upcast:
-                    upcast_string_column(series_df, col)
-                series_df.iloc[index_last_val, series_df.columns.get_loc(col)] = value
-                _facade().log.warning(f'Multiple rows found for index "{index}" and subindex "{self._subindex}" in selector column "{self._selector}". Updating only the last occurrence.')
+                    upcast_string_column(series_df, column)
+                series_df.iloc[index_last_val, series_df.columns.get_loc(column)] = value
+                _facade().log.warning(f'Multiple rows found for index "{index}" and subindex "{subindex}" in selector column "{selector}". Updating only the last occurrence.')
             # Update the data object with the modified data
             self._d[typ] = series_df
         self._invalidate_mapping_cache()
-        _facade().log.debug('Set value type=%s for index "%s", column "%s", selector "%s", subindex "%s"', type(value).__name__, index, col, self._selector, self._subindex)
+        _facade().log.debug('Set value type=%s for index "%s", column "%s", selector "%s", subindex "%s"', type(value).__name__, index, column, selector, subindex)
 
     def add_row(self, index, typ=None, values=None):
         """
