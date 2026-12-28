@@ -9,6 +9,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Computes no longer move the focus** ([CIP-0040](cip/cip0040.md)).
+  `Compute.plan`, `run` and `run_pipeline` accept `index`, `selector` and
+  `subindex`. `Compute.apply` writes to the plan's record and leaves the focus where
+  it is. `run_all` no longer calls `set_index`, so hooks that a subclass runs there
+  do not run, and a compute on a series column uses each record's own default entry
+  rather than the subindex in focus.
 - **`import lynguine` loads submodules on first use** ([CIP-0041](cip/cip0041.md)).
   Importing `lynguine.config.interface` no longer loads pandas. Public names
   are unchanged, but import errors in a submodule now appear when it is first

@@ -1155,10 +1155,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
                 else:
                     value += self.get_value_column(view["field"])
             if "compute" in view:
-                if where:
-                    raise ValueError("A compute view cannot be given an index yet (CIP-0040, step 4).")
                 # 2026-12-27_unfinished-filter-and-compute-views
-                value += self.compute_to_value(view["compute"], kwargs, local)  # ty: ignore[too-many-positional-arguments]
+                value += self.compute_to_value(view["compute"], kwargs, local, **where)  # ty: ignore[too-many-positional-arguments]
             if "liquid" in view:
                 value += self.liquid_to_value(view["liquid"], kwargs, local, **where)
             if "tally" in view:
@@ -1185,15 +1183,19 @@ class CustomDataFrame(DataObject, ViewsMixin):
 
 
 
-    def compute_to_value(self, compute):
+    def compute_to_value(self, compute, *, index=None, selector=None, subindex=None):
         """
         Extract a value from a computation
 
         :param compute: The interface details containing the computation to extract the value from.
         :type compute: dict or Interface
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The value extracted from the computation.
         """
-        return self.compute.run(self, compute)
+        return self.compute.run(self, compute, **_given(index, selector, subindex))
     
     def compute_to_tmpname(self, compute) -> str:
         """

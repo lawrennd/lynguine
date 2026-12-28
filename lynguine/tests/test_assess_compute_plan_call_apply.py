@@ -48,8 +48,14 @@ class _Store:
     def ismutable(self, column):
         return column not in self.immutable
 
-    def set_value_column(self, value, column):
-        self.values[self._index][column] = value
+    def _require_column(self, column):
+        pass
+
+    def _read_cell(self, index, column, selector=None, subindex=None):
+        return self.values[index].get(column)
+
+    def _put_cell(self, index, column, value, selector=None, subindex=None):
+        self.values[index][column] = value
 
 
 def _entry(name, function, effect=None, context=False):
@@ -220,13 +226,14 @@ def test_call_does_not_read_the_frame(compute, mocker):
     assert outcome == ComputeOutcome(ok=True, value="HI")
 
 
-def test_apply_refocuses_the_planned_index(compute, mocker):
+def test_apply_writes_to_the_planned_index_and_leaves_the_focus(compute, mocker):
     _use_registry(mocker, compute, [_entry("shout", _shout, effect="external")])
     store = _Store({"a": {}, "b": {}})
     plan = compute.plan(store, {"field": "out", "function": "shout", "args": {"text": "hi"}})
     store.set_index("b")
     compute.apply(store, plan, compute.call(plan))
     assert store.values == {"a": {"out": "HI"}, "b": {}}
+    assert store.get_index() == "b"
 
 
 @pytest.mark.parametrize(
@@ -420,6 +427,9 @@ class _StrictStore(_Store):
 
     def get_value_column(self, column):
         return self.values[self._index][column]
+
+    def _read_cell(self, index, column, selector=None, subindex=None):
+        return self.values[index][column]
 
 
 def test_append_to_absent_column_writes_new_value(compute, mocker):

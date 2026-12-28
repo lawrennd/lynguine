@@ -297,10 +297,12 @@ def test_run_all_real_implementation(compute_instance, custom_dataframe):
             compute_instance.run_all(custom_dataframe, interface)
             
             # Verify the run method was called multiple times (once per row)
-            assert mock_run.call_count == len(custom_dataframe.index)
+            assert [call.kwargs["index"] for call in mock_run.call_args_list] == list(
+                custom_dataframe.index
+            )
             
-            # Verify index was set and reset properly
-            assert custom_dataframe.set_index.call_count >= len(custom_dataframe.index) + 1
+            # Verify the focus did not move (CIP-0040)
+            custom_dataframe.set_index.assert_not_called()
 
 
 # Test filter method with real data

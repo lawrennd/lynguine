@@ -7,6 +7,7 @@ import os
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, is_dataclass
+from functools import partial, update_wrapper
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ from ..util.text import (
     render_liquid,
     split_paragraph_units,
 )
+from .views import _given
 
 cntxt = Context(name="lynguine")
 
@@ -64,8 +66,11 @@ _CANDIDATES_LOCK = threading.Lock()
 class ComputePlan:
     """Everything ``call`` and ``apply`` need for one compute entry at one index.
 
-    Built by ``Compute.plan`` while the frame is focused; ``call`` never reads
+    Built by ``Compute.plan``; ``call`` never reads
     the frame, so a plan with ``parallel_safe=True`` may be called off-thread.
+
+    ``selector`` and ``subindex`` name the entry of a series. They are None if the
+    compute does not read or write a series (CIP-0040).
     """
 
     index: Any
@@ -86,6 +91,8 @@ class ComputePlan:
     effect: str | None
     parallel_safe: bool
     pre_error: BaseException | None = None
+    selector: Any = None
+    subindex: Any = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +113,39 @@ def _is_parallel_safe(list_function: Mapping | None, compute: Mapping) -> bool:
     if compute.get("function_args"):
         return False
     return list_function.get("effect") in POOLABLE_EFFECTS
+
+
+class _NeedsFocusError(ValueError):
+    """A function that reads the frame itself was planned for a record not in focus."""
+
+
+def _uses_series(data: Any, compute: Mapping, columns: list | None) -> bool:
+    """Whether a compute entry reads or writes one entry of a series (CIP-0040).
+
+    A view, or another compute function, may read any column, so either counts if the
+    frame has a selector.
+    """
+    if not hasattr(type(data), "isseries"):
+        return False
+    if (compute.get("view_args") or compute.get("function_args")) and data.get_selector() is not None:
+        return True
+    row_args = compute.get("row_args")
+    names = [*(columns or []), *(row_args.values() if isinstance(row_args, Mapping) else [])]
+    return any(isinstance(name, str) and data.isseries(name) for name in names)
+
+
+def _focused_entry(data: Any) -> tuple[Any, Any]:
+    """The selector and subindex that a write to the focus would use.
+
+    With no subindex set, that is the last entry, so it is named here. An entry added
+    later does not then change where the value goes.
+    """
+    selector, subindex = data._selector, data._subindex
+    if selector is not None and subindex is None:
+        subindices = data.get_subindices()
+        if len(subindices) > 0 and not isna(subindices[-1]):
+            subindex = subindices[-1]
+    return selector, subindex
 
 
 def _function_attr(function: Any, name: str) -> Any:
@@ -1038,17 +1078,26 @@ class Compute:
             raise self._lookup_error_for_missing(function, exc) from exc
 
 
-        def resolve_kwargs(data, args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, default_args: Mapping = {}, arg_types=None, store_args: Mapping = {}):
-            """Resolve and coerce kwargs without calling the underlying function."""
+        def resolve_kwargs(data, args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, default_args: Mapping = {}, arg_types=None, store_args: Mapping = {}, *, index=None, selector=None, subindex=None):
+            """Resolve and coerce kwargs without calling the underlying function.
+
+            With an index, nothing here reads or moves the focus (CIP-0040).
+            """
+            where = _given(index, selector, subindex)
             kwargs = default_args.copy()
             kwargs.update(args)
             for key, value in function_args.items():
                 kwargs[key] = self.gcf_(value, data)
+                if where:
+                    kwargs[key] = update_wrapper(partial(kwargs[key], **where), kwargs[key])
             for key, spec in store_args.items():
                 if key in kwargs:
                     self.logger.warning(f"Key \"{key}\" from store_args overrides a value already in kwargs.")
                 kwargs[key] = self._store_column(spec, key=key)
             for key, column in column_args.items():
+                if where:
+                    kwargs[key] = data._column_values(column)
+                    continue
                 orig_col = data.get_column()
                 data.set_column(column)
                 if key in kwargs:
@@ -1058,6 +1107,10 @@ class Compute:
                     data.set_column(orig_col)
 
             for key, column in subseries_args.items():
+                if where:
+                    data._require_column(column)
+                    kwargs[key] = data.get_subseries_values(column, index=index)
+                    continue
                 orig_col = data.get_column()
                 data.set_column(column)
                 if key in kwargs:
@@ -1067,6 +1120,9 @@ class Compute:
 
             ## Arguments based on liquid, or format, or join.
             for key, view in view_args.items():
+                if where:
+                    kwargs[key] = data.view_to_value(view, **where)
+                    continue
                 orig_col = data.get_column()
                 kwargs[key] = data.view_to_value(view)
                 data.set_column(orig_col)
@@ -1095,7 +1151,10 @@ class Compute:
                         column in data.columns
                         or (isinstance(index_name, str) and column == index_name)
                     ):
-                        kwargs[key] = data.get_value_column(column)
+                        if where:
+                            kwargs[key] = data._read_cell(index, column, selector, subindex)
+                        else:
+                            kwargs[key] = data.get_value_column(column)
                     else:
                         # column is not a valid column name - this is likely a parameter value
                         # that should be passed directly, not treated as a column name
@@ -1110,7 +1169,7 @@ class Compute:
                 kwargs = _coerce_compute_kwargs(kwargs, type_map)
             return kwargs
 
-        def compute_function(data, args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, default_args: Mapping = {}, arg_types=None, store_args: Mapping = {}):
+        def compute_function(data, args: Mapping = {}, subseries_args: Mapping = {}, column_args: Mapping = {}, row_args: Mapping = {}, view_args: Mapping = {}, function_args: Mapping = {}, default_args: Mapping = {}, arg_types=None, store_args: Mapping = {}, *, index=None, selector=None, subindex=None):
             """
             Compute a function using arguments found in subseries, columns, or the same row.
             
@@ -1143,6 +1202,9 @@ class Compute:
             :type arg_types: dict, optional
             :param store_args: Arguments read from columns of declared stores (CIP-0031).
             :type store_args: dict, optional
+            :param index: The record to read, without moving the focus. If None, use the focus.
+            :param selector: For a series, the column that tells its entries apart.
+            :param subindex: For a series, the entry to read.
             :return: The result of the computation.
             :rtype: Any
             """
@@ -1158,6 +1220,7 @@ class Compute:
                 default_args=default_args,
                 arg_types=arg_types,
                 store_args=store_args,
+                **_given(index, selector, subindex),
             )
             # kwargs.update(remove_nan(data.mapping(args)))
             self.logger.debug(f"The keyword arguments for the compute function are {kwargs}.")
@@ -1198,9 +1261,12 @@ class Compute:
         compute_function.list_function = list_function
         return compute_function
 
-    def run(self, data : "CustomDataFrame", interface : Interface) -> None:
+    def run(self, data : "CustomDataFrame", interface : Interface, *, index=None, selector=None, subindex=None) -> None:
         """
-        Run a **single** compute-phase list on the focused index.
+        Run a **single** compute-phase list on one record: by default, the focused one.
+
+        Given an index, this does not read or move the focus. Hooks that a subclass runs
+        in ``set_index`` are then not run (CIP-0040).
 
         Pass exactly one of ``precompute``, ``compute``, or ``postcompute`` in
         ``interface``. Stored ``_computes`` lists are ignored here — use
@@ -1219,6 +1285,10 @@ class Compute:
         :type data: lynguine.assess.data.CustomDataFrame
         :param interface: Mapping with exactly one phase list key.
         :type interface: lynguine.config.interface.Interface or dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``CustomDataFrame._resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :return: None
         :raises ValueError: If a compute operation is missing required fields,
             or if more than one phase key is present.
@@ -1237,13 +1307,17 @@ class Compute:
 
         with self.function_list_scope():
             for compute in computes:
-                compute_plan = self.plan(data, compute)
+                compute_plan = self.plan(data, compute, **_given(index, selector, subindex))
                 if compute_plan is None:
                     continue
                 self.apply(data, compute_plan, self.call(compute_plan))
 
-    def plan(self, data: "CustomDataFrame", compute: dict) -> "ComputePlan | None":
-        """Read the focused row and decide what one compute entry should do (CIP-0034).
+    def plan(self, data: "CustomDataFrame", compute: dict, *, index=None, selector=None, subindex=None) -> "ComputePlan | None":
+        """Read one record and decide what one compute entry should do (CIP-0034).
+
+        With no index this reads the focus. Given one, it neither reads nor moves the
+        focus (CIP-0040). It does not make concurrent use of one frame from several
+        threads safe.
 
         Returns ``None`` when there is nothing to call: a soft-fill skip (outputs
         present, no refresh) or an input-memo hit. Otherwise the plan carries
@@ -1252,6 +1326,14 @@ class Compute:
         Missing ``function`` and an invalid ``on_error`` always raise. Other
         failures while preparing raise under ``on_error: raise``; under
         ``empty`` they are carried as ``pre_error`` for ``apply`` to record.
+
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``CustomDataFrame._resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
+        :raises KeyError: If the index, selector or subindex is not found.
+        :raises ValueError: If the function reads the frame itself, and the record named
+            is not in focus.
         """
         if "function" not in compute:
             errmsg = "Compute entry has no function associated with it."
@@ -1259,7 +1341,9 @@ class Compute:
             raise ValueError(errmsg)
         on_error = _on_error_mode(compute)
         memo_on = _memo_inputs_enabled(compute)
-        index = data.get_index()
+        explicit = bool(_given(index, selector, subindex))
+        if not explicit:
+            index = data.get_index()
 
         # Some computes return multiple outputs, in which case field is a list of columns
         multi_output = False
@@ -1271,6 +1355,22 @@ class Compute:
                 columns = [columns]
         else:
             columns = None
+
+        uses_series = _uses_series(data, compute, columns)
+        if explicit:
+            if uses_series or selector is not None or subindex is not None:
+                index, selector, subindex = data._resolve_entry(index, selector, subindex)
+            elif index not in data.index:
+                errmsg = f"Index \"{index}\" not found in data"
+                self.logger.error(errmsg)
+                raise KeyError(errmsg)
+        where = _given(index, selector, subindex) if explicit else {}
+
+        def entry():
+            """The entry to write. The focused one is known only after reading."""
+            if explicit or not uses_series:
+                return selector, subindex
+            return _focused_entry(data)
 
         refresh = compute.get("refresh", False) if "refresh" in compute else False
         mode = compute.get("mode", "replace")
@@ -1300,7 +1400,10 @@ class Compute:
                         if column == "_":  # If the column is called "_" then ignore that argument
                             missing_vals.append(False)
                             continue
-                        val = data.get_value_column(column)
+                        if explicit:
+                            val = data._read_cell(index, column, selector, subindex)
+                        else:
+                            val = data.get_value_column(column)
                         if not isinstance(val, list) and isna(val):
                             missing_vals.append(True)  # The value is missing.
                         else:
@@ -1324,11 +1427,16 @@ class Compute:
             resolve_kwargs = getattr(function, "resolve_kwargs", None)
             resolved = None
             if columns is not None and memo_on and not accumulating and resolve_kwargs is not None:
-                resolved = resolve_kwargs(data, **fargs)
+                resolved = resolve_kwargs(data, **fargs, **where)
                 pending_digest = _input_memo_digest(
                     fname, resolved, self._store_stamps(fargs.get("store_args") or {})
                 )
-                memo_key = (_memo_index_key(index), fname, tuple(columns))
+                memo_key = (
+                    _memo_index_key(index),
+                    fname,
+                    tuple(columns),
+                    *(_memo_index_key(part) for part in entry()),
+                )
                 if (
                     not refresh
                     and not any(missing_vals)
@@ -1346,12 +1454,21 @@ class Compute:
                     force_write = True
 
             if invoke is not None:
-                kwargs = resolved if resolved is not None else function.resolve_kwargs(data, **fargs)
+                kwargs = resolved if resolved is not None else function.resolve_kwargs(data, **fargs, **where)
                 callable_fn = invoke
                 parallel_safe = _is_parallel_safe(list_function, fargs)
             else:
                 # Not built by ``gcf_``: the function reads ``data`` itself, so
                 # it can only run in place.
+                if explicit and (
+                    index != data.get_index()
+                    or (subindex is not None and subindex != data.get_subindex())
+                ):
+                    raise _NeedsFocusError(
+                        f"Compute function \"{fname}\" reads the frame itself, so it can "
+                        f"only be planned for the record in focus."
+                    )
+
                 def callable_fn(_function=function, _fargs=fargs):
                     return _function(data, **_fargs)
 
@@ -1362,9 +1479,13 @@ class Compute:
                 f"Planned compute function \"{fname}\" storing in field(s) \"{columns}\" "
                 f"with index=\"{index}\" with refresh=\"{refresh}\" and arguments \"{fargs}\"."
             )
+            selector, subindex = entry()
+        except _NeedsFocusError:
+            raise
         except Exception as exc:
             if on_error != "empty":
                 raise
+            selector, subindex = entry()
             return ComputePlan(
                 index=index,
                 function_name=fname,
@@ -1384,6 +1505,8 @@ class Compute:
                 effect=list_function.get("effect") if list_function else None,
                 parallel_safe=False,
                 pre_error=exc,
+                selector=selector,
+                subindex=subindex,
             )
 
         return ComputePlan(
@@ -1404,6 +1527,8 @@ class Compute:
             needs_context=bool(list_function and list_function.get("context")),
             effect=list_function.get("effect") if list_function else None,
             parallel_safe=parallel_safe,
+            selector=selector,
+            subindex=subindex,
         )
 
     def call(self, plan: "ComputePlan") -> "ComputeOutcome":
@@ -1420,16 +1545,15 @@ class Compute:
             return ComputeOutcome(ok=False, error=exc)
 
     def apply(self, data: "CustomDataFrame", plan: "ComputePlan", outcome: "ComputeOutcome") -> None:
-        """Write one outcome back to the frame at ``plan.index`` (CIP-0034).
+        """Write one outcome back to the frame at the plan's record and entry (CIP-0034).
+
+        This does not read or move the focus, so hooks that a subclass runs in
+        ``set_index`` are not run (CIP-0040).
 
         Under ``on_error: raise`` a failed outcome re-raises its exception.
         Under ``empty`` it logs the exception class, appends a notice, and
         stores ``{}`` so ``refresh: false`` does not retry the entry.
         """
-        current = data.get_index()
-        if current is not plan.index and current != plan.index:
-            data.set_index(plan.index)
-
         fname = plan.function_name
         index = plan.index
         columns = plan.columns
@@ -1492,7 +1616,8 @@ class Compute:
                 if mode == "append" or mode == "prepend":
                     # Read current value for append/prepend modes
                     try:
-                        current_val = data.get_value_column(column)
+                        data._require_column(column)
+                        current_val = data._read_cell(index, column, plan.selector, plan.subindex)
                         # Check if current value is non-empty
                         if current_val and not isna(current_val) and str(current_val).strip():
                             if mode == "append":
@@ -1512,7 +1637,7 @@ class Compute:
                     raise ValueError(errmsg)
 
                 self.logger.debug(f"Setting column \"{column}\" in data structure to value \"{new_val}\" from compute (mode: {mode}).")
-                data.set_value_column(new_val, column)
+                data._put_cell(index, column, new_val, plan.selector, plan.subindex)
 
         if (
             outcome.ok
@@ -1548,22 +1673,27 @@ class Compute:
             computes = [computes]
         self.run(data, {"precompute": computes})
 
-    def run_pipeline(self, data : "CustomDataFrame") -> None:
+    def run_pipeline(self, data : "CustomDataFrame", *, index=None, selector=None, subindex=None) -> None:
         """
-        Run stored ``precompute`` → ``compute`` → ``postcompute`` on the focused index.
+        Run stored ``precompute`` → ``compute`` → ``postcompute`` on one record: by
+        default, the focused one.
 
         Each phase is dispatched through ``run`` under its own phase key so
         ``column_args`` / writeback behaviour stay consistent (CIP-0011).
 
-        :param data: The data to process (focused row).
+        :param data: The data to process.
         :type data: lynguine.assess.data.CustomDataFrame
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``CustomDataFrame._resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :return: None
         """
         for phase in ("precompute", "compute", "postcompute"):
             computes = self._computes.get(phase) or []
             if not computes:
                 continue
-            self.run(data, {phase: computes})
+            self.run(data, {phase: computes}, **_given(index, selector, subindex))
 
     def compute_pre(self, data : "CustomDataFrame") -> None:
         """Compatibility: ``run_all`` with ``pre=True`` (precompute + compute)."""
@@ -1609,6 +1739,10 @@ class Compute:
         (legacy single-phase batch). When both flags are false and ``interface``
         is omitted, runs ``run_pipeline`` per index.
 
+        Each index is passed on, so the focus does not move, and hooks that a subclass
+        runs in ``set_index`` are not run. A compute on a series uses each record's
+        default entry: see ``CustomDataFrame._default_subindex`` (CIP-0040).
+
         :param data: The data to process.
         :type data: lynguine.assess.data.CustomDataFrame
         :param interface: Optional single-phase interface for the legacy path.
@@ -1618,12 +1752,9 @@ class Compute:
         :return: None
         """
 
-        current_index = data.get_index()
-        self.logger.debug(f"Current index is {current_index}.")
         with self.function_list_scope():
             for index in data.index:
                 self.logger.debug(f"Running all computations for index {index}.")
-                data.set_index(index)
                 if pre or post:
                     ops = []
                     if pre:
@@ -1632,14 +1763,11 @@ class Compute:
                     if post:
                         ops.extend(self._computes.get("postcompute") or [])
                     if ops:
-                        self.run(data, {"compute": ops})
+                        self.run(data, {"compute": ops}, index=index)
                 elif interface is not None:
-                    self.run(data, interface)
+                    self.run(data, interface, index=index)
                 else:
-                    self.run_pipeline(data)
-
-        self.logger.debug(f"Resetting index to {current_index}.")
-        data.set_index(current_index)
+                    self.run_pipeline(data, index=index)
         
     def _access_compute_functions_list(self) -> list[dict]:
         """Lynguine access-only compute entries (CIP-0021 access namespace)."""

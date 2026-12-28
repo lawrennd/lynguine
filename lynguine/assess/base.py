@@ -269,6 +269,13 @@ class DataObject:
         :param index: The record to use, without moving the focus. If None, use the focus.
         :return: The subseries that is the focus for the DataFrame.
         """
+        if index is None:
+            index = self.get_index()
+        stores = [typ for typ in self.types['series'] if self.colspecs.get(typ)]
+        if len(stores) == 1:
+            # With nothing to join, copy only this record's rows, not the whole store.
+            store = self._d[stores[0]]
+            return store.loc[store.index.isin([index]), list(self.colspecs[stores[0]])]
         # The series types are stored in cls.types["series"]
         # Extract DataFrames from that class and merge them.
         series = None
@@ -282,7 +289,7 @@ class DataObject:
                 else:
                     series = series.join(data, how='outer')
         # Use the in focus index to choose which part of the series is returned.
-        return series[series.index.isin([self.get_index() if index is None else index])]
+        return series[series.index.isin([index])]
 
     def get_subindices(self, *, index=None, selector=None) -> pd.Index:
         """
@@ -462,13 +469,37 @@ class DataObject:
             raise KeyError(errmsg)
             # Note column is not being set here.
             return
-        if column not in self.columns and column != self.index.name:
+        self._require_column(column)
+        self._column = column
+
+    def _column_values(self, column):
+        """
+        Return all values in ``column``, and leave the column in focus as it was.
+
+        This calls ``get_column_values``, so a subclass's own version is used. No record
+        is involved, so ``set_index`` is not called.
+
+        :raises KeyError: If the column is not found.
+        """
+        self._require_column(column)
+        focus = self._column
+        self._column = column
+        try:
+            return self.get_column_values()
+        finally:
+            self._column = focus
+
+    def _require_column(self, column):
+        """
+        Check that a column can be read or written, without moving the focus.
+
+        :raises KeyError: If it is neither a column nor the name of the index.
+        """
+        if self.get_column_type(column) is None and column != self.index.name:
             # In the vrs 0.1.0 this used to warn and run self.add_column(column)
             errmsg = f'Attempting to add column "{column}" as a set request has been given to non existent column.'
             _facade().log.warning(errmsg)
             raise KeyError(errmsg)
-        else:
-            self._column = column
 
     def set_value_column(self, value, column):
         """
@@ -843,6 +874,23 @@ class DataObject:
         :raises ValueError: If a series column is given without a selector and subindex.
         """
         self._check_cell(index, column, selector, subindex, writing=True)
+        self._write_cell(index, column, value, selector, subindex)
+
+    def _put_cell(self, index, column, value, selector=None, subindex=None):
+        """
+        Write one cell as ``set_value_column`` does, without using the focus.
+
+        Unlike ``set_cell``, this adds a series entry that is not there yet, as
+        ``set_value`` does. A compute writes through this method (CIP-0040).
+
+        :raises KeyError: If the index or column is not found, or if the column cannot
+            be modified.
+        """
+        self._require_column(column)
+        if index is not None and not self.isparameter(column) and index not in self.index:
+            errmsg = f'Index "{index}" not found in data'
+            _facade().log.error(errmsg)
+            raise KeyError(errmsg)
         self._write_cell(index, column, value, selector, subindex)
 
     def _write_cell(self, index, column, value, selector=None, subindex=None):

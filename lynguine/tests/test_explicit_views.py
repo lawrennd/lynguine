@@ -175,9 +175,18 @@ def test_a_record_or_entry_that_is_not_there_is_an_error(where, error, message):
 
 
 @pytest.mark.parametrize("method", ["view_to_value", "summary_view_to_value"])
-def test_a_compute_view_cannot_be_given_an_index_yet(method):
-    with pytest.raises(ValueError, match="step 4"):
-        getattr(_frame(), method)({"compute": {"function": "today"}}, index="r2")
+def test_a_compute_view_passes_on_its_index(method, monkeypatch):
+    # Compute views do not give a value yet, with or without an index. See the backlog
+    # task 2026-12-27_unfinished-filter-and-compute-views.
+    calls = []
+
+    def compute_to_value(self, *args, **where):
+        calls.append(where)
+        return "value"
+
+    monkeypatch.setattr(CustomDataFrame, "compute_to_value", compute_to_value)
+    getattr(_frame(), method)({"compute": {"function": "today"}}, index="r2")
+    assert calls == [{"index": "r2"}]
 
 
 def test_liquid_that_cannot_be_scanned_uses_the_whole_record(monkeypatch):
