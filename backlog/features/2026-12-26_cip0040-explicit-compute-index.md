@@ -5,7 +5,7 @@ category: "features"
 status: "Proposed"
 priority: "High"
 created: "2026-12-26"
-last_updated: "2026-12-26"
+last_updated: "2026-12-28"
 owner: "Neil Lawrence"
 github_issue: ""
 dependencies:
@@ -18,14 +18,17 @@ related_cips:
 
 ## Description
 
-Let `Compute.plan` take an index, and make `Compute.apply` write to the plan's
-index without moving the focus (CIP-0040, step 3).
+Let `Compute.plan` and `Compute.run` take an index and sub-entry, and make
+`Compute.apply` write to the plan's index without moving the focus (CIP-0040, step 4).
+Do not merge this before referia's overrides accept the new arguments (step 2).
 
 ## Acceptance Criteria
 
 - [ ] `plan(index=None)` behaves as it does now
 - [ ] `apply` leaves the focus unchanged
-- [ ] Two interleaved plans for different rows write to their own rows
+- [ ] Two interleaved plans for different rows, or entries of one row, write to their own
+- [ ] Computes on series columns still run when no subindex is given
+- [ ] The input memo key includes the subindex
 - [ ] A subclass that counts `set_index` calls sees none
 - [ ] `run_all` timing is measured before and after
 
@@ -45,3 +48,7 @@ callers that rely on it. Issue #145 has a `run_all` benchmark to compare with.
 ### 2026-12-26
 
 Task created with Proposed status.
+
+### 2026-12-28
+
+Updated to match the corrections to CIP-0040.

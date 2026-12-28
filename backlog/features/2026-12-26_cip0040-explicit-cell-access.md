@@ -5,7 +5,7 @@ category: "features"
 status: "Proposed"
 priority: "High"
 created: "2026-12-26"
-last_updated: "2026-12-26"
+last_updated: "2026-12-28"
 owner: "Neil Lawrence"
 github_issue: ""
 dependencies: []
@@ -17,21 +17,24 @@ related_cips:
 
 ## Description
 
-Add `get_cell` and `set_cell` to `CustomDataFrame`, build `get_value` and
-`set_value` on them, and let the view methods take an index (CIP-0040, steps 1
-and 2).
+Add `get_cell` and `set_cell` to `CustomDataFrame`. Build them, `get_value` and
+`set_value` on shared private methods. Let the view methods, and the methods they
+call, take an index and sub-entry (CIP-0040, steps 1 and 3).
 
 ## Acceptance Criteria
 
 - [ ] Explicit calls leave index, column, selector and subindex unchanged
 - [ ] Focus and explicit forms agree for every store type
-- [ ] A series store without a subindex raises
-- [ ] `mapping`, `view_to_value` and `viewer_to_value` accept `index`, with no stale cache results
+- [ ] `get_cell` and `set_cell` on a series column raise without a subindex
+- [ ] `get_value` and `set_value` keep their defaults, and do not call `get_cell` or `set_cell`
+- [ ] referia's suite passes with its present overrides
+- [ ] The view and subseries methods listed in the CIP accept `index`, `selector` and `subindex`, with no stale cache results
 
 ## Implementation Notes
 
 referia's `CustomDataFrame.set_cell` has the same first three arguments and can
-be removed once this lands.
+be removed once this lands (step 2). Its `set_cell` calls `set_value`, so `set_value`
+must not call `set_cell`.
 
 ## Related
 
@@ -43,3 +46,7 @@ be removed once this lands.
 ### 2026-12-26
 
 Task created with Proposed status.
+
+### 2026-12-28
+
+Updated to match the corrections to CIP-0040.
