@@ -411,12 +411,14 @@ Access `finalize_data` (load-time nested `compute:`) does **not** accept
 
 ### run_pipeline() Method
 
-Runs stored `precompute` → `compute` → `postcompute` on the **focused** index:
+Runs stored `precompute` → `compute` → `postcompute` on one record. By default
+this is the **focused** one. Pass `index=` to name another without moving the focus:
 
 ```python
 compute = Compute(interface)
 data.set_index(data.index[0])
-compute.run_pipeline(data)
+compute.run_pipeline(data)              # the focused record
+compute.run_pipeline(data, index="r2")  # record r2; the focus stays where it is
 ```
 
 ### run_all() Method
@@ -433,29 +435,42 @@ compute.run_all(data, pre=True)       # stored pre + compute
 compute.run_all(data, post=True)      # stored compute + post
 ```
 
+`run_all` does not move the focus, so it does not run hooks that a subclass adds to
+`set_index`. A compute on a series column uses each record's default entry (the last
+one, unless a subclass overrides `_default_subindex`).
+
 ### run() Method
 
-Single-phase runner for the focused index. Pass **exactly one** of
-`precompute`, `compute`, or `postcompute`:
+Single-phase runner for one record: the focused one, or the one given by `index=`.
+Pass **exactly one** of `precompute`, `compute`, or `postcompute`:
 
 ```python
 compute = Compute(interface)
 data.set_index(data.index[0])
 compute.run(data, {"compute": interface["compute"]})
 compute.run(data, {"postcompute": interface["postcompute"]})
+compute.run(data, {"compute": interface["compute"]}, index="r2")
 ```
+
+For a series column, `selector=` names the column that tells a record's entries apart
+and `subindex=` names the entry. A function that reads the frame itself, rather than
+its arguments, can only run for the record in focus: naming another raises
+`ValueError`.
 
 ### plan(), call() and apply() (CIP-0034)
 
 `run()` is three steps per compute entry, and callers can drive the steps
 themselves to batch slow calls:
 
-- **`plan(data, compute)`** reads the focused row and returns a `ComputePlan`
-  with fully resolved arguments. It returns `None` when there is nothing to
+- **`plan(data, compute)`** reads one record and returns a `ComputePlan`
+  with fully resolved arguments. The record is the focused one unless `index=` is
+  given (CIP-0040). It returns `None` when there is nothing to
   call: a soft-fill skip (outputs present, no `refresh`) or an input-memo hit.
 - **`call(plan)`** runs the function and returns a `ComputeOutcome` holding
   either the value or the exception. It never reads or writes the frame.
-- **`apply(data, plan, outcome)`** writes the outcome at `plan.index`. Under
+- **`apply(data, plan, outcome)`** writes the outcome at `plan.index` (and, for a
+  series, `plan.selector` and `plan.subindex`), wherever the focus is, and does not
+  move the focus. Under
   `on_error: raise` a failed outcome re-raises; under `on_error: empty` it
   records a notice and stores `{}`, so `refresh: false` does not retry.
 

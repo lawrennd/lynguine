@@ -244,12 +244,11 @@ def test_run_all(compute_instance, mock_data, mock_interface, mocker):
     # Call run_all
     compute_instance.run_all(mock_data, mock_interface)
     
-    # Check that set_index was called for each index and run method was called
-    assert mock_data.set_index.call_count >= len(mock_data.index)
-    assert run_mock.call_count >= len(mock_data.index)
-    
-    # Verify that index was reset at the end
-    mock_data.set_index.assert_called_with('test_index')
+    # Each index is passed to run, and the focus does not move (CIP-0040)
+    assert [call.kwargs for call in run_mock.call_args_list] == [
+        {"index": index} for index in mock_data.index
+    ]
+    mock_data.set_index.assert_not_called()
 
 # Test _compute_functions_list method
 def test_compute_functions_list(compute_instance):
@@ -555,7 +554,8 @@ class _Store:
     def ismutable(self, column):
         return True
 
-    def set_value_column(self, value, column):
+    def _put_cell(self, index, column, value, selector=None, subindex=None):
+        assert index == "row-1"
         self.values[column] = value
 
 

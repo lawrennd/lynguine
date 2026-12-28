@@ -268,9 +268,7 @@ class ViewsMixin:
                     sep = '\n\n'
                 return sep.join(elements)
             if 'compute' in view:
-                if where:
-                    raise ValueError('A compute view cannot be given an index yet (CIP-0040, step 4).')
-                return self.compute_to_value(view['compute'])
+                return self.compute_to_value(view['compute'], **where)
             if 'liquid' in view:
                 return self.liquid_to_value(view['liquid'], kwargs, local, **where)
             if 'tally' in view:
