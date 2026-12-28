@@ -7,7 +7,8 @@ shape, matching, and ``redact_text``. PDF apply is ``redact_pdf``.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Literal, TypedDict
+from typing import Any, Literal, TypedDict
+from collections.abc import Iterable
 
 MatchPolicy = Literal["whole_word", "literal"]
 TermKind = Literal[

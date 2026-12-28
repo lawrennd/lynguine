@@ -4,7 +4,7 @@ Session endpoint handlers for lynguine server
 These handlers provide the CustomDataFrame API over HTTP/REST for
 stateful data sessions with crash recovery.
 """
-from typing import Dict, Any
+from typing import Any
 import pandas as pd
 import numpy as np
 
@@ -43,7 +43,7 @@ def serialize_value(value):
     return value
 
 
-def handle_create_session(handler, session_manager, request_data: Dict[str, Any]):
+def handle_create_session(handler, session_manager, request_data: dict[str, Any]):
     """Create a new session"""
     if not session_manager:
         handler.send_error_response(ValueError("Session management not initialized"), 500)
@@ -120,7 +120,7 @@ def handle_delete_session(handler, session_manager, path: str):
         handler.send_error_response(e, 500)
 
 
-def handle_session_operation(handler, session_manager, path: str, request_data: Dict[str, Any]):
+def handle_session_operation(handler, session_manager, path: str, request_data: dict[str, Any]):
     """Handle session-specific operations (mirrors CustomDataFrame API)"""
     if not session_manager:
         handler.send_error_response(ValueError("Session management not initialized"), 500)

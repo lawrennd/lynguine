@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 import yaml
@@ -89,7 +89,7 @@ class FlowRegistry:
         stored["name"] = name
         stored.setdefault("kind", "file")
         stored.setdefault(
-            "updated", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            "updated", datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         )
         path = self._binding_path(name)
         with open(path, "w", encoding="utf-8") as stream:

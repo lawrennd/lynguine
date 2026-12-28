@@ -13,7 +13,7 @@ Entry points in group ``lynguine.remote_types`` load only when a matching
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from collections.abc import Callable
 
 from ..config.context import Context
 from ..log import Logger

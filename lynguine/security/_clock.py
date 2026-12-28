@@ -1,6 +1,6 @@
 """UTC time for credential records."""
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 
 def utc_now() -> datetime:
@@ -13,4 +13,4 @@ def utc_now() -> datetime:
     :return: The current UTC time
     :rtype: datetime
     """
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)

@@ -10,7 +10,7 @@ import time
 import uuid
 import json
 import yaml
-from typing import Dict, List, Optional, Any
+from typing import Any
 from pathlib import Path
 import threading
 
@@ -41,9 +41,9 @@ class Session:
         cdf: CustomDataFrame,
         interface_file: str,
         directory: str,
-        interface_field: Optional[str] = None,
+        interface_field: str | None = None,
         timeout: int = 3600,
-        created_time: Optional[float] = None
+        created_time: float | None = None
     ):
         self.session_id = session_id
         self.cdf = cdf
@@ -70,7 +70,7 @@ class Session:
             return False
         return (time.time() - self.last_accessed) > self.timeout
     
-    def get_metadata(self) -> Dict[str, Any]:
+    def get_metadata(self) -> dict[str, Any]:
         """Get session metadata"""
         return {
             'session_id': self.session_id,
@@ -87,7 +87,7 @@ class Session:
             'idle_seconds': round(time.time() - self.last_accessed, 2),
         }
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize session for persistence (without CustomDataFrame data)"""
         return {
             'session_id': self.session_id,
@@ -109,14 +109,14 @@ class SessionManager:
     
     def __init__(
         self,
-        persistence_dir: Optional[str] = None,
+        persistence_dir: str | None = None,
         max_sessions: int = 100,
         max_memory_mb: int = 10000,  # 10GB default
         cleanup_interval: int = 60,  # Check every minute
         allowed_roots=DEFAULT_ROOTS,
         unbounded_paths: bool = False,
     ):
-        self.sessions: Dict[str, Session] = {}
+        self.sessions: dict[str, Session] = {}
         self.max_sessions = max_sessions
         self.max_memory_mb = max_memory_mb
         self.cleanup_interval = cleanup_interval
@@ -184,7 +184,7 @@ class SessionManager:
             return
         
         try:
-            with open(persistence_file, 'r') as f:
+            with open(persistence_file) as f:
                 metadata = json.load(f)
             
             recovered_count = 0
@@ -261,10 +261,10 @@ class SessionManager:
         self,
         interface_file: str,
         directory: str = '.',
-        interface_field: Optional[str] = None,
+        interface_field: str | None = None,
         timeout: int = 3600,
-        session_id: Optional[str] = None,
-        created_time: Optional[float] = None,
+        session_id: str | None = None,
+        created_time: float | None = None,
     ) -> Session:
         """Create a new session by loading interface file.
         
@@ -347,10 +347,10 @@ class SessionManager:
         self,
         interface_file: str,
         directory: str = '.',
-        interface_field: Optional[str] = None,
+        interface_field: str | None = None,
         timeout: int = 3600,
-        session_id: Optional[str] = None,
-        created_time: Optional[float] = None,
+        session_id: str | None = None,
+        created_time: float | None = None,
     ) -> Session:
         """Create a session without path confinement.
 
@@ -389,7 +389,7 @@ class SessionManager:
                 raise FileNotFoundError(
                     f"Interface file not found: {full_path}"
                 )
-            with open(full_path, "r") as stream:
+            with open(full_path) as stream:
                 data = yaml.safe_load(stream) or {}
             interface = Interface(
                 data,
@@ -413,9 +413,9 @@ class SessionManager:
         session_id: str,
         interface_file: str,
         directory: str,
-        interface_field: Optional[str],
+        interface_field: str | None,
         timeout: int,
-        created_time: Optional[float],
+        created_time: float | None,
     ) -> Session:
         cdf = CustomDataFrame.from_flow(interface)
         session = Session(
@@ -455,7 +455,7 @@ class SessionManager:
             session.update_access_time()
             return session
     
-    def list_sessions(self) -> List[Dict[str, Any]]:
+    def list_sessions(self) -> list[dict[str, Any]]:
         """List all sessions with metadata"""
         with self.lock:
             return [s.get_metadata() for s in self.sessions.values()]

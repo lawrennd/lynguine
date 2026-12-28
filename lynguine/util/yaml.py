@@ -11,10 +11,10 @@ class FileFormatError(Exception):
     """
     def __init__(self, ind, msg=None, field=None):
         if msg is None:
-            msg = "File format error occured with index {ind}".format(ind=ind)
+            msg = f"File format error occured with index {ind}"
         if field is not None:
-            msg += " field: {field}".format(field=field)
-        super(FileFormatError, self).__init__(msg)
+            msg += f" field: {field}"
+        super().__init__(msg)
         
 
 def update_from_file(dictionary, filename):

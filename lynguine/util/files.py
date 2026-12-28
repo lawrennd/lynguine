@@ -23,7 +23,7 @@ def get_cvs_version(filename : str, full_path : str) -> str:
     cvs_filename = os.path.join(base_dir, 'CVS', 'Entries')    
     cvs_ver=''
     if os.path.exists(cvs_filename):
-        file = open(cvs_filename, 'r')
+        file = open(cvs_filename)
         cvs_lines = file.readlines()
         for line in cvs_lines:
             split_vals = line.split('/')        
@@ -52,7 +52,7 @@ def get_svn_version(filename : str, full_path : str) -> dict[str, str] | list:
     in_file = 0
     counter = 11
     if os.path.exists(svn_filename):
-        file = open(svn_filename, 'r')
+        file = open(svn_filename)
         svn_lines = file.readlines()
         for line in svn_lines:
             if re.findall(re.compile(r'^' + filename), line):
@@ -146,7 +146,7 @@ def extract_file_details(filename : str, dir_name : str=".", comment_char : str=
     fullname = os.path.join(dir_name, filename);
     details = []
     if os.path.exists(fullname):
-        with open(fullname, 'r') as f:
+        with open(fullname) as f:
             lines = f.readlines()
         for line in lines:
             if line[0]=='#':

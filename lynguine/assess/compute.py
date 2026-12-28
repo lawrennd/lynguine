@@ -509,7 +509,7 @@ def _store_column_values(series: pd.Series) -> list:
     return values.where(values.notna(), None).tolist()
 
 
-class Compute():
+class Compute:
     """
     The Compute class handles computation operations on data frames.
     

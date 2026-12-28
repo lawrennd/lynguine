@@ -12,7 +12,7 @@ def test_write_to_file_basic():
         write_to_file(test_file, test_content)
         
         # Verify the file was written correctly
-        with open(test_file, 'r') as f:
+        with open(test_file) as f:
             content = f.read()
             
         # Check that our content is in the file
@@ -36,7 +36,7 @@ def test_write_to_file_with_title():
         write_to_file(test_file, test_content, title=test_title)
         
         # Verify the file was written correctly
-        with open(test_file, 'r') as f:
+        with open(test_file) as f:
             content = f.read()
             
         # Check that the title is in the file
@@ -61,7 +61,7 @@ def test_write_to_file_with_navigation_header_footer():
         )
         
         # Verify the file was written correctly
-        with open(test_file, 'r') as f:
+        with open(test_file) as f:
             content = f.read()
             
         # Check that our elements are in the file
@@ -79,7 +79,7 @@ def test_md_write_to_file_basic():
         md_write_to_file(test_file, test_content)
         
         # Verify the file was written correctly
-        with open(test_file, 'r') as f:
+        with open(test_file) as f:
             content = f.read()
             
         # Check that our content is in the file
@@ -100,7 +100,7 @@ def test_md_write_to_file_with_title():
         md_write_to_file(test_file, test_content, title=test_title)
         
         # Verify the file was written correctly
-        with open(test_file, 'r') as f:
+        with open(test_file) as f:
             content = f.read()
             
         # Check that the title is in the front matter
@@ -123,7 +123,7 @@ def test_md_write_to_file_with_navigation_footer():
         )
         
         # Verify the file was written correctly
-        with open(test_file, 'r') as f:
+        with open(test_file) as f:
             content = f.read()
             
         # Check that our elements are in the file

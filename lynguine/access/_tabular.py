@@ -153,7 +153,7 @@ def _numeric_list_column_to_arrow(values, depth, pa):
         block = _facade()._float32_block(cell)
         if block is None and depth == 2:
             rows = [_facade()._float32_block(row) for row in cell]
-            if any((r is None or r.ndim != 1 for r in rows)):
+            if any(r is None or r.ndim != 1 for r in rows):
                 return None
             cell_lengths[i] = len(rows)
             row_lengths.append(_facade().np.fromiter((len(r) for r in rows), dtype=_facade().np.int64))
@@ -199,7 +199,7 @@ def _contains_float_list(arrow_type, pa) -> bool:
             return True
         return _contains_float_list(inner, pa)
     if pa.types.is_struct(arrow_type):
-        return any((_contains_float_list(arrow_type[i].type, pa) for i in range(arrow_type.num_fields)))
+        return any(_contains_float_list(arrow_type[i].type, pa) for i in range(arrow_type.num_fields))
     return False
 
 def _numeric_list_array(values, arrow_type, pa):
@@ -323,7 +323,7 @@ def _object_column_to_arrow(series, pa):
     holds JSON strings, and newly computed rows appended to it hold dicts.
     """
     values = series.tolist()
-    if any((isinstance(v, dict) for v in values)):
+    if any(isinstance(v, dict) for v in values):
         encoded = []
         for value in values:
             if _facade()._is_missing_cell(value):
@@ -507,7 +507,7 @@ def _csv_column_names(details):
     names = details.get('column_names')
     if names is None:
         return None
-    if not isinstance(names, list) or not names or (not all((isinstance(name, str) and name.strip() for name in names))):
+    if not isinstance(names, list) or not names or (not all(isinstance(name, str) and name.strip() for name in names)):
         raise ValueError('column_names must be a list of non-empty strings.')
     if len(set(names)) != len(names):
         raise ValueError('column_names must not contain repeated names.')
@@ -712,7 +712,7 @@ def _projection_names(details, key):
     names = details.get(key)
     if names is None:
         return None
-    if isinstance(names, str) or not isinstance(names, (list, tuple)) or (not all((isinstance(name, str) for name in names))):
+    if isinstance(names, str) or not isinstance(names, (list, tuple)) or (not all(isinstance(name, str) for name in names)):
         raise ValueError(f'With "projection: {_facade().PROJECTION_PARTIAL}", {key} must be a list of column names, got {names!r}.')
     return list(names)
 
@@ -737,7 +737,7 @@ def _partial_projection(details):
         keep.append(index)
     store_fields = details.get('store_fields')
     if isinstance(store_fields, dict):
-        keep.extend((name for name in store_fields.values() if isinstance(name, str)))
+        keep.extend(name for name in store_fields.values() if isinstance(name, str))
     rename = details.get('rename_columns')
     return _facade()._PartialProjection(select, ignore, keep, rename={str(k): v for k, v in rename.items()} if isinstance(rename, dict) else None, ledger=details.get(_facade()._PROJECTION_LEDGER_KEY))
 
@@ -780,15 +780,15 @@ def _parquet_projection(pq, filename, details):
     select = details.get('select_columns')
     if not isinstance(select, (list, tuple)) or not select:
         return None
-    if not all((isinstance(name, str) for name in select)):
+    if not all(isinstance(name, str) for name in select):
         return None
     wanted = list(select)
     rename = details.get('rename_columns')
     if isinstance(rename, dict):
-        wanted.extend((str(key) for key in rename))
+        wanted.extend(str(key) for key in rename)
     ignore = details.get('ignore_columns')
     if isinstance(ignore, (list, tuple)):
-        wanted.extend((str(name) for name in ignore))
+        wanted.extend(str(name) for name in ignore)
     schema = pq.ParquetFile(filename).schema_arrow
     metadata = schema.pandas_metadata or {}
     for entry in metadata.get('index_columns', []):
@@ -938,7 +938,7 @@ def read_local(details):
     try:
         data = details['data']
         # Handle scalar dictionaries (e.g., for parameters/constants)
-        if isinstance(data, dict) and all((not isinstance(v, (list, dict)) for v in data.values())):
+        if isinstance(data, dict) and all(not isinstance(v, (list, dict)) for v in data.values()):
             # All values are scalars - provide an index
             index_name = details.get('index', 'value')
             df = _facade().pd.DataFrame(data, index=[index_name])
@@ -1132,7 +1132,7 @@ def read_parquet_files(filelist, store_fields=None, source_directory=None, colum
         _facade().log.error(errmsg)
         raise ValueError(errmsg)
     if columns is not None:
-        if isinstance(columns, str) or not all((isinstance(c, str) for c in columns)):
+        if isinstance(columns, str) or not all(isinstance(c, str) for c in columns):
             raise ValueError(f'columns must be a list of column names, got {columns!r}.')
         columns = list(columns)
         for field in path_fields:

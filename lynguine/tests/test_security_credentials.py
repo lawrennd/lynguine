@@ -455,7 +455,7 @@ class TestAccessControl:
             
             # Verify log file exists and has content
             assert os.path.exists(log_path)
-            with open(log_path, 'r') as f:
+            with open(log_path) as f:
                 content = f.read()
                 assert "CREDENTIAL_ACCESS" in content or "credential_access" in content
                 assert "raw_secret_identifier" not in content

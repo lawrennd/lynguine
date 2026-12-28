@@ -7,7 +7,7 @@ and security event logging for the credential management system.
 
 import logging
 import threading
-from typing import Dict, Any, List, Optional
+from typing import Any
 from datetime import datetime
 from enum import Enum
 import json
@@ -65,10 +65,10 @@ class AuditEvent:
         self,
         event_type: AuditEventType,
         credential_key: str,
-        user: Optional[str] = None,
-        context: Optional[str] = None,
+        user: str | None = None,
+        context: str | None = None,
         success: bool = True,
-        details: Optional[Dict[str, Any]] = None
+        details: dict[str, Any] | None = None
     ) -> None:
         """
         Initialize an audit event.
@@ -94,7 +94,7 @@ class AuditEvent:
         self.details = details or {}
         self.timestamp = utc_now()
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """
         Convert event to dictionary.
         
@@ -130,7 +130,7 @@ class AuditLogger:
     
     def __init__(
         self,
-        log_path: Optional[str] = None,
+        log_path: str | None = None,
         enable_console: bool = False,
         enable_file: bool = True
     ) -> None:
@@ -219,12 +219,12 @@ class AuditLogger:
     
     def query_events(
         self,
-        event_type: Optional[AuditEventType] = None,
-        user: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+        event_type: AuditEventType | None = None,
+        user: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
         limit: int = 100
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Query audit events with filters.
         
@@ -245,7 +245,7 @@ class AuditLogger:
             return []
         
         events = []
-        with open(self.log_path, 'r') as f:
+        with open(self.log_path) as f:
             for line in f:
                 try:
                     event = json.loads(line.strip())
@@ -287,10 +287,10 @@ class AccessPolicy:
     def __init__(self) -> None:
         """Initialize the access policy."""
         self.logger = get_secure_logger(f"{__name__}.AccessPolicy")
-        self._rules: List[Dict[str, Any]] = []
+        self._rules: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         
-        self._default_access_level: Optional[AccessLevel] = None
+        self._default_access_level: AccessLevel | None = None
     
     @property
     def default_access_level(self) -> AccessLevel:
@@ -347,8 +347,8 @@ class AccessPolicy:
         self,
         credential_key: str,
         operation: AccessLevel,
-        user: Optional[str] = None,
-        context: Optional[str] = None
+        user: str | None = None,
+        context: str | None = None
     ) -> bool:
         """
         Check if access is allowed.
@@ -440,13 +440,13 @@ class RateLimiter:
         self.logger = get_secure_logger(f"{__name__}.RateLimiter")
         self.max_requests = max_requests
         self.time_window = time_window
-        self._requests: Dict[str, List[datetime]] = {}
+        self._requests: dict[str, list[datetime]] = {}
         self._lock = threading.Lock()
     
     def check_rate_limit(
         self,
         key: str,
-        user: Optional[str] = None
+        user: str | None = None
     ) -> bool:
         """
         Check if request is within rate limit.
@@ -496,9 +496,9 @@ class CredentialAccessController:
     
     def __init__(
         self,
-        audit_logger: Optional[AuditLogger] = None,
-        access_policy: Optional[AccessPolicy] = None,
-        rate_limiter: Optional[RateLimiter] = None
+        audit_logger: AuditLogger | None = None,
+        access_policy: AccessPolicy | None = None,
+        rate_limiter: RateLimiter | None = None
     ) -> None:
         """
         Initialize the access controller.
@@ -519,8 +519,8 @@ class CredentialAccessController:
         self,
         credential_key: str,
         operation: AccessLevel,
-        user: Optional[str] = None,
-        context: Optional[str] = None
+        user: str | None = None,
+        context: str | None = None
     ) -> None:
         """
         Authorize credential access.
@@ -594,7 +594,7 @@ class CredentialAccessController:
 
 
 # Global access controller instance
-_global_controller: Optional[CredentialAccessController] = None
+_global_controller: CredentialAccessController | None = None
 _global_controller_lock = threading.Lock()
 
 

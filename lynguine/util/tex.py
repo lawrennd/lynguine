@@ -67,7 +67,7 @@ def substitute_inputs(filename, directories=None):
     for directory in directories:
         full_filename = os.path.join(directory, filename)
         if os.path.exists(full_filename):
-            tex_file_handle = open(full_filename, "r")
+            tex_file_handle = open(full_filename)
             break
     if not tex_file_handle:
         return None
@@ -157,7 +157,7 @@ def process_file(filename, extension=".tex"):
     :rtype: list
     """
 
-    tex_file_handle = open(filename, "r")
+    tex_file_handle = open(filename)
     lines = tex_file_handle.readlines()
     inp_list = extract_inputs(lines)
     for inp in inp_list:
@@ -515,7 +515,7 @@ def make_bib_file(citations_list, bib_files):
                 dir = "."
             for filename in bib_files:
                 if os.access(os.path.join(dir, filename) + ".bib", os.R_OK):
-                    bib_file_handle = open(os.path.join(dir, filename) + ".bib", "r")
+                    bib_file_handle = open(os.path.join(dir, filename) + ".bib")
                     bib_file = bib_file_handle.read()
                     # Split the bib file at the entries.
                     bib_comp = match_bib_field.split(bib_file)

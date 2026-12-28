@@ -15,7 +15,7 @@ import atexit
 import time
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from typing import Dict, Any, Optional
+from typing import Any, Optional
 from pathlib import Path
 import traceback
 
@@ -58,7 +58,7 @@ _server_start_time: float = __import__('time').time()
 _idle_timeout_manager: Optional['IdleTimeoutManager'] = None
 
 # Global session manager
-_session_manager: Optional[SessionManager] = None
+_session_manager: SessionManager | None = None
 
 
 class IdleTimeoutManager:
@@ -180,7 +180,7 @@ def check_server_running(host: str, port: int) -> tuple[bool, str]:
             # Port is in use
             port_in_use = True
             log.debug(f"Port {port} is in use on {host}")
-    except socket.error:
+    except OSError:
         pass
     finally:
         sock.close()
@@ -192,7 +192,7 @@ def check_server_running(host: str, port: int) -> tuple[bool, str]:
     if lockfile.exists():
         # Lockfile exists - check if process is still alive
         try:
-            with open(lockfile, 'r') as f:
+            with open(lockfile) as f:
                 pid = int(f.read().strip())
             
             # Check if process exists
@@ -205,7 +205,7 @@ def check_server_running(host: str, port: int) -> tuple[bool, str]:
                 log.warning(f"Stale lockfile found for PID {pid}, cleaning up")
                 lockfile.unlink()
                 has_lockfile = False
-        except (ValueError, IOError):
+        except (OSError, ValueError):
             # Invalid lockfile
             log.warning(f"Invalid lockfile at {lockfile}, removing")
             try:
@@ -275,7 +275,7 @@ class LynguineHandler(BaseHTTPRequestHandler):
         """Override to use lynguine logging"""
         log.info(f"Server: {format % args}")
     
-    def send_json_response(self, data: Dict[str, Any], status_code: int = 200):
+    def send_json_response(self, data: dict[str, Any], status_code: int = 200):
         """Send a JSON response with appropriate headers"""
         response_json = json.dumps(data)
         self.send_response(status_code)
@@ -420,7 +420,7 @@ class LynguineHandler(BaseHTTPRequestHandler):
             'version': __version__
         })
     
-    def handle_read_data(self, request_data: Dict[str, Any]):
+    def handle_read_data(self, request_data: dict[str, Any]):
         """
         Handle read_data operation
         
@@ -507,7 +507,7 @@ class LynguineHandler(BaseHTTPRequestHandler):
             log.error(f"Error in handle_read_data: {e}")
             self.send_error_response(e)
     
-    def handle_write_data(self, request_data: Dict[str, Any]):
+    def handle_write_data(self, request_data: dict[str, Any]):
         """
         Handle write_data operation
         
@@ -553,7 +553,7 @@ class LynguineHandler(BaseHTTPRequestHandler):
             log.error(f"Error in handle_write_data: {e}")
             self.send_error_response(e)
     
-    def handle_compute(self, request_data: Dict[str, Any]):
+    def handle_compute(self, request_data: dict[str, Any]):
         """
         Handle compute operation
         

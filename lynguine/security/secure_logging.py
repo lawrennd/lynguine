@@ -11,7 +11,8 @@ import re
 import traceback
 from numbers import Number
 from types import TracebackType
-from typing import Any, Dict, List, Literal, Optional, Pattern, Tuple, Union
+from typing import Any, Literal
+from re import Pattern
 import sys
 
 # Truncated hex length for log-safe credential identifiers (CIP-000B).
@@ -25,7 +26,7 @@ _IDENTIFIER_KDF_SALT = b"lynguine.credential-identifier.v1"
 _IDENTIFIER_KDF_ITERATIONS = 1000
 
 
-def redact_credential_identifier(key: Optional[str]) -> str:
+def redact_credential_identifier(key: str | None) -> str:
     """Return a log-safe fingerprint of a credential name, never the raw key.
 
     Empty string is fingerprinted; ``None`` becomes ``id:none``.
@@ -50,10 +51,10 @@ def redact_credential_identifier(key: Optional[str]) -> str:
 
 
 # A compiled pattern or plain text, and what to put in its place.
-Redaction = Tuple[Union[Pattern[str], str], str]
+Redaction = tuple[Pattern[str] | str, str]
 
 # Patterns that might indicate sensitive information
-SENSITIVE_PATTERNS: List[Redaction] = [
+SENSITIVE_PATTERNS: list[Redaction] = [
     # API Keys and tokens
     (re.compile(r'["\']?api[_-]?key["\']?\s*[:=]\s*["\']?([a-zA-Z0-9_\-]{20,})["\']?', re.IGNORECASE), '***API_KEY***'),
     (re.compile(r'["\']?token["\']?\s*[:=]\s*["\']?([a-zA-Z0-9_\-\.]{20,})["\']?', re.IGNORECASE), '***TOKEN***'),
@@ -92,10 +93,10 @@ class SanitizingFormatter(logging.Formatter):
     
     def __init__(
         self,
-        fmt: Optional[str] = None,
-        datefmt: Optional[str] = None,
+        fmt: str | None = None,
+        datefmt: str | None = None,
         style: Literal['%', '{', '$'] = '%',
-        additional_patterns: Optional[List[Redaction]] = None
+        additional_patterns: list[Redaction] | None = None
     ) -> None:
         """
         Initialize the sanitizing formatter.
@@ -213,9 +214,9 @@ class SecureExceptionHandler:
     
     def format_exception(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_value: Optional[BaseException],
-        exc_traceback: Optional[TracebackType]
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_traceback: TracebackType | None
     ) -> str:
         """
         Format an exception with sanitized information.
@@ -239,10 +240,10 @@ class SecureExceptionHandler:
 
 
 def setup_secure_logging(
-    logger: Optional[logging.Logger] = None,
+    logger: logging.Logger | None = None,
     level: int = logging.INFO,
-    format_string: Optional[str] = None,
-    additional_patterns: Optional[List[Redaction]] = None
+    format_string: str | None = None,
+    additional_patterns: list[Redaction] | None = None
 ) -> logging.Logger:
     """
     Set up secure logging with sanitization for a logger.
@@ -286,7 +287,7 @@ def setup_secure_logging(
     return logger
 
 
-def sanitize_dict(data: Dict[str, Any], sensitive_keys: Optional[List[str]] = None) -> Dict[str, Any]:
+def sanitize_dict(data: dict[str, Any], sensitive_keys: list[str] | None = None) -> dict[str, Any]:
     """
     Sanitize a dictionary by redacting sensitive keys.
     
@@ -372,7 +373,7 @@ class SecureLogger:
     Wrapper around standard logger with automatic sanitization.
     """
     
-    def __init__(self, name: str, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, name: str, logger: logging.Logger | None = None) -> None:
         """
         Initialize secure logger.
         
@@ -388,7 +389,7 @@ class SecureLogger:
             self.logger = logger
         self.formatter = SanitizingFormatter()
     
-    def _sanitize_args(self, *args: object) -> Tuple[object, ...]:
+    def _sanitize_args(self, *args: object) -> tuple[object, ...]:
         """Sanitize log arguments. Numbers are kept, so that ``%d`` and ``%f`` work."""
         return tuple(
             arg if isinstance(arg, Number) else self.formatter.sanitize(str(arg))

@@ -168,7 +168,7 @@ def _raise_if_casefold_collision(raw_values, *, side, field):
         buckets.setdefault(folded, set()).add(raw)
     for folded, raws in buckets.items():
         if len(raws) > 1:
-            shown = ', '.join((repr(r) for r in sorted(raws)))
+            shown = ', '.join(repr(r) for r in sorted(raws))
             raise ValueError(f'normalize: casefold collision on {side} join key {field!r}: {shown} all casefold to {folded!r}')
 
 def _casefold_display_map(raw_values):
@@ -824,7 +824,7 @@ def explode_from_spec(df, spec, index=None, *, apply_drop_incomplete=True):
     """
     if not isinstance(spec, dict) or 'field' not in spec:
         raise ValueError('explode must be a mapping with "field".')
-    unknown = sorted((str(k) for k in set(spec) - _facade().EXPLODE_SPEC_KEYS))
+    unknown = sorted(str(k) for k in set(spec) - _facade().EXPLODE_SPEC_KEYS)
     if unknown:
         raise ValueError(f"Unknown keys in explode: {', '.join(unknown)}. Allowed keys are {', '.join(sorted(_facade().EXPLODE_SPEC_KEYS))}.")
     kwargs = {}

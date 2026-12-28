@@ -179,7 +179,7 @@ def _yaml_mapping_to_frame(data, details):
     """Load a YAML mapping as a single-row DataFrame (constants / parameters)."""
     if 'fields' in details and details['fields'] is not None:
         data = _facade()._project_yaml_document_fields(data, details['fields'])
-    if all((not isinstance(v, (list, dict)) for v in data.values())):
+    if all(not isinstance(v, (list, dict)) for v in data.values()):
         index_name = details.get('index', 'value')
         return _facade()._store_frame(_facade().pd.DataFrame(data, index=[index_name]))
     # Nested values remain as cell objects (same pattern as read_markdown).
@@ -325,7 +325,7 @@ def read_yaml_file(filename, compress=None):
 
 def _read_yaml_markdown(filename):
     """Load markdown frontmatter as a YAML mapping; body → ``content``."""
-    with open(filename, 'r') as stream:
+    with open(filename) as stream:
         try:
             _facade().log.debug(f'Reading yaml markdown file "{filename}"')
             post = _facade().frontmatter.load(stream)
@@ -434,7 +434,7 @@ def read_markdown_file(filename, include_content=True):
     :return: The data read from the file.
     :rtype: dict
     """
-    with open(filename, 'r') as stream:
+    with open(filename) as stream:
         try:
             _facade().log.debug(f'Reading markdown file {filename}')
             post = _facade().frontmatter.load(stream)

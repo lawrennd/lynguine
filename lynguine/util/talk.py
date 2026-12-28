@@ -87,7 +87,7 @@ def extract_inputs(filename, snippets_path=".."):
             filename = snipname
         else:
             return [filename]
-    with open(filename, 'r') as f:
+    with open(filename) as f:
         lines = f.read()
 
     filenames = latex.extract_inputs(lines)
@@ -188,7 +188,7 @@ def _extract_diagrams_scoped(filename, inherited_macros, diagrams_dir, diagram_e
 
     stack.append(filename)
     try:
-        with open(filename, 'r') as handle:
+        with open(filename) as handle:
             lines = handle.readlines()
         macros = dict(inherited_macros)
         macros.update(latex.collect_define_macros(lines))

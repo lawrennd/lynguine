@@ -35,7 +35,7 @@ def _frontmatter_yaml_block(text: str) -> str:
 
 def load_yaml_mapping(fname) -> dict:
     """Load a YAML mapping, taking frontmatter from markdown files."""
-    with open(fname, "r", encoding="utf-8") as stream:
+    with open(fname, encoding="utf-8") as stream:
         text = stream.read()
     if os.path.splitext(str(fname))[1].lower() in _MARKDOWN_CONFIG_EXTS:
         text = _frontmatter_yaml_block(text)

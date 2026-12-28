@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import replace
-from typing import Iterable
+from collections.abc import Iterable
 
 from .errors import DocumentSegmentError
 from .unit import Unit
