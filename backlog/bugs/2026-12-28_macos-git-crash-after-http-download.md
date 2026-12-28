@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0009"]
+github_prs: [193]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
