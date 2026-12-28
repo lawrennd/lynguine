@@ -478,9 +478,12 @@ class TestAccessControl:
             user="admin"
         ) is True
         
-        # Non-admin should not (if default is restrictive)
-        # Note: Default policy is permissive, so this might pass
-        # Adjust test based on actual default policy
+        # Non-admin should not
+        assert policy.check_access(
+            "secret_key",
+            AccessLevel.READ,
+            user="developer"
+        ) is False
     
     def test_rate_limiter(self):
         """Test rate limiter."""

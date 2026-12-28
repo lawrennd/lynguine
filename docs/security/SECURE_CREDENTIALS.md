@@ -134,6 +134,9 @@ Support for HashiCorp Vault and AWS Secrets Manager is planned for future releas
 
 ### Basic Access Control
 
+A policy with no rules allows everything. Once it has a rule, a request that no rule grants
+is refused.
+
 ```python
 from lynguine.security import AccessPolicy, AccessLevel
 

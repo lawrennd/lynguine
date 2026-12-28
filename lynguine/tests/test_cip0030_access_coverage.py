@@ -54,7 +54,7 @@ def test_gsheet_sheet_defaults_and_secure_credential_paths(monkeypatch):
         "get_access_controller",
         lambda: Controller(AccessDeniedError("no")),
     )
-    with pytest.raises(ValueError, match="No Google Sheets credentials"):
+    with pytest.raises(AccessDeniedError, match="no"):
         io._get_google_sheets_config({"credential": "google_sheets_oauth"})
 
     monkeypatch.setattr(
@@ -62,7 +62,7 @@ def test_gsheet_sheet_defaults_and_secure_credential_paths(monkeypatch):
         "get_access_controller",
         lambda: Controller(RateLimitError("slow")),
     )
-    with pytest.raises(ValueError, match="No Google Sheets credentials"):
+    with pytest.raises(RateLimitError, match="slow"):
         io._get_google_sheets_config({"credential": "google_sheets_oauth"})
 
     monkeypatch.setattr(io, "get_access_controller", lambda: Controller())

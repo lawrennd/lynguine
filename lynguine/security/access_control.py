@@ -278,6 +278,10 @@ class AccessPolicy:
     Access control policy for credentials.
     
     Defines who can access which credentials with what permissions.
+
+    A policy with no rules allows everything. Once it has a rule, a request that no
+    rule grants is refused. Set ``default_access_level`` to choose the access given
+    when no rule grants a request.
     """
     
     def __init__(self) -> None:
@@ -286,8 +290,26 @@ class AccessPolicy:
         self._rules: List[Dict[str, Any]] = []
         self._lock = threading.Lock()
         
-        # Default policy: allow all for backward compatibility
-        self.default_access_level = AccessLevel.ADMIN
+        self._default_access_level: Optional[AccessLevel] = None
+    
+    @property
+    def default_access_level(self) -> AccessLevel:
+        """
+        Return the access given when no rule grants a request.
+        
+        Unless it has been set, this is ``ADMIN`` for a policy with no rules, and
+        ``NONE`` once the policy has a rule.
+        
+        :return: The default access level
+        :rtype: AccessLevel
+        """
+        if self._default_access_level is not None:
+            return self._default_access_level
+        return AccessLevel.NONE if self._rules else AccessLevel.ADMIN
+    
+    @default_access_level.setter
+    def default_access_level(self, level: AccessLevel) -> None:
+        self._default_access_level = level
     
     def add_rule(
         self,
@@ -298,6 +320,9 @@ class AccessPolicy:
     ) -> None:
         """
         Add an access control rule.
+        
+        Rules only grant access. Adding the first one also means that requests no
+        rule grants are refused, unless ``default_access_level`` has been set.
         
         :param credential_pattern: Credential key pattern (supports wildcards)
         :type credential_pattern: str
