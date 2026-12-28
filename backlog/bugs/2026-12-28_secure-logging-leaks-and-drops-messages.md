@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [183]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -44,3 +45,7 @@ Three faults in `security/secure_logging.py`:
 ### 2026-12-28
 
 Found while annotating `security/`, and fixed.
+
+### 2026-12-28 (CI)
+
+PR 183 passes CI and is merged.

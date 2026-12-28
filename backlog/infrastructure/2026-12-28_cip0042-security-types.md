@@ -7,6 +7,7 @@ created: "2026-12-28"
 last_updated: "2026-12-28"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [183]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -51,3 +52,7 @@ Four files in `security/` were exempt from ty, with 60 findings between them. Ru
 ### 2026-12-28
 
 lynguine: 2,098 passed, 2 skipped. referia against this branch: 2,335 passed, no failures.
+
+### 2026-12-28 (CI)
+
+PR 183 passes CI and is merged.

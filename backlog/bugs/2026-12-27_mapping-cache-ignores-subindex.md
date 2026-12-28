@@ -4,9 +4,10 @@ title: "Tallies repeat one entry, because the mapping cache ignores the subindex
 status: "Completed"
 priority: "High"
 created: "2026-12-27"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0016"]
+github_prs: [182]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -43,3 +44,7 @@ entries gave the first one three times, with no error. The cache was added for C
 ### 2026-12-27
 
 `set_subindex` and `set_selector` now clear the cache, as `set_index` already did.
+
+### 2026-12-28 (CI)
+
+PR 182 passes CI and is merged.

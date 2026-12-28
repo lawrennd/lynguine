@@ -4,9 +4,10 @@ title: "Four of the tally "which" options always fail"
 status: "Completed"
 priority: "High"
 created: "2026-12-27"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
+github_prs: [182]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -60,3 +61,7 @@ Two points are left as they were:
 - The option names assume the latest entry comes first. `set_subindex` assumes the latest
   is last, and referia sorts ascending unless told otherwise. For a series in that order,
   `previous` gives the entry after the current one in time.
+
+### 2026-12-28 (CI)
+
+PR 182 passes CI and is merged.
