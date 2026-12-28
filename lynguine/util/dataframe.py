@@ -259,13 +259,14 @@ def convert_year_iso(df, column="year", month=1, day=1):
         elif isinstance(field, str):
             try:
                 year = int(field)  # Try it as string year
-                log.debug(f'Returning "{type_field}" from form "{field}"')
-                dt = datetime.datetime(year=year, month=month, day=day)
-            except TypeError:
+            except ValueError:
                 log.debug(f'Returning "{type_field}" from form "{field}"')
                 dt = datetime.datetime.strptime(
                     field, "%Y-%m-%d"
                 )  # Try it as string YYYY-MM-DD
+            else:
+                log.debug(f'Returning "{type_field}" from form "{field}"')
+                dt = datetime.datetime(year=year, month=month, day=day)
         elif isinstance(field, datetime.date):
             log.debug(f'Returning "{type_field}" from form "{field}"')
             return field

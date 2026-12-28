@@ -1,10 +1,10 @@
 ---
 id: "2026-12-27_convert-year-iso-full-dates"
 title: "convert_year_iso fails on full dates"
-status: "Proposed"
+status: "Completed"
 priority: "Low"
 created: "2026-12-27"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 category: "bugs"
 related_cips: ["0042"]
 owner: "Neil D. Lawrence"
@@ -26,9 +26,9 @@ never tried.
 
 ## Acceptance Criteria
 
-- [ ] `"2020-03-04"` converts to that date
-- [ ] A string that is neither a year nor a date still raises `ValueError`
-- [ ] Both have tests
+- [x] `"2020-03-04"` converts to that date
+- [x] A string that is neither a year nor a date still raises `ValueError`
+- [x] Both have tests
 
 ## Related
 
@@ -39,3 +39,7 @@ never tried.
 ### 2026-12-27
 
 Found while clearing `F841`, and reproduced. Not fixed.
+
+### 2026-12-28
+
+The date is now tried when the text is not a year. The new test failed before the fix.
