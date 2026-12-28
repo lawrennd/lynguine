@@ -5,12 +5,6 @@ Public names are re-exported from ``lynguine.access.io``.
 from __future__ import annotations
 
 
-
-
-
-
-
-
 def _facade():
     """Return the public io facade so monkeypatches on that module apply."""
     from lynguine.access import io as _io

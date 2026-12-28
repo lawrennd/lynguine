@@ -10,7 +10,6 @@ from lynguine.access.paths import PathEscapeError
 from lynguine.assess.compute import Compute
 from lynguine.config.interface import Interface
 
-
 PHRASES = [
     {"phrase_id": "p1", "quote": "alpha", "format": "essay", "doc_id": "d1"},
     {"phrase_id": "p2", "quote": "beta", "format": "letter", "doc_id": "d1"},

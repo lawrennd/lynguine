@@ -1,8 +1,7 @@
 from collections.abc import Sequence
 
-from ..config.interface import Interface
-
 from ..access import io
+from ..config.interface import Interface
 
 
 class FileFormatError(Exception):

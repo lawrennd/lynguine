@@ -1,15 +1,28 @@
-import pytest
 import io
 import os
 import urllib.error
 
 import numpy as np
+import pytest
 
 from lynguine.util.misc import (
+    camel_capitalize,
+    extract_abs_filename,
+    extract_file_type,
+    extract_full_filename,
+    extract_root_directory,
+    get_path_env,
+    get_url_file,
+    html2markdown,
+    is_valid_var,
+    isna,
+    markdown2html,
+    prompt_stdin,
+    remove_nan,
     reorder_dictionary,
-    extract_full_filename,  extract_root_directory, extract_file_type, extract_abs_filename, camel_capitalize,
-    remove_nan, is_valid_var, to_valid_var, to_camel_case, sub_path_environment, get_path_env,
-    get_url_file, markdown2html, html2markdown, isna, prompt_stdin
+    sub_path_environment,
+    to_camel_case,
+    to_valid_var,
 )
 
 # Sample data for testing

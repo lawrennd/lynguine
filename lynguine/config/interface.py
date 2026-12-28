@@ -3,10 +3,9 @@ import os
 
 import yaml
 
-from . import context
 from ..access.paths import DEFAULT_ROOTS, PathEscapeError, effective_roots
 from ..log import Logger
-
+from . import context
 
 ctxt = context.Context()
 log = Logger(

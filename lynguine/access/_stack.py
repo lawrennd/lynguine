@@ -62,7 +62,11 @@ def read_hstack(details):
         raise ValueError('Details must include "specifications".')
     # Initialize an empty list to hold DataFrames
     dfs = []
-    from lynguine.util.dtypes import apply_declared_dtypes, merge_dtype_maps, parse_dtypes_declaration
+    from lynguine.util.dtypes import (
+        apply_declared_dtypes,
+        merge_dtype_maps,
+        parse_dtypes_declaration,
+    )
 
     spec_maps = []
     # Iterate over each data source in the details

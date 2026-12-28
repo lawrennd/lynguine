@@ -1,6 +1,8 @@
 import pytest
+
 from lynguine.assess.compute import Compute  # Adjust the import as necessary
 from lynguine.assess.data import CustomDataFrame
+
 
 @pytest.fixture
 def mock_interface(mocker):

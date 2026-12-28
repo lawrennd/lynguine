@@ -1,8 +1,10 @@
 # File: tests/test_display.py
 
-import pytest
-import pandas as pd
 from unittest.mock import Mock, patch
+
+import pandas as pd
+import pytest
+
 from lynguine.assess.display import DisplaySystem, WidgetCluster
 
 # WidgetCluster Tests

@@ -1,14 +1,15 @@
 # This file loads configurations that are specific to the context
 import os
-import yaml
 import re
+
+import yaml
 
 # Import secure credential management
 try:
     from ..security.credentials import (
-        get_credential_manager,
         CredentialNotFoundError,
-        CredentialValidationError
+        CredentialValidationError,
+        get_credential_manager,
     )
     from ..security.secure_logging import redact_credential_identifier
     SECURE_CREDENTIALS_AVAILABLE = True

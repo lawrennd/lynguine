@@ -12,11 +12,9 @@ output type.
 
 from __future__ import annotations
 
-
 import pandas as pd
 
 from lynguine.assess.data import CustomDataFrame
-
 
 # ---------------------------------------------------------------------------
 # Helpers

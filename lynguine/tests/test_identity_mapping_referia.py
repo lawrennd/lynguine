@@ -9,12 +9,14 @@ The bug only appears when using referia's CustomDataFrame which calls
 _augment_column_names in __init__ (line 180 in referia/assess/data.py).
 """
 
-import pytest
-import tempfile
 import os
 import shutil
-import lynguine.config.interface
+import tempfile
+
+import pytest
+
 import lynguine.assess.data
+import lynguine.config.interface
 
 
 def test_identity_mapping_override_with_vstack():

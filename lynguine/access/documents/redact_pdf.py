@@ -7,9 +7,9 @@ an explicit list (from extract, contact collect, or manual entry).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterable, Sequence
 
 from lynguine.util.redact import (
     RedactTerm,

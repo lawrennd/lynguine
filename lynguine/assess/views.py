@@ -7,8 +7,8 @@ Public methods remain on ``CustomDataFrame`` via ``ViewsMixin``.
 from collections.abc import Mapping
 
 from ..config.interface import Interface
-from ..util.misc import remove_nan, to_camel_case
 from ..util.liquid import liquid_root_identifiers
+from ..util.misc import remove_nan, to_camel_case
 
 
 def _facade():

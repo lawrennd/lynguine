@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 
+import argparse
 import sys
 
-import argparse
-
 from .data import loaddata, writedata
+
 
 def main():
     parser = argparse.ArgumentParser()

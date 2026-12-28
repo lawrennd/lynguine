@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 
+
 def get_cvs_version(filename : str, full_path : str) -> str:
     """
     Get the CVS version of a file.

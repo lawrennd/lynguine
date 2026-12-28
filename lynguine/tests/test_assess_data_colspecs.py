@@ -1,6 +1,8 @@
-import pytest
 import pandas as pd
-from lynguine.assess.data import CustomDataFrame 
+import pytest
+
+from lynguine.assess.data import CustomDataFrame
+
 
 @pytest.fixture
 def sample_df():

@@ -6,17 +6,17 @@ with support for multiple backends including environment variables, encrypted
 files, and cloud vaults.
 """
 
-import os
 import abc
-import json
 import base64
 import hashlib
-from typing import Any
+import json
+import os
+import threading
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
-import threading
 from types import ModuleType
+from typing import Any
 
 from ._clock import utc_now
 from .secure_logging import get_secure_logger, redact_credential_identifier
@@ -24,9 +24,9 @@ from .secure_logging import get_secure_logger, redact_credential_identifier
 # Optional dependencies for encryption
 try:
     from cryptography.fernet import Fernet
+    from cryptography.hazmat.backends import default_backend
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-    from cryptography.hazmat.backends import default_backend
     CRYPTO_AVAILABLE = True
 except ImportError:
     CRYPTO_AVAILABLE = False

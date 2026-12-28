@@ -7,6 +7,7 @@ Backlog: 2026-12-28_secure-logging-leaks-and-drops-messages.
 
 import io
 import logging
+from datetime import UTC
 
 import pytest
 
@@ -16,7 +17,6 @@ from lynguine.security.secure_logging import (
     SecureLogger,
     secure_repr,
 )
-from datetime import UTC
 
 KEY_BODY = "FAKE" * 20
 

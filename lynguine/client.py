@@ -6,12 +6,13 @@ enabling fast repeated access without startup costs. Supports auto-start,
 retry logic, crash recovery, and stateful data sessions.
 """
 
+import subprocess
 import sys
 import time
-import subprocess
 import urllib.parse
-from typing import Any
 from collections.abc import Callable
+from typing import Any
+
 import pandas as pd
 
 try:

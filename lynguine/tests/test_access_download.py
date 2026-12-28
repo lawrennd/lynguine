@@ -1,14 +1,17 @@
 import json
 import os
-import pytest
 from unittest.mock import MagicMock
 from urllib.error import HTTPError, URLError
+
+import pytest
+
 from lynguine.access.download import (
     FileDownloader,
     GitDownloader,
     Interface,
     _dataset_file_jobs,
 )
+
 
 class MockResponse:
     def __init__(self, data):
@@ -237,7 +240,7 @@ def test_clone_repo_exception(sample_settings, sample_data_resources, mocker):
 
 # --- CIP-0009 materialise(remote:) -------------------------------------------
 
-from lynguine.access.download import materialise, SUPPORTED_REMOTE_TYPES
+from lynguine.access.download import SUPPORTED_REMOTE_TYPES, materialise
 
 
 def test_materialise_noop_without_remote(tmp_path):
@@ -464,8 +467,8 @@ def test_materialise_does_not_infer_url_from_filename(tmp_path, monkeypatch):
 
 
 def test_from_flow_materialises_remote_url(tmp_path, monkeypatch):
-    import lynguine.config.interface
     import lynguine.assess.data
+    import lynguine.config.interface
 
     cache = tmp_path / "cache"
     cache.mkdir()
@@ -498,8 +501,8 @@ def test_from_flow_materialises_remote_url(tmp_path, monkeypatch):
 
 def test_from_flow_remote_coexists_with_directory_source(tmp_path, monkeypatch):
     """CIP-000F source: lists remain usable; remote: is orthogonal."""
-    import lynguine.config.interface
     import lynguine.assess.data
+    import lynguine.config.interface
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -1344,9 +1347,9 @@ def test_materialise_data_resources_returns_directory_without_filename(
 
 def test_from_flow_pre_materialises_cache_before_input(tmp_path, monkeypatch):
     """Non-input remotes materialise before input (catalogue-first spine)."""
-    import lynguine.config.interface
-    import lynguine.assess.data
     import lynguine.access.download as download_mod
+    import lynguine.assess.data
+    import lynguine.config.interface
 
     order = []
     real_materialise = download_mod.materialise

@@ -11,23 +11,25 @@ from .chrome_filters import (
     resolve_chrome_filter_flags,
     strip_running_chrome,
 )
-from .errors import DocumentSegmentError, SparseTextLayerError, UnknownStrategyError
-from .model import Block, Document, Page, TextLayer
 from .docx_reader import PythonDocxMissingError, read_docx
+from .errors import DocumentSegmentError, SparseTextLayerError, UnknownStrategyError
+from .labelled import pdf_label_values
 from .markdown import read_markdown
+from .model import Block, Document, Page, TextLayer
+from .outline import outline_ranges, pdf_outline_ranges
 from .pdf import (
     DEFAULT_MIN_WORDS_PER_PAGE,
     PyMuPDFMissingError,
     classify_text_layer,
     read_pdf,
 )
-from .redact_pdf import redact_pdf
 from .recogniser import (
     StrategyCandidate,
     choose_strategy,
     document_features,
     rank_strategies,
 )
+from .redact_pdf import redact_pdf
 from .segment import (
     document_segment,
     extract_form_fields,
@@ -38,8 +40,6 @@ from .segment import (
     segment_pdf_frame,
     units_to_frame,
 )
-from .labelled import pdf_label_values
-from .outline import outline_ranges, pdf_outline_ranges
 from .strategies.pmlr_references_v1 import ReferencesRegionNotFoundError
 from .strategy import (
     ensure_builtin_strategies,

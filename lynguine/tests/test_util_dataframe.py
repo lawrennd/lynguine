@@ -1,15 +1,29 @@
-import pytest
-import pandas as pd
 from datetime import datetime
 
+import pandas as pd
+import pytest
+
 from lynguine.util.dataframe import (
+    addmonth,
+    addyear,
+    ascending,
+    augmentcurrency,
+    augmentmonth,
+    augmentyear,
+    columncontains,
+    columnis,
+    convert_datetime,
+    convert_int,
+    convert_string,
+    convert_year_iso,
+    current,
+    descending,
+    fillna,
+    former,
+    onbool,
+    recent,
     reorder_dataframe,
-    convert_datetime, convert_int, convert_string, convert_year_iso,
-    addmonth, addyear, augmentmonth, augmentyear, augmentcurrency, fillna, ascending,
-    descending, recent, current, former, onbool, columnis, columncontains
-
 )
-
 
 
 def test_reorder_dataframe_basic():

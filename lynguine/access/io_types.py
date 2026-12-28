@@ -12,8 +12,8 @@ Entry points in group ``lynguine.io_types`` load only when a matching
 from __future__ import annotations
 
 import importlib
-from dataclasses import dataclass
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import pandas as pd
 

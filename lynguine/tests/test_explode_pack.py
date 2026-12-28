@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 import yaml
 
+from lynguine.access.documents.segment import units_to_frame
 from lynguine.access.io import (
     _as_pandas,
     _drop_nested_keys,
@@ -14,12 +15,11 @@ from lynguine.access.io import (
     omit_columns_frame,
     omit_nested_keys_frame,
     pack_dataframe,
+    read_yaml,
     reshape_for_write,
     write_data,
     write_yaml,
-    read_yaml,
 )
-from lynguine.access.documents.segment import units_to_frame
 
 
 def _parent_frame():

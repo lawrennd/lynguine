@@ -1,40 +1,35 @@
 
 from collections.abc import Mapping
-
-import pandas as pd
-import numpy as np
-
 from keyword import iskeyword
 
-from ..log import Logger
+import numpy as np
+import pandas as pd
+
+from ..assess.compute import Compute
 from ..config.context import Context
 from ..config.interface import Interface
-from ..util.misc import to_camel_case, is_valid_var
+from ..log import Logger
 from ..util.dataframe import (
     to_store_dtypes,
     upcast_string_column,
 )
-
-from ..assess.compute import Compute
+from ..util.misc import is_valid_var, to_camel_case
 
 """Wrapper classes for data objects"""
 
 from .base import (  # noqa: E402,F401
     Accessor,
     DataObject,
-    _stamp_path_roots,
-    _parameter_liquid_context,
-    _liquid_expand_structure,
-    _liquid_expand_access_details,
-    _parameter_assign_kwargs,
     _is_missing_scalar,
+    _liquid_expand_access_details,
+    _liquid_expand_structure,
+    _parameter_assign_kwargs,
+    _parameter_liquid_context,
     _same_value,
     _set_value_with_coercion,
+    _stamp_path_roots,
 )
 from .views import ViewsMixin  # noqa: E402,F401
-
-
-
 
 ctxt = Context()
 log = Logger(

@@ -1,17 +1,18 @@
 import json
 import os
 from contextlib import nullcontext
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse, urlunparse
 from urllib.request import urlopen
-from urllib.error import HTTPError, URLError
+
 import git
 
-from lynguine.util.misc import prompt_stdin, extract_full_filename
 from lynguine.access.paths import confine_configured_path
-from ..log import Logger
-from ..config.context import Context
+from lynguine.util.misc import extract_full_filename, prompt_stdin
 
+from ..config.context import Context
 from ..config.interface import Interface
+from ..log import Logger
 from .remote_types import (  # noqa: F401 — re-exported CIP-0038 plugin API
     ReservedRemoteTypeError,
     UnknownRemoteTypeError,

@@ -1,6 +1,8 @@
 import os
 import tempfile
-from lynguine.util.html import write_to_file, md_write_to_file, get_reference
+
+from lynguine.util.html import get_reference, md_write_to_file, write_to_file
+
 
 def test_write_to_file_basic():
     # Use tempfile to avoid writing to the actual filesystem

@@ -7,7 +7,6 @@ import yaml
 
 import lynguine.access.io as io
 
-
 ROWS = [
     {"Name": "a", "title": "Alpha", "score": 1.0, "wide": "x" * 50},
     {"Name": "b", "title": "Beta", "score": 2.0, "wide": "y" * 50},

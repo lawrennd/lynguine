@@ -711,6 +711,7 @@ def test_split_fallback_coarse_blocks_after_failed_splits():
 
 def test_read_docx_details_and_bare_path_and_blank_para(tmp_path):
     from docx import Document as DocxDocument
+
     from lynguine.access.documents.docx_reader import (
         PythonDocxMissingError,
         _import_docx,

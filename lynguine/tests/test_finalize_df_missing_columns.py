@@ -7,10 +7,12 @@ PerformanceWarning: DataFrame is highly fragmented. This is usually the result
 of calling `frame.insert` many times, which has poor performance.
 """
 
+import warnings
+
 import pandas as pd
+
 import lynguine.assess.data
 import lynguine.config.interface
-import warnings
 
 
 def test_finalize_df_adds_single_missing_column():

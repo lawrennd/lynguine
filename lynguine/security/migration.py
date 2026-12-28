@@ -5,21 +5,17 @@ This module provides utilities to migrate existing credential configurations
 to the new secure credential management system.
 """
 
-import os
-import yaml
 import json
-from typing import Any
-from pathlib import Path
+import os
 import shutil
 from datetime import datetime
+from pathlib import Path
+from typing import Any
 
-from .credentials import (
-    get_credential_manager,
-    CredentialError,
-    CredentialManager
-)
+import yaml
+
+from .credentials import CredentialError, CredentialManager, get_credential_manager
 from .secure_logging import get_secure_logger
-
 
 logger = get_secure_logger(__name__)
 

@@ -1,10 +1,12 @@
 import os
-import yaml
-import pytest
 import tempfile
 from io import StringIO
+from unittest.mock import MagicMock, PropertyMock, patch
+
+import pytest
+import yaml
+
 from lynguine.config.interface import Interface
-from unittest.mock import patch, MagicMock, PropertyMock
 
 # Test data for additional test cases
 extended_yaml_content = """

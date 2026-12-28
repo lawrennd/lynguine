@@ -4,14 +4,21 @@ Public names are re-exported from ``lynguine.assess.data``.
 """
 from pathlib import Path
 from typing import Any
-import pandas as pd
+
 import numpy as np
+import pandas as pd
+
 from .. import access
 from ..config.interface import Interface
-from ..util.misc import is_valid_var
-from ..util.dataframe import is_missing_store_value, set_value_with_coercion, upcast_string_column
+from ..util.dataframe import (
+    is_missing_store_value,
+    set_value_with_coercion,
+    upcast_string_column,
+)
 from ..util.dtypes import coerce_write_value, view_missing
+from ..util.misc import is_valid_var
 from .compute import Compute
+
 
 def _facade():
     """Return the public assess.data facade so monkeypatches still apply."""

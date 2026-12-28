@@ -5,8 +5,9 @@ These handlers provide the CustomDataFrame API over HTTP/REST for
 stateful data sessions with crash recovery.
 """
 from typing import Any
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 
 from lynguine.log import Logger
 

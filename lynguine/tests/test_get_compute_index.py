@@ -8,8 +8,9 @@ The get_compute_index() method acts as a validation gate to ensure compute opera
 only run on valid, focused indices when they are actually defined.
 """
 
-import pytest
 import pandas as pd
+import pytest
+
 import lynguine.assess.data
 from lynguine.assess.compute import Compute
 

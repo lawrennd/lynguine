@@ -1,15 +1,15 @@
 # tests/test_assess_data_compute.py
 # integrated tests of data and compute
 
-import pytest
-import lynguine.assess.data
-import lynguine.config.interface
-import pandas as pd
 import datetime
 
+import pandas as pd
+import pytest
+
+import lynguine.assess.data
+import lynguine.config.interface
 
 
-    
 @pytest.fixture
 def valid_local_data():
     # Return a sample interface object that is valid

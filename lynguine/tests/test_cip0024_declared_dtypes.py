@@ -117,8 +117,9 @@ def test_compute_dtype_merges_into_interface_map():
 
 def test_existing_parquet_dtypes_list_still_writes(tmp_path):
     pytest.importorskip("pyarrow")
-    from lynguine.access.io import write_parquet
     import pyarrow.parquet as pq
+
+    from lynguine.access.io import write_parquet
 
     frame = pd.DataFrame({"volume": [362, "R16"]})
     details = {

@@ -1,15 +1,15 @@
 """CIP-0015 phase 2: parquet Access stores and store_stat."""
 
-from datetime import datetime
 import json
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from lynguine.access.io import (
-    PyArrowMissingError,
     _PYARROW_INSTALL,
+    PyArrowMissingError,
     _arrow_list_type,
     _cell_as_nested_list,
     _cell_from_arrow,

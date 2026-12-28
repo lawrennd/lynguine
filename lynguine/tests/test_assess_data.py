@@ -1,12 +1,12 @@
 # tests/test_assess_data.py
 
+import numpy as np
+import pandas as pd
 import pytest
+from deepdiff import DeepDiff
+
 import lynguine.assess.data
 import lynguine.config.interface
-import pandas as pd
-import numpy as np
-
-from deepdiff import DeepDiff
 
 
 # Utility function to create test DataFrames
@@ -1016,7 +1016,9 @@ def test_apply_respects_colspecs(sample_df):
 
             
 import pytest
+
 from lynguine.assess.data import CustomDataFrame
+
 
 def test_augment_with_df():
     # Create an initial CustomDataFrame
@@ -1169,8 +1171,8 @@ def _test_mapping_override_identity_mapping_disabled():
     With fix: Successfully loads data with jobTitle mapping
     """
     # Create two markdown files to simulate multiple sources
-    import tempfile
     import os
+    import tempfile
     
     with tempfile.TemporaryDirectory() as tmpdir:
         # First source - creates the identity mapping

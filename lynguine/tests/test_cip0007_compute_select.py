@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from lynguine.assess import select
 from lynguine.assess.compute import Compute
 from lynguine.assess.data import CustomDataFrame
-from lynguine.assess import select
 
 
 def test_default_profile_is_access():

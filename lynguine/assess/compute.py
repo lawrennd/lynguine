@@ -1,9 +1,9 @@
 import contextlib
 import copy
-import os
 import datetime
 import hashlib
 import json
+import os
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, is_dataclass
@@ -15,26 +15,23 @@ if TYPE_CHECKING:
 import numpy as np
 import pandas as pd
 
-from ..config.context import Context
-from ..log import Logger
-
-from ..config.interface import Interface
-
-from ..util.text import (
-    audit_extract_anonymisation,
-    render_liquid,
-    split_paragraph_units,
-)
-from ..util.misc import extract_full_filename, isna
-
+from ..access.documents.labelled import pdf_label_values
+from ..access.documents.outline import pdf_outline_ranges
 from ..access.documents.segment import (
     document_segment,
     extract_form_fields,
     extract_paper_frontmatter,
     extract_references,
 )
-from ..access.documents.labelled import pdf_label_values
-from ..access.documents.outline import pdf_outline_ranges
+from ..config.context import Context
+from ..config.interface import Interface
+from ..log import Logger
+from ..util.misc import extract_full_filename, isna
+from ..util.text import (
+    audit_extract_anonymisation,
+    render_liquid,
+    split_paragraph_units,
+)
 
 cntxt = Context(name="lynguine")
 
@@ -557,9 +554,9 @@ class Compute:
         :return: None
         """
         from .select import (
+            _REGISTRY_PROFILES,
             PROFILE_DEVELOPMENT,
             VALID_PROFILES,
-            _REGISTRY_PROFILES,
             profile_from_interface,
         )
 

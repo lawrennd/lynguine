@@ -1,7 +1,17 @@
-import pytest
 import os
+
+import pytest
+
 import lynguine
-from lynguine.util.liquid import load_template_env, url_escape, markdownify, relative_url, absolute_url, to_i
+from lynguine.util.liquid import (
+    absolute_url,
+    load_template_env,
+    markdownify,
+    relative_url,
+    to_i,
+    url_escape,
+)
+
 
 def test_load_template_env_default(mocker):
     """
@@ -70,7 +80,9 @@ def test_to_i():
 
 def test_liquid_3_import_without_liquid_filter():
     import importlib.util
+
     import liquid
+
     from lynguine.util import liquid as lynguine_liquid
 
     assert hasattr(liquid, "FilterContext")
@@ -83,8 +95,8 @@ def test_liquid_3_import_without_liquid_filter():
 
 
 def test_requires_python_floor_is_3_12():
-    from pathlib import Path
     import tomllib
+    from pathlib import Path
 
     project = tomllib.loads(Path(__file__).resolve().parents[2].joinpath("pyproject.toml").read_text())
     assert project["project"]["requires-python"] == ">=3.12,<4.0"
