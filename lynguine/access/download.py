@@ -1,5 +1,8 @@
 import json
 import os
+import shutil
+import subprocess
+import sys
 from contextlib import nullcontext
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse, urlunparse
@@ -362,6 +365,72 @@ def download_url_to(url, save_path, *, suffix=""):
     return save_path
 
 
+class _Git(git.Git):
+    """Runs Git without forking this process on macOS.
+
+    Once a process has fetched an ``http://`` URL with ``urllib``, macOS can crash
+    any fork of it before Git starts (exit code -11). GitPython always forks,
+    because it sets ``cwd``. Python uses ``posix_spawn`` instead if it is given a
+    full path to the program, no ``cwd``, and ``close_fds=False``.
+    """
+
+    def execute(
+        self,
+        command,
+        *args,
+        as_process=False,
+        with_extended_output=False,
+        with_exceptions=True,
+        universal_newlines=False,
+        env=None,
+        **kwargs,
+    ):
+        """Run ``command`` as GitPython does. Output is always text on macOS."""
+        program = shutil.which(command[0]) if sys.platform == "darwin" else None
+        # Leave other systems, a missing Git and less common options to GitPython.
+        if program is None or args or kwargs:
+            return super().execute(
+                command,
+                *args,
+                as_process=as_process,
+                with_extended_output=with_extended_output,
+                with_exceptions=with_exceptions,
+                universal_newlines=universal_newlines,
+                env=env,
+                **kwargs,
+            )
+        process = subprocess.Popen(
+            [os.path.abspath(program), "-C", self.working_dir or ".", *command[1:]],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            close_fds=False,
+            encoding="utf-8",
+            errors="surrogateescape",
+            env={
+                **os.environ,
+                "LANGUAGE": "C",
+                "LC_ALL": "C",
+                **self.environment(),
+                **(env or {}),
+            },
+        )
+        if as_process:
+            return self.AutoInterrupt(process, command)
+        stdout, stderr = (text.removesuffix("\n") for text in process.communicate())
+        if with_exceptions and process.returncode != 0:
+            raise git.GitCommandError(command, process.returncode, stderr, stdout)
+        if with_extended_output:
+            return process.returncode, stdout, stderr
+        return stdout
+
+
+class _Repo(git.Repo):
+    """A repository whose commands are run by ``_Git``."""
+
+    GitCommandWrapperType = _Git
+
+
 def clone_or_pull_repo(git_url, repo_path):
     """Clone ``git_url`` into ``repo_path``, or pull if a ``.git`` dir exists."""
     if not os.path.exists(repo_path):
@@ -370,7 +439,7 @@ def clone_or_pull_repo(git_url, repo_path):
     git_dir = os.path.join(repo_path, ".git")
     if os.path.isdir(git_dir):
         try:
-            repo = git.Repo(repo_path)
+            repo = _Repo(repo_path)
             repo.git.pull()
         except Exception as e:
             raise ValueError(
@@ -378,7 +447,7 @@ def clone_or_pull_repo(git_url, repo_path):
             ) from e
     else:
         try:
-            git.Repo.clone_from(git_url, repo_path)
+            _Repo.clone_from(git_url, repo_path)
         except Exception as e:
             raise ValueError(
                 f'Error cloning remote.type "github" repository at {git_url}: {e}'

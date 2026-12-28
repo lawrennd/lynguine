@@ -1,8 +1,11 @@
 import json
 import os
+import subprocess
+import sys
 from unittest.mock import MagicMock
 from urllib.error import HTTPError, URLError
 
+import git
 import pytest
 
 from lynguine.access.download import (
@@ -127,7 +130,14 @@ def test_missing_dataset(file_downloader, monkeypatch):
 
     # Apply the monkeypatch for 'input' to use 'mock_input' instead
     monkeypatch.setattr("builtins.input", mock_input)
-    with pytest.raises(ValueError):
+
+    # Answer as the real host does, but without a real download. On macOS, a real
+    # one makes git crash in any later test that runs it in the same process.
+    def not_found(url):
+        raise HTTPError(url, 404, "Not Found", None, None)
+
+    monkeypatch.setattr("lynguine.access.download.urlopen", not_found)
+    with pytest.raises(ValueError, match="404"):
         file_downloader.data_name = "unknown_dataset"
         file_downloader.download_data()
 
@@ -210,7 +220,7 @@ def test_pull_repo(tmpdir, sample_settings, sample_data_resources, mocker):
     mocker.patch('os.path.isdir', return_value=True)
     # Mock git.Repo to simulate pulling from an existing repo
     mock_repo = MagicMock()
-    mocker.patch('git.Repo', return_value=mock_repo)
+    mocker.patch('lynguine.access.download._Repo', return_value=mock_repo)
 
     data_name = "dataset1"
     git_url = "https://github.com/user/repo.git"
@@ -428,7 +438,7 @@ def test_materialise_github_skips_when_cloned(tmp_path, monkeypatch):
         raise AssertionError("should not clone or pull")
 
     monkeypatch.setattr("lynguine.access.download.git.Repo.clone_from", boom)
-    monkeypatch.setattr("lynguine.access.download.git.Repo", boom)
+    monkeypatch.setattr("lynguine.access.download._Repo", boom)
     item = {
         "type": "csv",
         "filename": "data/candidates.csv",
@@ -863,7 +873,7 @@ def test_materialise_github_refresh_pull_error(tmp_path, monkeypatch):
             self.git = MagicMock()
             self.git.pull.side_effect = Exception("network")
 
-    monkeypatch.setattr("lynguine.access.download.git.Repo", BoomRepo)
+    monkeypatch.setattr("lynguine.access.download._Repo", BoomRepo)
     with pytest.raises(ValueError, match="Error pulling"):
         materialise(
             _item(
@@ -1404,3 +1414,74 @@ def test_from_flow_pre_materialises_cache_before_input(tmp_path, monkeypatch):
     assert (cache_dir / "meta.yml").exists()
     assert (input_dir / "input.yml").exists()
     assert len(cdf) >= 1
+
+
+# --- Git after an http:// download on macOS ----------------------------------
+
+
+@pytest.fixture
+def source_repo(tmp_path):
+    """A local repository, with one commit, to clone from."""
+    source = git.Repo.init(tmp_path / "source")
+    with source.config_writer() as config:
+        config.set_value("user", "name", "Test")
+        config.set_value("user", "email", "test@example.com")
+    _commit(source, "a\n1\n")
+    return source
+
+
+def _commit(repo, text):
+    with open(os.path.join(repo.working_dir, "data.csv"), "w") as f:
+        f.write(text)
+    repo.git.add("data.csv")
+    repo.git.commit("-m", "Change data")
+
+
+def _forbid_fork(monkeypatch):
+    """Fail if Python forks to start a program.
+
+    After an ``http://`` download, macOS can crash the fork (exit code -11).
+    Forbidding it gives the same result every time, and needs no network.
+    """
+
+    def no_fork(*args):
+        raise AssertionError("forked to start a program")
+
+    monkeypatch.setattr(subprocess, "_fork_exec", no_fork)
+
+
+def _github_item(tmp_path, url, **remote):
+    return _item(
+        tmp_path,
+        type="csv",
+        filename="data.csv",
+        directory=str(tmp_path / "clone"),
+        remote={"type": "github", "url": str(url), **remote},
+    )
+
+
+def test_materialise_github_clones_and_pulls(tmp_path, source_repo, monkeypatch):
+    with monkeypatch.context() as patch:
+        if sys.platform == "darwin":
+            _forbid_fork(patch)
+        materialise(_github_item(tmp_path, source_repo.working_dir))
+    assert (tmp_path / "clone" / "data.csv").read_text() == "a\n1\n"
+
+    _commit(source_repo, "a\n2\n")
+    with monkeypatch.context() as patch:
+        if sys.platform == "darwin":
+            _forbid_fork(patch)
+        materialise(_github_item(tmp_path, source_repo.working_dir, refresh=True))
+    assert (tmp_path / "clone" / "data.csv").read_text() == "a\n2\n"
+
+
+def test_materialise_github_reports_git_errors(tmp_path, source_repo):
+    with pytest.raises(ValueError, match="Error cloning") as clone_error:
+        materialise(_github_item(tmp_path, tmp_path / "missing"))
+    assert "does not exist" in str(clone_error.value)
+
+    materialise(_github_item(tmp_path, source_repo.working_dir))
+    os.rename(source_repo.working_dir, tmp_path / "moved")
+    with pytest.raises(ValueError, match="Error pulling") as pull_error:
+        materialise(_github_item(tmp_path, source_repo.working_dir, refresh=True))
+    assert "does not appear to be a git repository" in str(pull_error.value)

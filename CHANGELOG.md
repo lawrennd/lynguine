@@ -113,6 +113,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Git no longer crashes after an `http://` download on macOS.** In one process,
+  a `remote: {type: url}` item with an `http://` address could make the next
+  `remote: {type: github}` item fail with `exit code(-11)`.
 - **PDF whole-word redaction** ([CIP-001A](cip/cip001A.md)). `redact_pdf`
   boxes whole-word terms from word tokens, so `At` no longer blacks letters
   inside `Mathematics` and `Ali` no longer blacks `Ali` inside `Alice`.
