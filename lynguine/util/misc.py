@@ -10,6 +10,7 @@ import os
 import shutil
 import urllib.parse
 import urllib.request
+from typing import overload
 
 import numpy as np
 import pandas as pd
@@ -30,6 +31,14 @@ log = Logger(
 )
 
 """Utility functions for helping, e.g. to create the relevant yaml files quickly."""
+
+
+@overload
+def reorder_dictionary(dictionary : dict, order : list[str], sort_remaining : bool = True) -> dict: ...
+
+
+@overload
+def reorder_dictionary(dictionary : list[dict], order : list[str], sort_remaining : bool = True) -> list[dict]: ...
 
 
 def reorder_dictionary(dictionary : dict | list[dict], order : list[str], sort_remaining : bool = True) -> dict | list[dict]:
@@ -94,7 +103,7 @@ def extract_full_filename(details : dict) -> str:
 
 def extract_root_directory(
     directory, environs : list[str] = ["HOME", "USERPROFILE", "TEMP", "TMPDIR", "TMP"] 
-) -> tuple[str, str]:
+) -> tuple[str, str] | tuple[None, None]:
     """
     Extract a root directory and a subdirectory from a given directory string.
 
@@ -359,7 +368,7 @@ def _download_url(url: str) -> str:
     return candidate
 
 
-def get_url_file(url : str, directory : str = None, filename : str = None, ext : str = None) -> str:
+def get_url_file(url : str, directory : str | None = None, filename : str | None = None, ext : str | None = None) -> str:
     """
     Download a file from a url and save it to disk.
 

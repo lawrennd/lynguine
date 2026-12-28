@@ -154,11 +154,6 @@ allowed-unresolved-imports = ["keyring", "tqdm"]
 # Files not yet clean. Remove entries; do not add them.
 [[tool.ty.overrides]]
 include = [
-    "lynguine/access/_stack.py",
-    "lynguine/access/_tabular.py",
-    "lynguine/access/documents/strategy.py",
-    "lynguine/access/io.py",
-    "lynguine/access/paths.py",
     "lynguine/assess/base.py",
     "lynguine/assess/compute.py",
     "lynguine/assess/data.py",
@@ -170,10 +165,6 @@ include = [
     "lynguine/convert.py",
     "lynguine/ndlconvert.py",
     "lynguine/session_manager.py",
-    "lynguine/util/fake.py",
-    "lynguine/util/files.py",
-    "lynguine/util/misc.py",
-    "lynguine/util/redact.py",
 ]
 
 [tool.ty.overrides.rules]

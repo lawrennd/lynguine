@@ -164,3 +164,23 @@ def test_sorters_fall_back_to_argsort_when_sort_values_fails(mocker, sorter, exp
     df = pd.DataFrame({"col": [2, 3, 1]})
     mocker.patch.object(pd.DataFrame, "sort_values", side_effect=TypeError("unsortable"))
     assert sorter(df, "col")["col"].tolist() == expected
+
+
+# Backlog: 2026-12-27_convert-year-iso-full-dates
+def test_convert_year_iso_accepts_years_and_dates():
+    df = pd.DataFrame({"year": [2020, "2021", "2022-03-04", datetime(2023, 5, 6)]}, dtype=object)
+    result = convert_year_iso(df, month=2, day=3)["year"].tolist()
+    assert result == [
+        datetime(2020, 2, 3), datetime(2021, 2, 3), datetime(2022, 3, 4), datetime(2023, 5, 6)
+    ]
+
+
+@pytest.mark.parametrize("value", ["soon", "2020-13-01", ""])
+def test_convert_year_iso_refuses_other_text(value):
+    with pytest.raises(ValueError):
+        convert_year_iso(pd.DataFrame({"year": [value]}))
+
+
+def test_convert_year_iso_refuses_other_types():
+    with pytest.raises(TypeError, match="Expecting type"):
+        convert_year_iso(pd.DataFrame({"year": [2020.5]}))

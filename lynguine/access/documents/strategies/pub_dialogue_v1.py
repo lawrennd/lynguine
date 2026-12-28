@@ -98,8 +98,8 @@ def _block_paragraphs(document: Document) -> list[str]:
 class PubDialogueV1:
     """Chunk a PDF document model into ``body_chunks`` units."""
 
-    id = "pub_dialogue.v1"
-    aspects = ("body_chunks",)
+    id: str = "pub_dialogue.v1"
+    aspects: tuple[str, ...] = ("body_chunks",)
 
     def segment(
         self,

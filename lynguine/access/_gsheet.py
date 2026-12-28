@@ -131,21 +131,48 @@ def _get_google_sheets_config(details):
         _facade().log.error(errmsg)
         raise ValueError(errmsg)
 
+def _apply_sheet_dtypes(data, details):
+    """
+    Give the columns named in ``dtypes`` their declared types.
+
+    Google Sheets gives every cell as text. In a declared column a blank cell is
+    missing, and ``TRUE`` and ``FALSE`` are booleans. Other columns are unchanged.
+
+    :param data: The data read from the sheet.
+    :type data: pandas.DataFrame
+    :param details: The details of the sheet to be read.
+    :type details: dict
+    :return: The data with declared types applied.
+    :rtype: pandas.DataFrame
+    :raises DeclaredTypeError: If a cell does not match its declared type
+    """
+    from ..util.dtypes import apply_declared_dtypes, parse_dtypes_declaration
+
+    source = details.get('filename')
+    declared = parse_dtypes_declaration(details.get('dtypes'), source=source)
+    data = data.copy()
+    for column, logical in declared.items():
+        if column in data.columns:
+            cells = {'': None, 'TRUE': True, 'FALSE': False} if logical == 'bool' else {'': None}
+            values = [cells.get(cell, cell) if isinstance(cell, str) else cell for cell in data[column]]
+            data[column] = _facade().pd.Series(values, index=data.index, dtype=object)
+    return apply_declared_dtypes(data, declared, source=source)
+
 def read_gsheet(details):
     """
     Read data from a Google sheet using secure credential management.
+
+    Columns named in ``dtypes`` are given their declared types. Other columns are text.
 
     :param details: The details of the file to be read.
     :type details: dict
     :return: The data read from the file.
     :rtype: pandas.DataFrame
+    :raises DeclaredTypeError: If a cell does not match its declared type
     :raises ValueError: If credentials cannot be retrieved
     :raises ImportError: If the ``gsheets`` extra is not installed
     """
     _facade()._require_gspread()
-    # Rejects an invalid declaration, but the dtypes are not applied:
-    # 2026-12-27_gsheet-ignores-dtypes
-    _facade().extract_dtypes(details)
     filename = _facade().extract_full_filename(details)
     _facade().log.debug(f'Reading Google sheet named {filename}')
     sheet = _facade().extract_sheet(details)
@@ -153,7 +180,7 @@ def read_gsheet(details):
     gconfig = _facade()._get_google_sheets_config(details)
     gsheet = _facade().gspd.Spread(spread=filename, sheet=sheet, config=gconfig)
     data = gsheet.sheet_to_df(index=None, header_rows=details['header'] + 1, start_row=details['header'] + 1)
-    return _facade()._store_frame(data)
+    return _apply_sheet_dtypes(_facade()._store_frame(data), details)
 
 def write_gsheet(df, details):
     """
@@ -173,5 +200,9 @@ def write_gsheet(df, details):
     # Use secure credential management
     gconfig = _facade()._get_google_sheets_config(details)
     gsheet = _facade().gspd.Spread(spread=filename, sheet=sheet, create_spread=True, config=gconfig)
+    # Missing cells are written as empty text, which typed columns cannot hold.
+    df = _facade()._as_pandas(df)
+    if df.isna().any(axis=None):
+        df = df.astype(object)
     gsheet.df_to_sheet(df=df, index=False, headers=True, replace=True, sheet=sheet, start=(details['header'] + 1, 1))
 

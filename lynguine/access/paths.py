@@ -49,7 +49,7 @@ def effective_roots(directory: str, allowed_roots=DEFAULT_ROOTS, unbounded_paths
     """
     if unbounded_paths or allowed_roots is None:
         return None, True
-    if allowed_roots is DEFAULT_ROOTS:
+    if isinstance(allowed_roots, _DefaultRootsType):
         if not directory:
             raise PathEscapeError(directory, [])
         return [_realpath(directory)], False

@@ -37,8 +37,8 @@ def _norm(text: str) -> str:
 
 
 class DocxWorkshopV1:
-    id = "docx_workshop.v1"
-    aspects = ("dialogue_units",)
+    id: str = "docx_workshop.v1"
+    aspects: tuple[str, ...] = ("dialogue_units",)
 
     def segment(
         self,

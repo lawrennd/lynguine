@@ -73,6 +73,7 @@ def coerce_terms(terms: Iterable[Any] | None) -> list[RedactTerm]:
     """
     by_value: dict[str, RedactTerm] = {}
     order: list[str] = []
+    term: RedactTerm
     for raw in terms or []:
         if raw is None:
             continue
@@ -83,7 +84,7 @@ def coerce_terms(terms: Iterable[Any] | None) -> list[RedactTerm]:
             kind: str = "other"
             match: str = "literal"
             source = ""
-            term: RedactTerm = {"value": value, "kind": kind, "match": match}
+            term = {"value": value, "kind": kind, "match": match}
         elif isinstance(raw, dict):
             value = str(raw.get("value") or "").strip()
             if not value:

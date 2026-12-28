@@ -75,8 +75,8 @@ def parse_exchanges(body: str) -> list[tuple[int, str, str]]:
 
 
 class SocraticMarkdownV1:
-    id = "socratic_markdown.v1"
-    aspects = ("dialogue_units", "body_chunks")
+    id: str = "socratic_markdown.v1"
+    aspects: tuple[str, ...] = ("dialogue_units", "body_chunks")
 
     def segment(self, document: Document, **params) -> list[Unit]:
         min_words = int(params.get("min_chunk_words", MIN_CHUNK_WORDS) or MIN_CHUNK_WORDS)
