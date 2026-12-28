@@ -28,6 +28,8 @@ Do not merge this before referia's overrides accept the new arguments (step 2).
 - [ ] `apply` leaves the focus unchanged
 - [ ] Two interleaved plans for different rows, or entries of one row, write to their own
 - [ ] Computes on series columns still run when no subindex is given
+- [ ] Compute views accept an index
+- [ ] referia overrides `_default_subindex` to give the first entry, before this is merged
 - [ ] The input memo key includes the subindex
 - [ ] A compute can still write to a series entry that does not exist yet, as `set_value` allows and `set_cell` does not
 - [ ] A subclass that counts `set_index` calls sees none

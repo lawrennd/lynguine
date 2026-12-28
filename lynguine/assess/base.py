@@ -262,10 +262,11 @@ class DataObject:
         def __init__(self, data):
             super().__init__(data=data)
 
-    def get_subseries(self) -> pd.DataFrame:
+    def get_subseries(self, *, index=None) -> pd.DataFrame:
         """
         Get the subseries that is the focus for the DataFrame.
 
+        :param index: The record to use, without moving the focus. If None, use the focus.
         :return: The subseries that is the focus for the DataFrame.
         """
         # The series types are stored in cls.types["series"]
@@ -281,30 +282,40 @@ class DataObject:
                 else:
                     series = series.join(data, how='outer')
         # Use the in focus index to choose which part of the series is returned.
-        return series[series.index.isin([self.get_index()])]
+        return series[series.index.isin([self.get_index() if index is None else index])]
 
-    def get_subindices(self) -> pd.Index:
+    def get_subindices(self, *, index=None, selector=None) -> pd.Index:
         """
         Get the subindices that are the focus for the DataFrame.
 
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: The column that tells the entries apart. If None, use the
+            current selector.
         :return: The subindices that are the focus for the DataFrame.
         """
-        if self._selector is None:
+        if selector is None:
+            selector = self._selector
+        if selector is None:
             return []
         try:
-            subseries = self.get_subseries()[self._selector]
-            return pd.Index(subseries.values, name=self._selector, dtype='object')
+            subseries = (self.get_subseries() if index is None else self.get_subseries(index=index))[selector]
+            return pd.Index(subseries.values, name=selector, dtype='object')
         except KeyError as err:
             raise KeyError(f'Could not find index "{err}" in the subseries when using it as a selector.') from err
 
-    def get_subseries_values(self):
+    def get_subseries_values(self, column=None, *, index=None):
         """
         Return a pd.Series containing all the values in a column.
+
+        :param column: The column to use, without moving the focus. If None, use the focus.
+        :param index: The record to use, without moving the focus. If None, use the focus.
         """
-        column = self.get_column()
+        if column is None:
+            column = self.get_column()
         if column == None:
             return None
-        index = self.get_index()
+        if index is None:
+            index = self.get_index()
         typ = self._col_source(column)
         if self.isseries(column):
             indexer = self._d[typ].index.isin([index])

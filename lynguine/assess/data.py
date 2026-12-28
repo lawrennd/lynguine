@@ -29,7 +29,7 @@ from .base import (  # noqa: E402,F401
     _set_value_with_coercion,
     _stamp_path_roots,
 )
-from .views import ViewsMixin  # noqa: E402,F401
+from .views import ViewsMixin, _given  # noqa: E402,F401
 
 ctxt = Context()
 log = Logger(
@@ -1113,7 +1113,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
 
         
     
-    def summary_view_to_value(self, view, kwargs=None, local: Mapping = {}):
+    def summary_view_to_value(self, view, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the summary view.
 
@@ -1121,40 +1121,50 @@ class CustomDataFrame(DataObject, ViewsMixin):
         :type view: dict
         :param kwargs: The mapping to use to populate the summary view.
         :type kwargs: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The text of the summary view.
         """
+        where = _given(index, selector, subindex)
         # Ensure view is a dictionary or an Interface
         if isinstance(view, Interface):
             view = view.to_dict()
         elif not isinstance(view, dict):
             raise TypeError("View should be a \"dict\" or an \"Interface\".")
         value = ""
-        if self.conditions(view):
+        if self.conditions(view, **where):
             if "list" in view:
                 values = []
                 for v in view["list"]:
-                    values.append(self.view_to_value(v, kwargs, local))
+                    values.append(self.view_to_value(v, kwargs, local, **where))
                 return values
             if "join" in view:
                 if "list" not in view["join"]:
                     log.warning("No field \"list\" in \"concat\" viewer.")
-                elements = self.view_to_value(view["join"], kwargs)
+                elements = self.view_to_value(view["join"], kwargs, **where)
                 if "separator" in view["join"]:
                     sep = view["join"]["separator"]
                 else:
                     sep = "\n\n"
                 return sep.join(elements)
             if "field" in view:
-                value += self.get_value_column(view["field"])
+                if where:
+                    value += self._value_for(view["field"], **where)
+                else:
+                    value += self.get_value_column(view["field"])
             if "compute" in view:
+                if where:
+                    raise ValueError("A compute view cannot be given an index yet (CIP-0040, step 4).")
                 # 2026-12-27_unfinished-filter-and-compute-views
                 value += self.compute_to_value(view["compute"], kwargs, local)  # ty: ignore[too-many-positional-arguments]
             if "liquid" in view:
-                value += self.liquid_to_value(view["liquid"], kwargs, local)
+                value += self.liquid_to_value(view["liquid"], kwargs, local, **where)
             if "tally" in view:
-                value += self.tally_to_value(view["tally"], kwargs, local)
+                value += self.tally_to_value(view["tally"], kwargs, local, **where)
             if "display" in view:
-                value += self.display_to_value(view["display"], kwargs, local)
+                value += self.display_to_value(view["display"], kwargs, local, **where)
             return value
         else:
             return None

@@ -17,6 +17,12 @@ def _facade():
     return _data
 
 
+def _given(index, selector, subindex):
+    """The arguments that say which record and entry to use, without those left out."""
+    where = {'index': index, 'selector': selector, 'subindex': subindex}
+    return {name: value for name, value in where.items() if value is not None}
+
+
 class ViewsMixin:
     """Presentation views over the authoritative CustomDataFrame store."""
 
@@ -42,6 +48,53 @@ class ViewsMixin:
         self._name_column_map[name] = column
         self._column_name_map[column] = name
 
+    def _resolve_entry(self, index, selector, subindex):
+        """
+        Fill in the parts of an explicit record and entry that were left out (CIP-0040).
+
+        The selector defaults to the current one. The subindex defaults to the one that
+        ``_default_subindex`` gives for the record, not to the current one, which
+        belongs to the record in focus. The focus is not moved.
+
+        :returns: The index, selector and subindex. The subindex is None if there is no
+            selector, or if the record has no entries.
+        :raises KeyError: If the index, selector or subindex is not found.
+        :raises ValueError: If there is a selector or subindex but no index, or a
+            subindex but no selector.
+        """
+        error = None
+        if index is None:
+            error = ValueError('A selector or subindex needs an index.')
+        elif index not in self.index:
+            error = KeyError(f'Index "{index}" not found in data')
+        elif selector is not None and selector not in self.get_selectors():
+            error = KeyError(f'Selector "{selector}" is not a series column')
+        if error is None:
+            if selector is None:
+                selector = self._selector
+            if subindex is None:
+                if selector is not None:
+                    subindex = self._default_subindex(index, selector)
+            elif selector is None:
+                error = ValueError('A subindex needs a selector.')
+            elif subindex not in self.get_subindices(index=index, selector=selector):
+                error = KeyError(f'Subindex "{subindex}" not found in column "{selector}" for index "{index}"')
+        if error is not None:
+            _facade().log.error(str(error))
+            raise error
+        return index, selector, subindex
+
+    def _default_subindex(self, index, selector):
+        """
+        The entry to use when an index is given without a subindex: the last.
+
+        A subclass whose ``get_subindex`` has another default should override this.
+
+        :returns: The subindex, or None if the record has no entries.
+        """
+        subindices = self.get_subindices(index=index, selector=selector)
+        return subindices[-1] if len(subindices) > 0 else None
+
     def _default_mapping(self):
         """
         Generate the default mapping from config or from columns
@@ -51,7 +104,7 @@ class ViewsMixin:
         """
         return self._name_column_map
 
-    def mapping(self, mapping=None, series=None, names=None):
+    def mapping(self, mapping=None, series=None, names=None, *, index=None, selector=None, subindex=None):
         """
         Generate dictionary of mapping between variable names and column values.
 
@@ -68,6 +121,11 @@ class ViewsMixin:
         :param mapping: mapping to use, if None use default mapping
         :param series: series to use, if None use current series
         :param names: optional iterable of variable names to fetch
+        :param index: The record to use, without moving the focus. If None, use the
+            focus. Not used if ``series`` is given.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: dictionary of mapping between variable names and column values
         :rtype: dict
         """
@@ -76,10 +134,15 @@ class ViewsMixin:
             self.update_name_column_map(name=self.index.name, column=self.index.name)
         explicit_mapping = mapping
         cache_key = None
+        entry = None
+        if series is None and _given(index, selector, subindex):
+            entry = self._resolve_entry(index, selector, subindex)
         if explicit_mapping is None and series is None:
             if isinstance(names, str):
                 names = [names]
-            cache_key = (self.get_index(), None if names is None else frozenset(names))
+            # The focus is not in the key, because the cache is cleared when it moves.
+            cache_key = (self.get_index(),) if entry is None else entry
+            cache_key += (None if names is None else frozenset(names),)
             cached = getattr(self, '_mapping_cache', {}).get(cache_key)
             if cached is not None:
                 return dict(cached)
@@ -104,10 +167,13 @@ class ViewsMixin:
         for name, column in mapping.items():
             if series is None:
                 if column in self.columns or column == self.index.name:
-                    _facade().log.debug('Setting column to "%s" to extract mapping.', column)
-                    self.set_column(column)
                     try:
-                        value = self.get_value()
+                        if entry is None:
+                            _facade().log.debug('Setting column to "%s" to extract mapping.', column)
+                            self.set_column(column)
+                            value = self.get_value()
+                        else:
+                            value = self._read_cell(entry[0], column, *entry[1:])
                     except ValueError as e:
                         _facade().log.error(e)
                         value = None
@@ -129,10 +195,11 @@ class ViewsMixin:
         if cache_key is not None:
             if not hasattr(self, '_mapping_cache') or self._mapping_cache is None:
                 self._mapping_cache = {}
-            self._mapping_cache[cache_key] = result
+            # A copy, so that a caller's changes do not reach the cache.
+            self._mapping_cache[cache_key] = dict(result)
         return result
 
-    def viewer_to_value(self, viewer, kwargs=None):
+    def viewer_to_value(self, viewer, kwargs=None, *, index=None, selector=None, subindex=None):
         """
         Convert a viewer structure to populated values.
 
@@ -140,19 +207,24 @@ class ViewsMixin:
         :type viewer: dict or list of dicts
         :param kwargs: The mapping to use to populate the viewer.
         :type kwargs: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The text of the viewer.
         """
+        where = _given(index, selector, subindex)
         value = ''
         if type(viewer) is not list:
             viewer = [viewer]
         for view in viewer:
             _facade().log.debug(f'viewer_to_value: Converting "{view}".')
-            value += self.view_to_value(view, kwargs)
+            value += self.view_to_value(view, kwargs, **where)
             if value != '':
                 value += '\n\n'
         return value
 
-    def view_to_value(self, view, kwargs=None, local: Mapping = {}):
+    def view_to_value(self, view, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the view.
 
@@ -160,46 +232,55 @@ class ViewsMixin:
         :type view: dict
         :param kwargs: The mapping to use to populate the view.
         :type kwargs: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The text of the view.
         """
+        where = _given(index, selector, subindex)
         # Ensure view is a dictionary or an Interface
         _facade().log.debug('Entering view to value')
         if isinstance(view, Interface):
             view = view.to_dict()
         elif not isinstance(view, dict):
             raise TypeError('View should be a "dict" or an "Interface".')
-        if self.conditions(view):
+        if self.conditions(view, **where):
             if 'local' in view:
                 # A new dictionary, so other views do not see these values.
                 local = {**local, **view['local']}
             if 'list' in view:
                 values = []
                 for v in view['list']:
-                    values.append(self.view_to_value(v, kwargs, local))
+                    values.append(self.view_to_value(v, kwargs, local, **where))
                 return values
             if 'field' in view:
+                if where:
+                    return self._value_for(view['field'], **where)
                 return self.get_value_column(view['field'])
             if 'join' in view:
                 if 'list' not in view['join']:
                     _facade().log.warning('No field "list" in "concat" viewer.')
-                elements = self.view_to_value(view['join'], kwargs, local)
+                elements = self.view_to_value(view['join'], kwargs, local, **where)
                 if 'separator' in view['join']:
                     sep = view['join']['separator']
                 else:
                     sep = '\n\n'
                 return sep.join(elements)
             if 'compute' in view:
+                if where:
+                    raise ValueError('A compute view cannot be given an index yet (CIP-0040, step 4).')
                 return self.compute_to_value(view['compute'])
             if 'liquid' in view:
-                return self.liquid_to_value(view['liquid'], kwargs, local)
+                return self.liquid_to_value(view['liquid'], kwargs, local, **where)
             if 'tally' in view:
                 # Don't pass kwargs to tally_to_view as they need to be refreshed for subseries elements.
-                return self.tally_to_value(view['tally'], kwargs=None, local=local)
+                return self.tally_to_value(view['tally'], kwargs=None, local=local, **where)
             if 'display' in view:
-                return self.display_to_value(view['display'], kwargs, local)
+                return self.display_to_value(view['display'], kwargs, local, **where)
             raise KeyError('View needs to contain a key which is one of "list", "field", "join", "compute", "liquid", "tally", or "display".')
 
-    def summary_viewer_to_value(self, viewer, kwargs=None):
+    def summary_viewer_to_value(self, viewer, kwargs=None, *, index=None, selector=None, subindex=None):
         """
         Convert a summary viewer structure to populated values.
 
@@ -207,13 +288,18 @@ class ViewsMixin:
         :type viewer: dict or list of dicts
         :param kwargs: The mapping to use to populate the summary viewer.
         :type kwargs: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The text of the summary viewer.
         """
+        where = _given(index, selector, subindex)
         value = ''
         if type(viewer) is not list:
             viewer = [viewer]
         for view in viewer:
-            value += self.summary_view_to_value(view, kwargs)
+            value += self.summary_view_to_value(view, kwargs, **where)
             if value != '':
                 value += '\n\n'
         return value
@@ -248,7 +334,7 @@ class ViewsMixin:
         elif 'display' in view:
             return self.display_to_tmpname(view['display'])
 
-    def tally_to_value(self, tally, kwargs=None, local: Mapping = {}):
+    def tally_to_value(self, tally, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the view.
 
@@ -256,20 +342,41 @@ class ViewsMixin:
         :type tally: dict
         :param kwargs: The mapping to use to populate the tally.
         :type kwargs: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The text of the tally.
 
         """
-        return self.tally_values(tally, kwargs, local)
+        return self.tally_values(tally, kwargs, local, **_given(index, selector, subindex))
 
-    def conditions(self, view) -> bool:
+    def _value_for(self, column, *, index=None, selector=None, subindex=None):
+        """
+        The value of a column for a view.
+
+        With no index this moves the focused column, as views always have.
+        """
+        if not _given(index, selector, subindex):
+            self.set_column(column)
+            return self.get_value()
+        index, selector, subindex = self._resolve_entry(index, selector, subindex)
+        return self._read_cell(index, column, selector, subindex)
+
+    def conditions(self, view, *, index=None, selector=None, subindex=None) -> bool:
         """
         Check if a given data viewer should be displayed.
 
         :param view: The data viewer to check.
         :type view: dict or Interface
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: True if the data viewer should be displayed, False otherwise.
         :rtype: bool
         """
+        where = _given(index, selector, subindex)
         if 'conditions' not in view:
             return True
         else:
@@ -278,18 +385,16 @@ class ViewsMixin:
                     if not condition['present']['field'] in self.columns:
                         return False
                     else:
-                        self.set_column(condition['present']['field'])
-                        if _facade().pd.isna(self.get_value()):
+                        if _facade().pd.isna(self._value_for(condition['present']['field'], **where)):
                             return False
                         else:
                             return True
                 if 'equal' in condition:
-                    self.set_column(condition['equal']['field'])
-                    if not self.get_value() == condition['equal']['value']:
+                    if not self._value_for(condition['equal']['field'], **where) == condition['equal']['value']:
                         return False
         return True
 
-    def display_to_value(self, display, kwargs=None, local: Mapping = {}):
+    def display_to_value(self, display, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Convert a display string to a string.
 
@@ -299,19 +404,23 @@ class ViewsMixin:
         :type kwargs: dict, optional
         :param local: Local overrides to use on top of the kwargs for substitution in the display string, defaults to {}
         :type local: dict, optional
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The string extracted from the display string.
         :rtype: str
         :raises KeyError: If the mapping doesn't contain the key requested in the display string.
         """
         if kwargs is None:
-            kwargs = self.mapping()
+            kwargs = self.mapping(**_given(index, selector, subindex))
         kwargs = {**kwargs, **local}
         try:
             return display.format(**kwargs)
         except KeyError as err:
             raise KeyError(f'''The mapping doesn't contain the key {err} requested in "{display}". Set the mapping in "_referia.yml".''') from err
 
-    def liquid_to_value(self, display, kwargs=None, local: Mapping = {}):
+    def liquid_to_value(self, display, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Convert a liquid template to a string.
 
@@ -321,7 +430,12 @@ class ViewsMixin:
         :type kwargs: dict, optional
         :param local: Local overrides to use on top of the kwargs for substitution in the liquid template, defaults to {}
         :type local: dict, optional
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         """
+        where = _given(index, selector, subindex)
         _facade().log.debug('Calling liquid_to_value with display argument "%s".', display)
         if self.compute is None:
             errmsg = 'Compute needs to be initialised before liquid_to_value is called.'
@@ -333,10 +447,10 @@ class ViewsMixin:
                 names = liquid_root_identifiers(display)
             except Exception as err:
                 _facade().log.warning('Liquid identifier extraction failed (%s); using full mapping().', err)
-                kwargs = self.mapping()
+                kwargs = self.mapping(**where)
             else:
                 if names:
-                    kwargs = self.mapping(names=names)
+                    kwargs = self.mapping(names=names, **where)
                 else:
                     kwargs = {}
         context = dict(kwargs)
@@ -364,7 +478,7 @@ class ViewsMixin:
             tmpname += self.view_to_tmpname(tally['end'])
         return tmpname
 
-    def tally_values(self, tally, kwargs=None, local: Mapping = {}):
+    def tally_values(self, tally, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the tally. A tally has a "begin" field, and an "end" field and is used for summarising a series.
 
@@ -372,6 +486,10 @@ class ViewsMixin:
         :type tally: dict
         :param kwargs: The mapping to use to populate the tally.
         :type kwargs: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The text of the tally.
         """
         value = ''
@@ -379,21 +497,28 @@ class ViewsMixin:
             value += tally['begin']
             if value != '':
                 value += '\n\n'
-        orig_subindex = self.get_subindex()
-        subindices = self.tally_series(tally)
-        for subindex in subindices:
-            self.set_subindex(subindex)
-            value += self.view_to_value(tally, kwargs, local)
-            if value != '':
-                value += '\n\n'
-        self.set_subindex(orig_subindex)
+        if _given(index, selector, subindex):
+            index, selector, subindex = self._resolve_entry(index, selector, subindex)
+            for entry in self.tally_series(tally, **_given(index, selector, subindex)):
+                value += self.view_to_value(tally, kwargs, local, index=index, selector=selector, subindex=entry)
+                if value != '':
+                    value += '\n\n'
+        else:
+            orig_subindex = self.get_subindex()
+            subindices = self.tally_series(tally)
+            for subindex in subindices:
+                self.set_subindex(subindex)
+                value += self.view_to_value(tally, kwargs, local)
+                if value != '':
+                    value += '\n\n'
+            self.set_subindex(orig_subindex)
         if 'end' in tally:
             value += tally['end']
             if value != '':
                 value += '\n\n'
         return value
 
-    def tally_series(self, tally):
+    def tally_series(self, tally, *, index=None, selector=None, subindex=None):
         """
         Return the series to be used for a tally.
 
@@ -409,12 +534,20 @@ class ViewsMixin:
 
         :param tally: The tally to create the text of.
         :type tally: dict
+        :param index: The record to use, without moving the focus. If None, use the focus.
+        :param selector: For a series, the column that tells its entries apart. See
+            ``_resolve_entry`` for the defaults.
+        :param subindex: For a series, the entry to use.
         :returns: The series to be used for a tally.
         :rtype: pd.Series
 
         """
-        orig_subindex = self.get_subindex()
-        subindices = self.get_subindices()
+        if _given(index, selector, subindex):
+            index, selector, orig_subindex = self._resolve_entry(index, selector, subindex)
+            subindices = self.get_subindices(**_given(index, selector, None))
+        else:
+            orig_subindex = self.get_subindex()
+            subindices = self.get_subindices()
         if subindices is None:
             return None
         if len(subindices) == 0:
