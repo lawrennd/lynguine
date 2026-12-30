@@ -20,7 +20,7 @@ tags:
 
 ## Description
 
-Document compute policies in `docs/compute_framework.md` (CIP-0044, step 6).
+Document compute policies in `docs/compute_framework.md` (CIP-0044, step 7).
 
 ## Acceptance Criteria
 

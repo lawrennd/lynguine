@@ -11,6 +11,7 @@ owner: "Neil Lawrence"
 dependencies:
   - "2026-12-29_declare-access-function-effects"
   - "2026-12-30_cip0044-today-render-liquid"
+  - "2026-12-30_cip0044-run-date"
 tags:
 - backlog
 - compute
@@ -21,14 +22,16 @@ tags:
 
 ## Description
 
-Register the ten functions in `Compute._access_compute_functions_list` to the same standard as
-vongole's own: a spec with an effect, L0 and L1 evidence, and claims (CIP-0044, step 5). All of
-it is kept in lynguine, next to the code.
+Register the functions in `Compute._access_compute_functions_list`, except `today`, to the same
+standard as vongole's own: a spec with an effect, L0 and L1 evidence, and claims (CIP-0044, step
+6). All of it is kept in lynguine, next to the code. There are nine. `today` is being retired.
 
 ## Acceptance Criteria
 
-- [ ] All ten are registered, each with a spec, an effect, examples and stored evidence
-- [ ] A test fails if a function is added to the list without them, or if any evidence is out of date
+- [ ] All nine are registered, each with a spec, an effect, examples and stored evidence
+- [ ] A test fails if a function is added to the list without them, or if any evidence is out of date. `today` is the only exception
+- [ ] With the clock changed, each of the nine gives the same result. For `render_liquid`, this leaves out dates that need the clock until they are refused
+- [ ] No `deterministic` claim is made about `render_liquid` until they are refused
 - [ ] A function with out-of-date evidence still runs, with a warning, and fails any policy
 - [ ] Evidence for functions that read files includes a digest of the example files
 - [ ] Changing a packaged YAML strategy makes the claims for `document_segment` stale
@@ -55,4 +58,4 @@ it is kept in lynguine, next to the code.
 
 ### 2026-12-30
 
-Task created with Proposed status.
+Task created with Proposed status. Changed later that day to leave out `today`.

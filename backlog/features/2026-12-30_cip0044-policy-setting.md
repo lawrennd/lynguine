@@ -36,7 +36,7 @@ engines that stores build (CIP-0044, step 3). Nothing is checked yet.
 ## Implementation Notes
 
 - Needs a vongole release that has claims, and a higher minimum version in `pyproject.toml`. The latest, `0.1.0a12`, does not have them.
-- Use a context variable, as vongole does in `development_resolution_scope`.
+- Use a context variable, as vongole does in `development_resolution_scope`. The run date uses the same one (`2026-12-30_cip0044-run-date`), so whichever is built first adds it.
 - `profile_from_interface` already refuses `candidate_paths` in a flow. Do the same here.
 - Stores are also read during a run, by `store_args`, so the scope must cover `run` as well as loading.
 

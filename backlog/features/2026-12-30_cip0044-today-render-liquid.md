@@ -1,6 +1,6 @@
 ---
 id: "2026-12-30_cip0044-today-render-liquid"
-title: "Make today and render_liquid ordinary functions"
+title: "Make render_liquid an ordinary function"
 status: "In Progress"
 priority: "Medium"
 created: "2026-12-30"
@@ -15,18 +15,20 @@ tags:
 - policy
 ---
 
-# Task: Make today and render_liquid ordinary functions
+# Task: Make render_liquid an ordinary function
 
 ## Description
 
-vongole refuses bound methods and functions that take the engine. `today` is the first, and
-`render_liquid` is the second. Change both so that they can be registered (CIP-0044, step 5).
+vongole refuses functions that take the engine, and `render_liquid` is one. Change it so that it can
+be registered (CIP-0044, step 6).
+
+This task also covered `today`, which is now to be retired. See
+`2026-12-30_cip0044-run-date`.
 
 ## Acceptance Criteria
 
-- [x] `today` is a function defined in lynguine that reads the clock when it is called
 - [x] `render_liquid` can be called without an engine, and uses the same Liquid settings and filters as now
-- [x] Both keep their names, arguments, defaults and results in flows
+- [x] It keeps its name, arguments, defaults and results in flows
 - [x] `render_liquid(compute, template)` called directly from Python still works, or gives notice that it will stop
 - [x] A subclass that adds filters through `add_liquid_filters` still gets them in `render_liquid`
 - [x] The subclass's version can be told apart from lynguine's own
@@ -34,10 +36,9 @@ vongole refuses bound methods and functions that take the engine. `today` is the
 
 ## Implementation Notes
 
-- `today` is now `datetime.datetime.now().strftime`, made when the function list is built. During a long run it keeps the date on which the run started. Decide whether anyone relies on that, since a run that crosses midnight would change.
 - `render_liquid` only uses `compute._liquid_env`.
 - `context` is part of each registry entry, and plans report it as `needs_context`. Check who reads it.
-- Neither may start running in worker threads because of this change.
+- It may not start running in worker threads because of this change.
 
 ## Related
 
@@ -62,3 +63,7 @@ Built on the branch `cip0044-compute-policy`.
   `test_candidate_version_reaches_the_record`. That one also fails there without the change.
 - Both can be registered through vongole's new `register_access_function`, on its branch
   `cip000F-signed-claims`, and pass L1 on a simple example.
+
+Later the same day, CIP-0044 decided to retire `today`. The change made to it here, so that it reads
+the clock on each call, is to be replaced by `2026-12-30_cip0044-run-date` before this branch is
+merged.
