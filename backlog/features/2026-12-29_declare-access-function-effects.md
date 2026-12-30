@@ -4,9 +4,9 @@ title: "Declare the effects of lynguine's own compute functions, without running
 status: "Proposed"
 priority: "Medium"
 created: "2026-12-29"
-last_updated: "2026-12-29"
+last_updated: "2026-12-30"
 category: "features"
-related_cips: ["0034"]
+related_cips: ["0034", "0044"]
 owner: "Neil Lawrence"
 dependencies: []
 tags:
@@ -83,6 +83,7 @@ threads, so that nothing changes.
 ## Related
 
 - CIP: 0034
+- CIP: 0044, which registers these functions with vongole using the effects settled here
 - vongole CIP-000F asks for lynguine's access functions to be declared, so that a pipeline's
   properties can be worked out
 
