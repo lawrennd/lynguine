@@ -421,8 +421,11 @@ def _blank_audit(val: Any) -> bool:
 
 def render_liquid(compute, template, **kwargs):
     """
-    Wrapper to liquid renderer.
+    Render a Liquid template with an engine's own settings and filters.
 
+    ``lynguine.util.liquid.render_liquid`` needs no engine, and uses lynguine's own.
+
+    :param compute: The engine.
     :param template: The template to be rendered.
     :type template: str
     :return: The rendered template.

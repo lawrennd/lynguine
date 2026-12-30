@@ -27,6 +27,7 @@ from ..access.documents.segment import (
 from ..config.context import Context
 from ..config.interface import Interface
 from ..log import Logger
+from ..util.dates import today
 from ..util.misc import extract_full_filename, isna
 from ..util.text import (
     audit_extract_anonymisation,
@@ -1771,18 +1772,22 @@ class Compute:
         
     def _access_compute_functions_list(self) -> list[dict]:
         """Lynguine access-only compute entries (CIP-0021 access namespace)."""
+        from ..util import liquid
+
+        # Changed settings belong to this engine, so the function must be given it.
+        standard = self._uses_standard_liquid()
         return [
             {
                 "name" : "render_liquid",
-                "function" : render_liquid,
-                "context" : True, # compute context required for liquid_env
+                "function" : liquid.render_liquid if standard else render_liquid,
+                "context" : not standard,
                 "default_args" : {
                 },
                 "docstr": "Render a liquid template.",
             },
             {
                 "name" : "today",
-                "function" : datetime.datetime.now().strftime,
+                "function" : today,
                 "context" : False, # no compute context required
                 "default_args": {
                     "format": "%Y-%m-%d",
@@ -2006,11 +2011,32 @@ class Compute:
         :type interface: lynguine.config.interface.Interface or dict
         :return: None
         """
-        from ..util.liquid import lax_environment, register_liquid_filters
+        from ..util.liquid import (
+            environment_settings,
+            lax_environment,
+            register_liquid_filters,
+        )
 
         self._liquid_env = lax_environment()
         register_liquid_filters(self._liquid_env)
+        self._standard_liquid = (
+            self._liquid_env,
+            environment_settings(self._liquid_env),
+        )
 
+    def _uses_standard_liquid(self) -> bool:
+        """Whether this engine still has lynguine's own Liquid settings (CIP-0044).
+
+        False if ``add_liquid_filters``, or anything else, has changed them.
+        """
+        from ..util.liquid import environment_settings
+
+        env, settings = getattr(self, "_standard_liquid", (None, None))
+        return (
+            env is not None
+            and self._liquid_env is env
+            and environment_settings(env) == settings
+        )
 
     def add_liquid_filters(self):
         """

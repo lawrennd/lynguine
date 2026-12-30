@@ -39,6 +39,9 @@ it is kept in lynguine, next to the code.
 ## Implementation Notes
 
 - Needs vongole's task `2026-12-30_cip000f-register-lynguine-functions`, and a release that includes it.
+- `Compute.resolve_arg_types` uses the specs in vongole's registry to convert arguments. It must leave out entries marked `access`, as vongole's engine does, or registering these functions changes how flows call them.
+- vongole's digest of the examples covers a file's path, not its contents. Name the example files in `data_files` as well.
+- vongole keeps the reason for missing or out-of-date evidence in `evidence_problem`. lynguine must log the warning.
 - Example files must be made up, small, and contain no personal details.
 - The functions that read documents need the `documents` extra. Stored evidence must attach without it.
 - `document_segment` depends on 21 modules and `render_liquid` on 12. See whether moving a few small helpers, such as `remove_nan`, shortens these lists.

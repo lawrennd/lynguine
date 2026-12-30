@@ -9,6 +9,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`today` reads the clock on each call** ([CIP-0044](cip/cip0044.md)).
+  It used to keep the date from when the engine last listed its functions, usually the
+  start of the run. A run that passes midnight can now give two dates.
+- **`render_liquid` no longer needs the engine** ([CIP-0044](cip/cip0044.md)).
+  Results are the same. An engine with its own Liquid filters still uses them.
+  `lynguine.util.text.render_liquid(compute, template)` still works.
 - **Computes no longer move the focus** ([CIP-0040](cip/cip0040.md)).
   `Compute.plan`, `run` and `run_pipeline` accept `index`, `selector` and
   `subindex`. `Compute.apply` writes to the plan's record and leaves the focus where
