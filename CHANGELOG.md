@@ -31,6 +31,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **List the compute functions a flow names** ([CIP-0044](cip/cip0044.md)).
+  `lynguine.assess.policy.functions_used(interface)` returns each function and where it
+  is named, without loading any data.
 - **Named flow publish and subscribe** ([CIP-0027](cip/cip0027.md)).
   Outputs may declare ``publish.name``. Inputs may subscribe with
   ``remote.type: flow``. ``FlowRegistry`` stores inspectable YAML
