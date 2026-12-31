@@ -52,15 +52,16 @@ def clock(monkeypatch):
     return FixedClock
 
 
-def test_today_is_a_function_that_reads_the_clock_when_called(clock):
+def test_today_without_a_run_date_has_the_time_of_the_listing(clock):
     found = entry(Compute({}), "today")
     assert inspect.isfunction(found["function"])
     assert found["function"].__module__ == "lynguine.util.dates"
     assert found["default_args"] == {"format": "%Y-%m-%d"}
     assert found["function"]() == "2020-01-31"
     clock.moment += datetime.timedelta(minutes=2)
-    assert found["function"]() == "2020-02-01"
-    assert found["function"](format="%d %B") == "01 February"
+    assert found["function"]() == "2020-01-31"
+    assert found["function"](format="%d %B") == "31 January"
+    assert entry(Compute({}), "today")["function"]() == "2020-02-01"
 
 
 @pytest.mark.parametrize("template", TEMPLATES)

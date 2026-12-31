@@ -103,7 +103,7 @@ def _parameter_liquid_context(interface):
 # (render_liquid ``template:`` / row_args) is not emptied against parameters.
 _LIQUID_SKIP_KEYS = frozenset({'mapping', 'row_args', 'template'})
 
-def _liquid_expand_structure(obj, ctx, key=None):
+def _liquid_expand_structure(obj, ctx, key=None, only=None):
     """Recursively Liquid-render strings that contain ``{{`` against ``ctx``.
 
     Integer-like results for known keys (``limit``, ``nrows``, …) are
@@ -114,6 +114,8 @@ def _liquid_expand_structure(obj, ctx, key=None):
     the parameters context (missing names render empty in LAX mode and
     collapse indexes such as ``mail_key`` to ``::``). Compute *args*
     such as ``min_chars: "{{ min_unit_chars }}"`` still expand.
+
+    ``only`` is an optional test of the strings to expand.
     """
     if not ctx:
         return obj
@@ -123,14 +125,14 @@ def _liquid_expand_structure(obj, ctx, key=None):
             if name in _LIQUID_SKIP_KEYS:
                 out[name] = value
             else:
-                out[name] = _liquid_expand_structure(value, ctx, key=name)
+                out[name] = _liquid_expand_structure(value, ctx, key=name, only=only)
         return out
     if isinstance(obj, list):
-        return [_liquid_expand_structure(value, ctx) for value in obj]
-    if isinstance(obj, str) and '{{' in obj:
-        from ..util.liquid import lax_environment, render_template
+        return [_liquid_expand_structure(value, ctx, only=only) for value in obj]
+    if isinstance(obj, str) and '{{' in obj and (only is None or only(obj)):
+        from ..util.liquid import add_date_filter, lax_environment, render_template
 
-        rendered = render_template(lax_environment(), obj, ctx)
+        rendered = render_template(add_date_filter(lax_environment()), obj, ctx)
         if key in _LIQUID_INT_KEYS:
             text = str(rendered).strip()
             try:
@@ -140,13 +142,13 @@ def _liquid_expand_structure(obj, ctx, key=None):
         return rendered
     return obj
 
-def _liquid_expand_access_details(details, ctx):
+def _liquid_expand_access_details(details, ctx, only=None):
     """Deep-copy Access details and expand Liquid against parameter context."""
     import copy
     if not ctx or not isinstance(details, dict):
         return details
     expanded = copy.deepcopy(details)
-    return _liquid_expand_structure(expanded, ctx)
+    return _liquid_expand_structure(expanded, ctx, only=only)
 
 def _parameter_assign_kwargs(df, data):
     """Keyword args for ``DataFrame.assign`` from a parameter Series.
@@ -1415,7 +1417,7 @@ class DataObject:
             _facade().log.warning(f'''No data written, implying no data of type "output" found, data in CustomDataFrame are "{', '.join(self._d)}".''')
 
     @classmethod
-    def compute_from_flow(cls, interface, compute=None, compute_cls=None, compute_profile=None, *, candidate_paths=None, project_root=None) -> Compute:
+    def compute_from_flow(cls, interface, compute=None, compute_cls=None, compute_profile=None, *, candidate_paths=None, project_root=None, run_date=None) -> Compute:
         """
         Resolve a Compute engine from an instance, config, or interface.
 
@@ -1434,8 +1436,11 @@ class DataObject:
             ``restricted``, ``unrestricted``, ``development``).
         :param candidate_paths: Operator-supplied candidate paths (development only).
         :param project_root: Project root confining ``candidate_paths``.
+        :param run_date: The date of the run (CIP-0044). An existing engine must
+            already have the same one.
         :return: A compute object.
         """
+        from ..util.dates import run_scope
         from .select import resolve_compute_cls
         extra_kwargs: dict[str, Any] = {}
         if candidate_paths is not None:
@@ -1444,18 +1449,23 @@ class DataObject:
             extra_kwargs['project_root'] = project_root
         if compute is not None:
             if isinstance(compute, Compute):
+                if run_date is not None and compute._run_date != run_date:
+                    raise ValueError('The engine passed as compute has a different run_date, or none. Give the date to the engine when you build it.')
                 return compute
             if isinstance(compute, (dict, Interface)):
                 resolved = resolve_compute_cls(compute, compute_cls=compute_cls, compute_profile=compute_profile)
-                return resolved.from_flow(compute, compute_profile=compute_profile, **extra_kwargs)
+                with run_scope(run_date):
+                    return resolved.from_flow(compute, compute_profile=compute_profile, **extra_kwargs)
             raise ValueError('compute must be a Compute instance, dict, or Interface.')
         if not isinstance(interface, (dict, Interface)):
             raise ValueError('Interface must be a dictionary or of type Interface.')
         resolved = resolve_compute_cls(interface, compute_cls=compute_cls, compute_profile=compute_profile)
-        return resolved.from_flow(interface, compute_profile=compute_profile, **extra_kwargs)
+        # A subclass need not accept run_date: it gets the date from the scope.
+        with run_scope(run_date):
+            return resolved.from_flow(interface, compute_profile=compute_profile, **extra_kwargs)
 
     @classmethod
-    def from_flow(cls, interface, compute=None, compute_cls=None, compute_profile=None, *, candidate_paths=None, project_root=None):
+    def from_flow(cls, interface, compute=None, compute_cls=None, compute_profile=None, *, candidate_paths=None, project_root=None, run_date=None):
         """
         Construct a CustomDataFrame from a interface object.
 
@@ -1466,6 +1476,8 @@ class DataObject:
         :param compute_profile: Optional profile override (CIP-0007 Phase 3).
         :param candidate_paths: Operator-supplied candidate paths (CIP-0025).
         :param project_root: Project root confining ``candidate_paths``.
+        :param run_date: The date of the run (CIP-0044), which the flow reads as the
+            constant ``run_date``. The flow can set its own instead.
         :return: A CustomDataFrame object.
         """
         from .flow_loader import load_from_flow
@@ -1477,6 +1489,7 @@ class DataObject:
             compute_profile=compute_profile,
             candidate_paths=candidate_paths,
             project_root=project_root,
+            run_date=run_date,
         )
 
     def _create_new_data_frame(self, item: dict, key: str) -> pd.DataFrame:

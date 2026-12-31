@@ -10,8 +10,10 @@ from functools import lru_cache
 
 import liquid as liq  # More descriptive alias
 from liquid import FilterContext
+from liquid.filters.date import date as _liquid_date
 
 import lynguine
+from lynguine.util.dates import warn_if_clock_needed
 from lynguine.util.misc import remove_nan
 
 
@@ -123,8 +125,23 @@ def _string_filter(fn):
     return wrapped
 
 
+def _date(context: FilterContext, obj: object, fmt: str) -> object:
+    """Liquid's own ``date`` filter, with a warning if it reads the clock (CIP-0044)."""
+    result = _liquid_date(context, obj, fmt)
+    if fmt and result is not obj:
+        warn_if_clock_needed(obj)
+    return result
+
+
+def add_date_filter(env):
+    """Make ``date`` warn when it reads the clock. Its results do not change."""
+    env.filters["date"] = _date
+    return env
+
+
 def register_liquid_filters(env):
     """Install lynguine's custom filters on a Liquid 3 environment."""
+    add_date_filter(env)
     env.filters["url_escape"] = _string_filter(url_escape)
     env.filters["markdownify"] = _string_filter(markdownify)
     env.filters["relative_url"] = _string_filter(relative_url)

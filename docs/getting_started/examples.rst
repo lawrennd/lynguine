@@ -8,6 +8,8 @@ Load a local table
 
 .. code-block:: python
 
+    import datetime
+
     from lynguine.config.interface import Interface
     from lynguine.assess.data import CustomDataFrame
 
@@ -22,10 +24,13 @@ Load a local table
           score: 2
       compute:
         - field: accessDate
-          function: today
+          function: render_liquid
+          args:
+            template: "{{ date }}"
+            date: "{{ run_date }}"
     """)
 
-    data = CustomDataFrame.from_flow(interface)
+    data = CustomDataFrame.from_flow(interface, run_date=datetime.date.today())
     print(data)
     print(data.get_column_type("score"))
 

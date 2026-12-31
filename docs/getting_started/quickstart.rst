@@ -8,6 +8,8 @@ Creating a CustomDataFrame from a flow
 
 .. code-block:: python
 
+    import datetime
+
     from lynguine.config.interface import Interface
     from lynguine.assess.data import CustomDataFrame
 
@@ -22,13 +24,16 @@ Creating a CustomDataFrame from a flow
           score: 2
       compute:
         - field: accessDate
-          function: today
+          function: render_liquid
+          args:
+            template: "{{ date }}"
+            date: "{{ run_date }}"
     """)
 
-    data = CustomDataFrame.from_flow(interface)
+    data = CustomDataFrame.from_flow(interface, run_date=datetime.date.today())
     print(data)
 
-``today`` is a registered compute function. It adds an ``accessDate`` column while the table is loaded.
+``render_liquid`` is a registered compute function. It adds an ``accessDate`` column while the table is loaded. Your program supplies the date as ``run_date``; lynguine does not read the clock.
 
 Exploring further
 -----------------

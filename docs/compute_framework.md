@@ -151,10 +151,10 @@ Simple values passed directly to the function:
 
 ```yaml
 compute:
-  - function: today
-    field: review_date
+  - function: extract_references
+    field: references
     args:
-      format: "%Y-%m-%d"
+      path: paper.pdf
 ```
 
 ### 2. Row Arguments (`row_args`)
@@ -270,6 +270,63 @@ Resolution order is later sources winning. `store_args` is applied after
 `skip_if_inputs_unchanged` is set, the memo key includes each store's path
 and `mtime`.
 
+## The run date
+
+A compute function in lynguine depends only on its input: its arguments, and the
+contents of any files they name. It does not read the clock ([CIP-0044](https://github.com/lawrennd/lynguine/blob/main/cip/cip0044.md)).
+
+A flow that needs the date is given one by the application:
+
+```python
+import datetime
+
+data = CustomDataFrame.from_flow(interface, run_date=datetime.date(2026, 10, 1))
+```
+
+`Compute`, `Compute.from_flow` and `CustomDataFrame.compute_from_flow` take it too. It is
+a `datetime.date`, without a time. lynguine never fills it in, so record it if you need
+to repeat the run. If you call `read_data` directly, do so inside
+`with lynguine.util.dates.run_scope(date):`.
+
+The flow reads it as the constant `run_date`, which is text such as `2026-10-01`. In the main
+computes, use `row_args`:
+
+```yaml
+compute:
+  - function: render_liquid
+    field: note
+    args:
+      template: "Checked on {{ day | date: '%d %B %Y' }}"
+    row_args:
+      day: run_date
+```
+
+In the `compute:` of an input store, use Liquid in `args`:
+
+```yaml
+input:
+  compute:
+    - function: render_liquid
+      field: note
+      args:
+        template: "Read on {{ day }}"
+        day: "{{ run_date }}"
+```
+
+A template sees only the function's arguments, so pass the date as an argument, as above.
+Writing `{{ run_date }}` directly in `template` gives empty text.
+
+- If the flow has its own constant called `run_date`, that is used instead.
+- If the data has a column called `run_date`, `row_args` reads the column.
+- If the flow uses `run_date` and the run has none, the flow does not load.
+
+Two things still read the clock. They log a warning, and will stop working in a later
+release:
+
+- the function `today`, when the run has no date; and
+- Liquid's `date` filter, for `"now"`, `"today"` and dates with a part missing, such as
+  `5 March` or `10:30`. These can come from the data.
+
 ## Function Registry
 
 ### Structure
@@ -292,7 +349,7 @@ The base lynguine `Compute._compute_functions_list` currently registers **five**
 functions (access / document path helpers, not assessment arithmetic):
 
 - **render_liquid**: Render liquid templates with data context
-- **today**: Return today's date as a formatted string
+- **today**: Deprecated. Use the constant `run_date` instead (see [The run date](#the-run-date))
 - **document_segment**: Segment a PDF/DOCX into unit dicts (CIP-0013). See the getting-started page `document_segment`.
 - **extract_references**: Extract bibliographic reference strings from a PDF
 - **extract_form_fields**: Extract a structured form-fields record from a PDF
@@ -340,9 +397,6 @@ classification: [cip/cip0007/seed-inventory.md](https://github.com/lawrennd/lyng
 - **convert_datetime**: Convert to datetime type
 - **convert_int**: Convert to integer type
 - **convert_string**: Convert to string type
-- **current**: Filter for current items
-- **former**: Filter for former items
-- **recent**: Filter by year
 
 #### Utility Functions
 - **identity**: Return input unchanged (testing)
@@ -868,21 +922,14 @@ compute:
 ```
 
 ##### today
-Return today's date as a formatted string.
+**Deprecated.** Use the constant `run_date` instead (see [The run date](#the-run-date)).
+Returns the run date as a formatted string. Without a run date it reads the clock and logs
+a warning.
 
 **Arguments:**
 - `format` (str, default: "%Y-%m-%d"): Date format string
 
-**Returns:** String representation of today's date
-
-**Example:**
-```yaml
-compute:
-  - function: today
-    field: current_date
-    args:
-      format: "%B %d, %Y"
-```
+**Returns:** String representation of the date
 
 #### Text Processing Functions (referia.assess.compute.Compute)
 
@@ -1408,59 +1455,6 @@ compute:
     args:
       column: status
       value: "approved"
-```
-
-##### current
-Filter for current items (date-based).
-
-**Arguments:**
-- `data` (DataFrame): DataFrame to filter
-- `date_column` (str): Date column to check
-
-**Returns:** Boolean Series for filtering
-
-**Example:**
-```yaml
-compute:
-  - function: current
-    args:
-      date_column: end_date
-```
-
-##### former
-Filter for former/past items (date-based).
-
-**Arguments:**
-- `data` (DataFrame): DataFrame to filter
-- `date_column` (str): Date column to check
-
-**Returns:** Boolean Series for filtering
-
-**Example:**
-```yaml
-compute:
-  - function: former
-    args:
-      date_column: end_date
-```
-
-##### recent
-Filter for recent items by year.
-
-**Arguments:**
-- `data` (DataFrame): DataFrame to filter
-- `date_column` (str): Date column to check
-- `years` (int): Number of recent years
-
-**Returns:** Boolean Series for filtering
-
-**Example:**
-```yaml
-compute:
-  - function: recent
-    args:
-      date_column: submission_date
-      years: 2
 ```
 
 ##### onbool
