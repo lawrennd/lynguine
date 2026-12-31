@@ -383,3 +383,61 @@ def test_the_run_date_is_not_saved(tmp_path):
     data = run(flow(tmp_path, [ROW]), run_date=DAY)
     data.save_flows()
     assert "run_date" not in pd.read_csv(tmp_path / "cache.csv").columns
+
+
+def test_a_constant_that_is_not_a_date_can_be_read_but_today_ignores_it(
+    tmp_path, caplog
+):
+    both = [ROW, {**TODAY, "field": "day"}]
+    interface = flow(tmp_path, both, constants=constant("spring term"))
+    interface["cache"]["columns"] = ["out", "day"]
+    with caplog.at_level(logging.WARNING):
+        data = run(interface, run_date=DAY)
+    assert values(data, "out") == ["on spring term"] * 2
+    assert values(data, "day") == ["2026-10-01"] * 2
+    assert any("is not a date" in r.getMessage() for r in caplog.records)
+
+
+def test_a_view_of_the_field_needs_it(tmp_path):
+    def entry(field):
+        return {
+            "function": "render_liquid",
+            "field": "out",
+            "args": {"template": "{{ v }}"},
+            "view_args": {"v": {"field": field}},
+        }
+
+    interface = flow(tmp_path, [entry("run_date")])
+    assert values(run(interface, run_date=DAY), "out") == ["2026-10-01"] * 2
+    with pytest.raises(ValueError, match="the run has no date"):
+        CustomDataFrame.from_flow(flow(tmp_path, [entry("run_date")]))
+    assert values(run(flow(tmp_path, [entry("due")])), "out") == ["x", "y"]
+
+
+def test_the_name_in_plain_text_does_not_count_as_a_use(tmp_path):
+    entry = {**TODAY, "comment": "replace this with run_date"}
+    data = CustomDataFrame.from_flow(flow(tmp_path, [entry]))
+    assert data.compute.run_date is None
+
+
+def test_a_broken_template_that_names_it_counts_as_a_use(tmp_path):
+    entry = {
+        "function": "render_liquid",
+        "field": "out",
+        "args": {"template": "{{ v }}"},
+        "view_args": {"v": {"liquid": "{% if run_date %}no end"}},
+    }
+    with pytest.raises(ValueError, match="the run has no date"):
+        CustomDataFrame.from_flow(flow(tmp_path, [entry]))
+
+
+def test_it_can_be_given_together_with_a_project_root(tmp_path):
+    engine = Compute.from_flow({}, project_root=str(tmp_path), run_date=DAY)
+    assert engine.run_date == DAY
+
+
+@pytest.mark.parametrize("text", ["not a date", "2026-13-45", "99:99"])
+def test_text_that_is_not_a_date_does_not_need_the_clock(text, caplog):
+    with caplog.at_level(logging.WARNING):
+        dates.warn_if_clock_needed(text)
+    assert warnings(caplog) == []
