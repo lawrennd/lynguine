@@ -445,9 +445,9 @@ def recent(df, column="year", since_year=2000):
     return df[column] >= since_year
 
 
-def current(df, start="start", end="end", current=None, today=None):
+def current(df, start="start", end="end", current=None, *, today):
     """
-    Filter on whether the row is current as given by start and end dates. If current is given then it is used instead of the range check. If today is given then it is used instead of the current date.
+    Filter on whether the row is current as given by start and end dates. If current is given then it is used instead of the range check.
 
     :param df: The dataframe to be filtered.
     :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
@@ -462,18 +462,15 @@ def current(df, start="start", end="end", current=None, today=None):
     :return: The filtered dataframe.
     :rtype: pandas.DataFrame or lynguine.data.CustomDataFrame
     """
-    if today is None:
-        now = pd.to_datetime(datetime.datetime.now().date())
-    else:
-        now = today
-    within = (df[start] <= now) & (pd.isna(df[end]) | (df[end] >= now))
+    today = pd.to_datetime(today)
+    within = (df[start] <= today) & (pd.isna(df[end]) | (df[end] >= today))
     if current is not None:
         return within | (~df[current].isna() & df[current])
     else:
         return within
 
 
-def former(df, end="end"):
+def former(df, end="end", *, today):
     """
     Filter on whether item is former.
 
@@ -481,11 +478,12 @@ def former(df, end="end"):
     :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
     :param end: The end date of the entry.
     :type end: str
+    :param today: The date to be used as today.
+    :type today: datetime.date
     :return: The filtered dataframe.
     :rtype: pandas.DataFrame or lynguine.data.CustomDataFrame
     """
-    now = pd.to_datetime(datetime.datetime.now().date())
-    return df[end] < now
+    return df[end] < pd.to_datetime(today)
 
 
 def onbool(df, column="current", invert=False):

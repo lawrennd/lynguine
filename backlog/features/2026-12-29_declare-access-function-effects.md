@@ -25,8 +25,8 @@ ten functions in `Compute._access_compute_functions_list` say nothing. A caller 
 harmless one from one nobody has checked.
 
 This matters now because referia is to show people which steps of a run have unknown effects
-(its task `2026-12-28_preview-undercounts-external-calls`). Until these ten are declared,
-ordinary studies will show `render_liquid` and `today` as unknown.
+(its task `2026-12-28_preview-undercounts-external-calls`). Until they are declared, ordinary
+studies will show `render_liquid` and `today` as unknown.
 
 **An effect also decides what may run in threads.** `_is_parallel_safe` allows `external` and
 `read-io` functions on worker threads. Six of the ten can open PDFs, so `read-io` is the honest
@@ -52,19 +52,23 @@ From reading the code. Confirm each one when implementing.
 | `pdf_label_values` | `read-io` | No: PyMuPDF |
 | `split_paragraph_units` | `pure` | No, as for all `pure` functions |
 | `audit_extract_anonymisation` | `pure` | No, as for all `pure` functions |
-| `render_liquid` | `pure` | No: also needs the compute context |
-| `today` | see below | No |
+| `render_liquid` | `pure`, once its `date` filter stops reading the clock | No, as for all `pure` functions |
+| `today` | none | No |
 
-`today` depends on the date, so it is not `pure`, and no effect class covers the clock.
-Proposed: `read-io`, because it reads something other than its arguments, and not run in
-threads, so that nothing changes.
+`today` is being retired (CIP-0044), because a compute function in lynguine must depend only on its
+input. No effect class covers the clock, and it does not need one. It declares nothing, and is the
+only exception.
+
+`render_liquid` reads the clock for `"now"`, `"today"` and incomplete dates. Until those are
+refused, `pure` is not quite true. Declare it anyway, with a comment that says so: `pure` functions
+do not run in threads, and no `deterministic` claim is made until then.
 
 ## Acceptance Criteria
 
 - [ ] A registry entry can say that it must not run in threads, whatever its effect
 - [ ] That setting can only prevent threading. It cannot allow it for a function whose effect does not
 - [ ] Entries without the setting behave as they do now, including those from vongole
-- [ ] All ten functions declare an effect, and a test fails if an access function is added without one
+- [ ] All of them except `today` declare an effect, and a test fails if an access function is added without one
 - [ ] None of the ten has `parallel_safe` true in its plan
 - [ ] Results and run order do not change for existing flows
 - [ ] `docs/compute_framework.md` and the comment on `POOLABLE_EFFECTS` explain the setting, and the document no longer says that access functions declare no effect
@@ -92,3 +96,8 @@ threads, so that nothing changes.
 ### 2026-12-29
 
 Found while writing the referia task on run previews.
+
+### 2026-12-30
+
+`today` no longer needs an effect, and the note on `render_liquid` changed, after CIP-0044 adopted
+the rule that these functions depend only on their input.

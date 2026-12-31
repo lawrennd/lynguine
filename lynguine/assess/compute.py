@@ -27,6 +27,7 @@ from ..access.documents.segment import (
 from ..config.context import Context
 from ..config.interface import Interface
 from ..log import Logger
+from ..util.dates import check_run_date, current_run_date, run_scope, today_function
 from ..util.misc import extract_full_filename, isna
 from ..util.text import (
     audit_extract_anonymisation,
@@ -563,6 +564,10 @@ class Compute:
         _liquid_env: The liquid template environment for rendering templates.
         logger: Logger instance for logging messages.
     """
+
+    # The application's run date, and one that the flow being loaded sets (CIP-0044).
+    _run_date: datetime.date | None = None
+    _flow_run_date: datetime.date | None = None
     
     def __init__(
         self,
@@ -573,6 +578,7 @@ class Compute:
         minimum_evidence: str = "L1",
         candidate_paths=None,
         project_root=None,
+        run_date: datetime.date | None = None,
     ):
         """Initialize the compute object.
 
@@ -591,6 +597,8 @@ class Compute:
         :param minimum_evidence: Minimum vongole evidence level for admissions.
         :param candidate_paths: Operator-supplied candidate paths (development only).
         :param project_root: Project root confining ``candidate_paths``.
+        :param run_date: The date of the run (CIP-0044). By default, that of the
+            ``run_scope`` that is open, if any. It is never the current date.
         :return: None
         """
         from .select import (
@@ -610,6 +618,7 @@ class Compute:
             raise ValueError(
                 "candidate_paths is only valid when compute_profile='development'"
             )
+        self._run_date = check_run_date(run_date) or current_run_date()
         self._compute_profile = profile
         self._minimum_evidence = minimum_evidence
         self._compose_registry = profile in _REGISTRY_PROFILES
@@ -652,6 +661,11 @@ class Compute:
         # Session-local input-hash memo (CIP-001F): keyed by
         # ``(index, function_name, field_tuple)`` → digest string.
         self._input_memo: dict[tuple, str] = {}
+
+    @property
+    def run_date(self) -> datetime.date | None:
+        """The date of the run: the flow's own, or else the application's (CIP-0044)."""
+        return self._flow_run_date or self._run_date or current_run_date()
 
     def _record_candidate_used(self, name: str) -> None:
         with _CANDIDATES_LOCK:
@@ -1771,23 +1785,30 @@ class Compute:
         
     def _access_compute_functions_list(self) -> list[dict]:
         """Lynguine access-only compute entries (CIP-0021 access namespace)."""
+        from ..util import liquid
+
+        # Changed settings belong to this engine, so the function must be given it.
+        standard = self._uses_standard_liquid()
         return [
             {
                 "name" : "render_liquid",
-                "function" : render_liquid,
-                "context" : True, # compute context required for liquid_env
+                "function" : liquid.render_liquid if standard else render_liquid,
+                "context" : not standard,
                 "default_args" : {
                 },
                 "docstr": "Render a liquid template.",
             },
             {
                 "name" : "today",
-                "function" : datetime.datetime.now().strftime,
+                "function" : today_function(self.run_date),
                 "context" : False, # no compute context required
                 "default_args": {
                     "format": "%Y-%m-%d",
                 },
-                "docstr" : "Return today's date as a string.",
+                "docstr" : (
+                    "Deprecated: use the constant run_date. Returns the run date, "
+                    "or the current date if the run has none."
+                ),
             },
             {
                 "name": "document_segment",
@@ -1945,15 +1966,19 @@ class Compute:
         the scope themselves; nested scopes reuse the outer snapshot.
         Functions registered while the scope is open are not seen until it
         closes.
+
+        This also opens a ``run_scope``, so that stores read during the run have its
+        date, and a warning about the clock is given once (CIP-0044).
         """
         if self.__dict__.get("_function_list_snapshot") is not None:
             yield
             return
-        self._function_list_snapshot = self._compute_functions_list()
-        try:
-            yield
-        finally:
-            self._function_list_snapshot = None
+        with run_scope(self.run_date):
+            self._function_list_snapshot = self._compute_functions_list()
+            try:
+                yield
+            finally:
+                self._function_list_snapshot = None
 
     def _function_list(self) -> list[dict]:
         """Registry snapshot when ``function_list_scope`` is open, else a fresh build."""
@@ -2006,11 +2031,32 @@ class Compute:
         :type interface: lynguine.config.interface.Interface or dict
         :return: None
         """
-        from ..util.liquid import lax_environment, register_liquid_filters
+        from ..util.liquid import (
+            environment_settings,
+            lax_environment,
+            register_liquid_filters,
+        )
 
         self._liquid_env = lax_environment()
         register_liquid_filters(self._liquid_env)
+        self._standard_liquid = (
+            self._liquid_env,
+            environment_settings(self._liquid_env),
+        )
 
+    def _uses_standard_liquid(self) -> bool:
+        """Whether this engine still has lynguine's own Liquid settings (CIP-0044).
+
+        False if ``add_liquid_filters``, or anything else, has changed them.
+        """
+        from ..util.liquid import environment_settings
+
+        env, settings = getattr(self, "_standard_liquid", (None, None))
+        return (
+            env is not None
+            and self._liquid_env is env
+            and environment_settings(env) == settings
+        )
 
     def add_liquid_filters(self):
         """
@@ -2032,6 +2078,7 @@ class Compute:
         *,
         candidate_paths=None,
         project_root=None,
+        run_date: datetime.date | None = None,
     ):
         """
         Create a Compute instance from an interface.
@@ -2044,19 +2091,22 @@ class Compute:
         :param compute_profile: Optional profile override (CIP-0021 / CIP-0025).
         :param candidate_paths: Operator-supplied candidate paths (development only).
         :param project_root: Project root confining ``candidate_paths``.
+        :param run_date: The date of the run (CIP-0044).
         :return: A new Compute instance.
         :rtype: Compute
         """
         if not isinstance(interface, (dict, Interface)):
             raise ValueError("Interface must be a dictionary or of type Interface.")
-        if candidate_paths is not None or project_root is not None:
-            return cls(
-                interface,
-                compute_profile=compute_profile,
-                candidate_paths=candidate_paths,
-                project_root=project_root,
-            )
-        return cls(interface, compute_profile=compute_profile)
+        # The scope gives the date to a subclass whose constructor does not take one.
+        with run_scope(run_date):
+            if candidate_paths is not None or project_root is not None:
+                return cls(
+                    interface,
+                    compute_profile=compute_profile,
+                    candidate_paths=candidate_paths,
+                    project_root=project_root,
+                )
+            return cls(interface, compute_profile=compute_profile)
        
     # Render a string output
     def __str__(self):

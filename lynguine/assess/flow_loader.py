@@ -9,11 +9,14 @@ import pandas as pd
 
 from .. import access
 from ..config.interface import Interface
+from ..util.dates import RUN_DATE, check_run_date, current_run_date, run_scope
 from .base import (
     _liquid_expand_access_details,
     _parameter_liquid_context,
     _stamp_path_roots,
 )
+from .compute import Compute
+from .run_date import PHASES, in_liquid, used_by_compute, used_by_store
 
 
 def _facade():
@@ -87,6 +90,62 @@ def _load_parameters_stage(interface):
     return _parameter_liquid_context(interface)
 
 
+_NO_RUN_DATE = (
+    'This flow uses "run_date", but the run has no date. Pass run_date=... when loading '
+    'it, or set a constant called "run_date" in the flow.'
+)
+
+
+def _flow_date(value):
+    """Return a flow's own run date as a date, or None if it is not one."""
+    try:
+        return pd.to_datetime(value).date()
+    except (TypeError, ValueError, AttributeError):
+        _facade().log.warning('The constant "run_date" is not a date, so "today" does not use it.')
+        return None
+
+
+def _store_liquid_context(cls, interface, liquid_ctx, run_date):
+    """Add the run date to the values for Liquid in stores, if one of them uses it.
+
+    Returns the values, and a test of which strings to expand. With no constants of
+    its own, a flow's other templates are left alone, as they are without a run date.
+    """
+    used = RUN_DATE not in liquid_ctx and any(
+        used_by_store(interface[key])
+        for key in interface
+        if key in cls.types['input'] and key not in cls.types['parameters']
+    )
+    if not used:
+        return liquid_ctx, None
+    if run_date is None:
+        raise ValueError(_NO_RUN_DATE)
+    return {**liquid_ctx, RUN_DATE: run_date.isoformat()}, None if liquid_ctx else in_liquid
+
+
+def _add_run_date(cls, cdf, interface, run_date):
+    """Add the constant ``run_date``, if the flow uses it and has no such column.
+
+    It is added only where it is used, so that a run date changes nothing else.
+    Constants are never saved.
+    """
+    if RUN_DATE in cdf.columns or RUN_DATE == cdf.index.name or RUN_DATE in cdf._name_column_map:
+        return
+    keys = [key for key in interface if key not in cls.valid_data_types() and used_by_compute(interface[key])]
+    if run_date is None:
+        # Other keys belong to an application, which may define the name itself.
+        if any(key in PHASES for key in keys):
+            raise ValueError(_NO_RUN_DATE)
+        return
+    if keys:
+        constants = cdf._d.get('constants')
+        values = {} if constants is None else dict(constants)
+        name = 'constants' if constants is None else constants.name
+        cdf._d['constants'] = pd.Series({**values, RUN_DATE: run_date.isoformat()}, dtype=object, name=name)
+        cdf._colspecs['constants'] = list(cdf._d['constants'].index)
+        cdf._augment_column_names(cdf._d['constants'])
+
+
 def _allocate_writable_stores(cdf, interface, persisted_explode_frames):
     """Record the interface and any persisted explode snapshots on the frame."""
     cdf.interface = interface
@@ -95,7 +154,7 @@ def _allocate_writable_stores(cdf, interface, persisted_explode_frames):
 
 
 
-def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profile=None, *, candidate_paths=None, project_root=None):
+def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profile=None, *, candidate_paths=None, project_root=None, run_date=None):
     """
     Construct a CustomDataFrame from a interface object.
 
@@ -106,13 +165,33 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
     :param compute_profile: Optional profile override (CIP-0007 Phase 3).
     :param candidate_paths: Operator-supplied candidate paths (CIP-0025).
     :param project_root: Project root confining ``candidate_paths``.
+    :param run_date: The date of the run (CIP-0044).
     :return: A CustomDataFrame object.
     """
+    interface = _normalise_flow_interface(interface)
+    check_run_date(run_date)
+    if isinstance(compute, Compute) and run_date is None:
+        run_date = compute._run_date
+    # Stores build engines of their own, which get the date from this scope.
+    with run_scope(run_date):
+        return _load_from_flow(
+            cls,
+            interface,
+            compute=compute,
+            compute_cls=compute_cls,
+            compute_profile=compute_profile,
+            candidate_paths=candidate_paths,
+            project_root=project_root,
+            run_date=current_run_date(),
+        )
+
+
+def _load_from_flow(cls, interface, *, compute, compute_cls, compute_profile, candidate_paths, project_root, run_date):
+    """Load the stores of a flow. The caller has opened a scope with the run date."""
     # TODO: For input, convert this to a simple "read_data" operation
     # and have the merges handled by read_hstack and
     # read_vstack. Make it illegal to do a read_hstack or
     # read_vstack if it's an output.
-    interface = _normalise_flow_interface(interface)
     selector = None
     # Initialize compute from the interface so it can be used below.
     compute = _run_flow_compute(cls, interface, compute=compute, compute_cls=compute_cls, compute_profile=compute_profile, candidate_paths=candidate_paths, project_root=project_root)
@@ -123,6 +202,9 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
     # Parameters load after input in key_order; pre-read them so Access
     # specs can Liquid-template query:/filename:/limit: against knobs.
     liquid_ctx = _load_parameters_stage(interface)
+    # Set on every load, so that an engine used again does not keep an earlier flow's.
+    compute._flow_run_date = _flow_date(liquid_ctx[RUN_DATE]) if RUN_DATE in liquid_ctx else None
+    liquid_ctx, liquid_only = _store_liquid_context(cls, interface, liquid_ctx, run_date)
 
     sorted_items = _load_input_stage(cls, interface)
 
@@ -169,7 +251,7 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
             # Pure Access input: expand {{param}} before read_data.
             read_item = item
             if liquid_ctx and key in cls.types['input'] and (key not in cls.types['parameters']) and isinstance(item, dict):
-                read_item = _liquid_expand_access_details(item, liquid_ctx)
+                read_item = _liquid_expand_access_details(item, liquid_ctx, liquid_only)
             # CIP-0009: materialise remote: before data_exists / read_data.
             if isinstance(read_item, (dict, list)):
                 _materialise_remote(read_item, interface)
@@ -325,6 +407,7 @@ def load_from_flow(cls, interface, compute=None, compute_cls=None, compute_profi
         raise ValueError(errmsg)
     else:
         cdf = _allocate_writable_stores(cdf, interface, persisted_explode_frames)
+        _add_run_date(cls, cdf, interface, run_date)
     if 'series' in interface:
         if 'selector' in interface['series']:
             cdf.set_selector(interface['series']['selector'])

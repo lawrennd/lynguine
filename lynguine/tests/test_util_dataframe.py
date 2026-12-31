@@ -147,7 +147,7 @@ def test_current():
 def test_former():
     now = datetime.now()
     df = pd.DataFrame({"end": [now - pd.DateOffset(years=1), now]})
-    df_former = former(df)
+    df_former = former(df, today=now.date())
     assert df_former.tolist() == [True, False]
 
 # Testing onbool

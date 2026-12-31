@@ -6,11 +6,15 @@ must not import ``lynguine.assess``.
 
 import os
 import urllib.parse
+from functools import lru_cache
 
 import liquid as liq  # More descriptive alias
 from liquid import FilterContext
+from liquid.filters.date import date as _liquid_date
 
 import lynguine
+from lynguine.util.dates import warn_if_clock_needed
+from lynguine.util.misc import remove_nan
 
 
 def liquid_root_identifiers(source, env=None):
@@ -58,6 +62,35 @@ def render_template(env, source, mapping=None, **kwargs):
     return env.parse(source).render(data)
 
 
+def environment_settings(env):
+    """Return a copy of the filters, tags and other settings of an environment."""
+    return {
+        name: dict(value) if isinstance(value, dict) else value
+        for name, value in vars(env).items()
+    }
+
+
+@lru_cache(maxsize=1)
+def _standard_environment():
+    """lynguine's own environment. It is shared, so nothing may change it."""
+    return register_liquid_filters(lax_environment())
+
+
+def render_liquid(template, **kwargs):
+    """Render a Liquid template with lynguine's own settings and filters.
+
+    This is the compute function ``render_liquid``. An engine whose Liquid settings
+    have been changed uses ``lynguine.util.text.render_liquid`` instead.
+
+    :param template: The template to be rendered.
+    :type template: str
+    :param kwargs: Values for the template. Missing ones (NaN) are left out.
+    :return: The rendered template.
+    :rtype: str
+    """
+    return render_template(_standard_environment(), template, remove_nan(kwargs))
+
+
 def load_template_env(ext=".md", template_dir=None):
     """
     Load in the templates to be used for lists.
@@ -92,8 +125,23 @@ def _string_filter(fn):
     return wrapped
 
 
+def _date(context: FilterContext, obj: object, fmt: str) -> object:
+    """Liquid's own ``date`` filter, with a warning if it reads the clock (CIP-0044)."""
+    result = _liquid_date(context, obj, fmt)
+    if fmt and result is not obj:
+        warn_if_clock_needed(obj)
+    return result
+
+
+def add_date_filter(env):
+    """Make ``date`` warn when it reads the clock. Its results do not change."""
+    env.filters["date"] = _date
+    return env
+
+
 def register_liquid_filters(env):
     """Install lynguine's custom filters on a Liquid 3 environment."""
+    add_date_filter(env)
     env.filters["url_escape"] = _string_filter(url_escape)
     env.filters["markdownify"] = _string_filter(markdownify)
     env.filters["relative_url"] = _string_filter(relative_url)

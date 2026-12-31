@@ -46,7 +46,8 @@ data, then check each one again when `gcf_` looks it up.
 - vongole raises if given an empty list of names, so do not call it for a flow with no computes.
 - `_record_candidate_used` is called when a vongole function uses a candidate internally.
 - The first check in a process took about 4 seconds for 59 functions on a busy machine. Check the whole list in one call.
-- Until lynguine's own functions are registered, `enforce` refuses any flow that uses `today` or `render_liquid`. The error should make that clear.
+- Until lynguine's own functions are registered, `enforce` refuses any flow that uses one, such as `render_liquid`. The error should make that clear.
+- `today` is never registered. Its error should suggest `run_date`.
 - Tests use made-up claims and policies.
 
 ## Related

@@ -9,6 +9,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Computes that read the clock are deprecated** ([CIP-0044](cip/cip0044.md)).
+  The function `today` without a run date, and Liquid's `date` filter for `"now"`,
+  `"today"` or a date with a part missing (such as `5 March`), now log a warning. Their
+  results are the same for now, but they will stop working in a later release. Use
+  `run_date` instead.
+- **`current` and `former` need the date** ([CIP-0044](cip/cip0044.md)).
+  These functions in `lynguine.util.dataframe` take `today` as a required keyword
+  argument, and no longer read the clock.
+- **`render_liquid` no longer needs the engine** ([CIP-0044](cip/cip0044.md)).
+  Results are the same. An engine with its own Liquid filters still uses them.
+  `lynguine.util.text.render_liquid(compute, template)` still works.
 - **Computes no longer move the focus** ([CIP-0040](cip/cip0040.md)).
   `Compute.plan`, `run` and `run_pipeline` accept `index`, `selector` and
   `subindex`. `Compute.apply` writes to the plan's record and leaves the focus where
@@ -31,6 +42,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A date for each run** ([CIP-0044](cip/cip0044.md)).
+  `Compute`, `Compute.from_flow`, `CustomDataFrame.compute_from_flow` and
+  `CustomDataFrame.from_flow` take `run_date`, and flows read it as the constant
+  `run_date`. lynguine never fills it in. With one, `today` returns it.
 - **List the compute functions a flow names** ([CIP-0044](cip/cip0044.md)).
   `lynguine.assess.policy.functions_used(interface)` returns each function and where it
   is named, without loading any data.

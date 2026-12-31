@@ -89,9 +89,10 @@ input:
       arg3: ColumnName1
 ```
 
-Often the data will be stored in another file (csv, excel, yaml etc) but sometimes it's convenient to store it as a `local` in a field calld 'data'. In the next example we do this to illustrate how the `compute` capability can be used to augment the file. Here two fields are added, the full name (used as an index) and today's date as an access date.
+Often the data will be stored in another file (csv, excel, yaml etc) but sometimes it's convenient to store it as a `local` in a field calld 'data'. In the next example we do this to illustrate how the `compute` capability can be used to augment the file. Here two fields are added, the full name (used as an index) and the date of the run as an access date.
 
 ```python
+import datetime
 import yaml
 from lynguine.config.interface import Interface
 from lynguine.assess.data import CustomDataFrame
@@ -127,11 +128,14 @@ yaml_text = """input:
       givenName: givenName 
       familyName: familyName
   - field: accessDate
-    function: today"""
+    function: render_liquid
+    args:
+      template: "{{ date }}"
+      date: "{{ run_date }}" # the date of the run, given to from_flow below"""
 
 interface = Interface.from_yaml(yaml_text)
 
-data = CustomDataFrame.from_flow(interface)
+data = CustomDataFrame.from_flow(interface, run_date=datetime.date.today())
 print(data)
 ```
 
@@ -247,10 +251,15 @@ The compute capability allows the user to specify computations that should take 
 ```yaml
 compute:
 - field: accessDate
-  function: today
+  function: render_liquid
+  args:
+    template: "{{ date }}"
+    date: "{{ run_date }}"
 ```
 
-`today` is one of the functions registered in lynguine. The Config example above uses it, together with `render_liquid`, as `input.compute` while the table is loaded.
+`render_liquid` is one of the functions registered in lynguine. The Config example above uses it as `input.compute` while the table is loaded.
+
+Compute functions in lynguine depend only on their input, so they do not read the clock. If a flow needs the date, give it one with `from_flow(interface, run_date=...)`, and use the constant `run_date`. See [the compute framework](docs/compute_framework.md#the-run-date). The older function `today` is deprecated.
 
 
 ### Util
@@ -882,7 +891,7 @@ The `args` field can contain different types of arguments:
 
 ### Example Compute Specifications
 
-Lynguine’s live registry is small (access compute: `render_liquid`, `today`,
+Lynguine’s live registry is small (access compute: `render_liquid`,
 `document_segment`, `extract_references`, `extract_form_fields`). Arithmetic such
 as `add` / `multiply` is **not** registered here — it lives in application
 assessment compute today (**referia**; target **vongole**, CIP-0007).
@@ -890,10 +899,12 @@ assessment compute today (**referia**; target **vongole**, CIP-0007).
 ```yaml
 compute:
   # Live lynguine access compute
-  - function: today
+  - function: render_liquid
     field: review_date
     args:
-      format: "%Y-%m-%d"
+      template: "{{ date }}"
+    row_args:
+      date: run_date  # given to from_flow by the application
 
   - function: render_liquid
     field: greeting
