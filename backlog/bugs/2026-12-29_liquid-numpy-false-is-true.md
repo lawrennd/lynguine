@@ -1,10 +1,10 @@
 ---
 id: "2026-12-29_liquid-numpy-false-is-true"
 title: "A False value from a table counts as true in Liquid conditions"
-status: "Proposed"
+status: "In Progress"
 priority: "High"
 created: "2026-12-29"
-last_updated: "2026-12-29"
+last_updated: "2027-01-01"
 category: "bugs"
 related_cips: []
 owner: "Neil D. Lawrence"
@@ -42,13 +42,13 @@ column can be wrong in this way, including prompts built with `render_liquid`.
 
 ## Acceptance Criteria
 
-- [ ] `numpy.bool_` values behave like Python `bool` in Liquid output, `if`, `unless` and
+- [x] `numpy.bool_` values behave like Python `bool` in Liquid output, `if`, `unless` and
       comparisons
-- [ ] The same holds inside lists and mappings
-- [ ] The caller's data is not changed
-- [ ] Existing templates that compare with the text are checked, as `{{ x }}` would change
+- [x] The same holds inside lists and mappings
+- [x] The caller's data is not changed
+- [x] Existing templates that compare with the text are checked, as `{{ x }}` would change
       from `False` to `false`. The change is noted in the release notes
-- [ ] Regression tests cover the table above, and a boolean column rendered through
+- [x] Regression tests cover the table above, and a boolean column rendered through
       `view_to_value`, and fail on the current code
 
 ## Implementation Notes
@@ -75,3 +75,19 @@ Two similar cases are not part of this bug:
 
 Task created with Proposed status. Found on a referia page, and reproduced on `main` with
 `render_template` alone.
+
+### 2027-01-01
+
+Fixed on the branch `fix/liquid-numpy-bool`. `render_template` converts numpy
+booleans to Python ones, including those inside lists, tuples and dictionaries.
+Data is copied only where something changes. For 5,000 rows of 20 columns this
+takes about 14 ms.
+
+- Liquid's `default` filter was affected too, and is covered by the tests.
+- Templates in the related repos were searched for comparisons with the text
+  `"True"` or `"False"`. The only ones found also compare with `true` and
+  `false`, so they still work.
+- `referia/template.py` is not used. Nothing imports it, and it cannot be
+  imported, so it needs no task.
+- Liquid does not look inside numpy arrays, so an array of booleans is shown as
+  before.
