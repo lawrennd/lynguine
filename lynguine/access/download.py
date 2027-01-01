@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -10,12 +11,13 @@ from urllib.request import urlopen
 
 import git
 
-from lynguine.access.paths import confine_configured_path
+from lynguine.access.paths import PathEscapeError, confine_configured_path
 from lynguine.util.misc import extract_full_filename, prompt_stdin
 
 from ..config.context import Context
 from ..config.interface import Interface
 from ..log import Logger
+from .limited_download import FetchLimits, check_address, open_limited, parse_hosts
 from .remote_types import (  # noqa: F401 — re-exported CIP-0038 plugin API
     ReservedRemoteTypeError,
     UnknownRemoteTypeError,
@@ -321,11 +323,12 @@ def _progress_bar(total):
     return tqdm(total=total, unit="B", unit_scale=True)
 
 
-def _save_response_to_file(response, save_path):
+def _save_response_to_file(response, save_path, check=None):
     """Write an HTTP response body to ``save_path`` (optional progress bar).
 
     The body goes to a temporary file that is renamed when complete, so an
-    interrupted download is never mistaken for a cached file.
+    interrupted download is never mistaken for a cached file. ``check`` is given
+    the temporary path, and the file is kept only if it returns true.
     """
     try:
         file_size = int(response.info().get("Content-Length"))
@@ -333,23 +336,29 @@ def _save_response_to_file(response, save_path):
         file_size = None
 
     parent = os.path.dirname(save_path)
-    if parent and not os.path.exists(parent):
-        os.makedirs(parent)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
 
-    partial_path = f"{save_path}.part"
+    # A name of its own, as the same file can be downloaded twice at once.
+    partial_path = f"{save_path}.{secrets.token_hex(4)}.part"
     try:
-        with open(partial_path, "wb") as f, _progress_bar(file_size) as bar:
+        with open(partial_path, "xb") as f, _progress_bar(file_size) as bar:
             for buff in iter(lambda: response.read(65536), b""):
                 f.write(buff)
                 if bar is not None:
                     bar.update(len(buff))
+        if check is not None and not check(partial_path):
+            raise ValueError(
+                f'The file downloaded for "{os.path.basename(save_path)}" is not '
+                "the kind of file that was wanted, so it was not kept"
+            )
         os.replace(partial_path, save_path)
     finally:
         if os.path.exists(partial_path):
             os.remove(partial_path)
 
 
-def download_url_to(url, save_path, *, suffix=""):
+def download_url_to(url, save_path, *, suffix="", check=None):
     """HTTP(S) GET ``url`` and write the body to ``save_path``."""
     try:
         response = urlopen(url + suffix)
@@ -361,7 +370,7 @@ def download_url_to(url, save_path, *, suffix=""):
         raise ValueError(
             f'URL error {e.reason} when accessing remote.type "url" at {url}'
         ) from e
-    _save_response_to_file(response, save_path)
+    _save_response_to_file(response, save_path, check)
     return save_path
 
 
@@ -488,7 +497,129 @@ def _github_url_with_token(url, secret):
     )
 
 
-def materialise(item, interface=None, prompt=None):
+def _cannot_ask(_question):
+    """Stands in for the terminal when an application fetches for a record."""
+    raise ValueError(
+        "This download needs agreement to its terms, and there is nobody to ask. "
+        "Pass prompt, or set overide_manual_authorize on the interface."
+    )
+
+
+def _check_record_settings(remote, values):
+    """Raise if the settings for an address in the data are used wrongly."""
+    rtype = remote.get("type")
+    if "url_field" not in remote:
+        # A plugin may have settings of its own with these names.
+        for key in ("hosts", "limits"):
+            if key in remote and rtype in SUPPORTED_REMOTE_TYPES:
+                raise ValueError(f"remote.{key} can only be used with remote.url_field")
+        return
+    if not isinstance(remote["url_field"], str) or not remote["url_field"]:
+        raise ValueError("remote.url_field must be the name of a column")
+    if "url" in remote:
+        raise ValueError("Give remote.url or remote.url_field, not both")
+    if "credential" in remote:
+        raise ValueError(
+            "remote.credential cannot be used with remote.url_field, because the "
+            "data would decide which site receives it"
+        )
+    if rtype in SUPPORTED_REMOTE_TYPES and rtype != "url":
+        raise ValueError(f'remote.type "{rtype}" cannot use remote.url_field')
+    if values is None:
+        raise ValueError(
+            "remote.url_field takes the address from one record, so it cannot be "
+            "used on data that a flow loads"
+        )
+
+
+def _record_url(remote, values):
+    """Return the address held in the record's ``url_field`` column."""
+    column = remote["url_field"]
+    try:
+        url = values[column]
+    except KeyError:
+        raise ValueError(f'The record has no column "{column}"') from None
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError(f'The record has no address in "{column}"')
+    return url.strip()
+
+
+def _confine_to_directory(path, directory):
+    """Raise unless ``path`` is inside ``directory``, and not the directory."""
+    root = os.path.realpath(directory)
+    if not os.path.realpath(path).startswith(os.path.join(root, "")):
+        raise PathEscapeError(path, [directory])
+
+
+def _materialise_record_url(item, remote, interface, prompt, values, check):
+    """Fetch the file of one record from an address in that record (CIP-0047)."""
+    hosts = parse_hosts(remote.get("hosts"))
+    limits = FetchLimits.from_config(remote.get("limits"))
+    directory = _resolve_item_directory(item)
+    dest = None
+    if item.get("filename") is not None:
+        dest = extract_full_filename(item)
+        _confine_to_directory(dest, directory)
+        if os.path.exists(dest) and not remote.get("refresh", False):
+            log.debug(f'Skipping remote fetch; cache present at "{dest}"')
+            return dest
+
+    url = _record_url(remote, values)
+    if remote["type"] != "url":
+        check_address(url, hosts)
+        # The plugin is given the address as if the configuration held it.
+        remote = {key: value for key, value in remote.items() if key != "url_field"}
+        remote["url"] = url
+        path = _materialise_plugin(
+            {**item, "remote": remote}, remote, interface, prompt, check
+        )
+        if path is not None:
+            _confine_to_directory(path, directory)
+        return path
+
+    if dest is None:
+        raise ValueError('remote.type "url" requires "filename" on the data item')
+    label = os.path.basename(dest)
+    if not authorize_remote(remote, interface, label=label, prompt=prompt):
+        raise ValueError(f'Permission denied for remote.type "url" for "{label}"')
+    with open_limited(url, hosts, limits) as response:
+        _save_response_to_file(response, dest, check)
+    return dest
+
+
+def _materialise_plugin(item, remote, interface, prompt, check):
+    """Materialise through a registered plugin type (CIP-0038)."""
+    from .io_types import load_plugins, plugins_from_mapping
+    from .remote_types import (
+        try_materialise_registered_remote,
+        unknown_remote_type_message,
+    )
+
+    load_plugins(plugins_from_mapping(item))
+    if interface is not None:
+        load_plugins(plugins_from_mapping(interface))
+    dest = None
+    if check is not None and item.get("filename") is not None:
+        dest = extract_full_filename(item)
+    was_there = dest is not None and os.path.exists(dest)
+    handled, path = try_materialise_registered_remote(
+        item, remote, interface=interface, prompt=prompt
+    )
+    if not handled:
+        raise ValueError(unknown_remote_type_message(remote.get("type")))
+    if check is not None and not was_there and path and os.path.isfile(path):
+        if not check(path):
+            # Only a file at the name that was free before is known to be new.
+            if dest is not None and os.path.realpath(path) == os.path.realpath(dest):
+                os.remove(path)
+            raise ValueError(
+                f'The file fetched for "{os.path.basename(path)}" is not the kind '
+                "of file that was wanted"
+            )
+    return path
+
+
+def materialise(item, interface=None, prompt=None, *, values=None, check=None):
     """Materialise a ``remote:`` artefact before the local ``type:`` read.
 
     When ``item`` has no ``remote`` key, returns ``None`` (no-op), unless
@@ -498,11 +629,22 @@ def materialise(item, interface=None, prompt=None):
     :param item: Access-stage data item (may be a list of items).
     :param interface: Optional Interface for authorize overrides.
     :param prompt: Optional yes/no prompt callable.
+    :param values: One record, as a mapping from column names to values, for
+        ``remote.url_field`` (CIP-0047). Without a ``prompt``, a download that
+        needs agreement to its terms then fails, and nothing is asked.
+    :param check: Optional function given the path of a newly downloaded file.
+        The file is kept only if it returns true. For ``url`` and plugin types.
     :return: Local path materialised or confirmed, a list of paths for
         list items, or ``None`` when there is nothing to materialise.
     """
+    if values is not None and prompt is None:
+        prompt = _cannot_ask
+
     if isinstance(item, list):
-        return [materialise(entry, interface, prompt) for entry in item]
+        return [
+            materialise(entry, interface, prompt, values=values, check=check)
+            for entry in item
+        ]
 
     if not isinstance(item, dict):
         return None
@@ -511,7 +653,8 @@ def materialise(item, interface=None, prompt=None):
     specifications = item.get("specifications")
     if isinstance(specifications, list):
         spec_results = [
-            materialise(entry, interface, prompt) for entry in specifications
+            materialise(entry, interface, prompt, values=values, check=check)
+            for entry in specifications
         ]
 
     if "remote" not in item:
@@ -531,6 +674,12 @@ def materialise(item, interface=None, prompt=None):
         )
 
     rtype = remote.get("type")
+    _check_record_settings(remote, values)
+    if check is not None and rtype in SUPPORTED_REMOTE_TYPES and rtype != "url":
+        raise ValueError(f'check cannot be used with remote.type "{rtype}"')
+    if "url_field" in remote:
+        return _materialise_record_url(item, remote, interface, prompt, values, check)
+
     if rtype == "flow":
         from lynguine.flow.registry import resolve_flow_item
 
@@ -538,21 +687,7 @@ def materialise(item, interface=None, prompt=None):
         return spec_results
 
     if rtype not in SUPPORTED_REMOTE_TYPES:
-        from .io_types import load_plugins, plugins_from_mapping
-        from .remote_types import (
-            try_materialise_registered_remote,
-            unknown_remote_type_message,
-        )
-
-        load_plugins(plugins_from_mapping(item))
-        if interface is not None:
-            load_plugins(plugins_from_mapping(interface))
-        handled, path = try_materialise_registered_remote(
-            item, remote, interface=interface, prompt=prompt
-        )
-        if handled:
-            return path
-        raise ValueError(unknown_remote_type_message(rtype))
+        return _materialise_plugin(item, remote, interface, prompt, check)
 
     if rtype == "data_resources":
         return materialise_data_resources(
@@ -580,7 +715,7 @@ def materialise(item, interface=None, prompt=None):
                 f'Permission denied for remote.type "url" at {url}'
             )
         try:
-            download_url_to(url, dest)
+            download_url_to(url, dest, check=check)
         except ValueError:
             raise
         except Exception as e:
