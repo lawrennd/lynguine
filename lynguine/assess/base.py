@@ -2,8 +2,9 @@
 
 Public names are re-exported from ``lynguine.assess.data``.
 """
+from collections.abc import Hashable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -235,6 +236,15 @@ class Accessor:
 
 class DataObject:
 
+    # Set by subclasses.
+    types: ClassVar[dict[str, list[str]]]
+    # Each store is a DataFrame, or a Series if it is a singleton (_is_singleton_store).
+    _d: dict[str, Any]
+    _column_name_map: dict[str, str]
+    _index: Hashable | None
+    _selector: Hashable | None
+    _subindex: Hashable | None
+
     def __init__(self, data=None, colspecs=None, index=None, column=None, selector=None, subindex=None):
         self.at = self._AtAccessor(self)
         self.iloc = self._IlocAccessor(self)
@@ -242,6 +252,22 @@ class DataObject:
         self._mapping_cache = {}
         self.declared_dtypes = {}
         _facade().log.debug('lynguine.assess.data.DataObject initialiser called.')
+
+    if TYPE_CHECKING:
+        # ViewsMixin provides this. Defining it here would hide that version.
+        def update_name_column_map(self, name: str, column: str) -> None: ...
+
+    def get_column_type(self, col):
+        """Return the type of a column, or None if there is no such column."""
+        raise NotImplementedError('This is a base class')
+
+    def get_series_columns(self):
+        """Return the columns of the series types."""
+        raise NotImplementedError('This is a base class')
+
+    def _distribute_data(self, data):
+        """Split a data frame between the stores."""
+        raise NotImplementedError('This is a base class')
 
     def _invalidate_mapping_cache(self):
         """Clear the per-index mapping memo (CIP-0016). Not a second data store."""
@@ -290,10 +316,12 @@ class DataObject:
                     series = data
                 else:
                     series = series.join(data, how='outer')
+        if series is None:
+            raise AttributeError('There are no series columns.')  # Callers may catch this type.
         # Use the in focus index to choose which part of the series is returned.
         return series[series.index.isin([index])]
 
-    def get_subindices(self, *, index=None, selector=None) -> pd.Index:
+    def get_subindices(self, *, index=None, selector=None) -> pd.Index | list:
         """
         Get the subindices that are the focus for the DataFrame.
 
@@ -365,7 +393,7 @@ class DataObject:
             return None
         return store[column]
 
-    def get_index(self) -> int:
+    def get_index(self) -> Hashable | None:
         """
         Get the index that is the focus for the DataFrame.
 
@@ -376,7 +404,7 @@ class DataObject:
         else:
             return None
 
-    def set_index(self, index: int) -> None:
+    def set_index(self, index: Hashable | None) -> None:
         """
         Set the index to be the focus for the DataFrame.
 
@@ -701,7 +729,7 @@ class DataObject:
         else:
             raise KeyError('Invalid selector set.')
 
-    def get_subindex(self) -> int:
+    def get_subindex(self) -> Hashable | None:
         """
         Get the subindex that is the focus for the DataFrame.
         The subindex is the index used to disambiguate a series in
@@ -716,7 +744,7 @@ class DataObject:
                 _facade().log.debug(f'Subindex set to "{self._subindex}".')
         return self._subindex
 
-    def set_subindex(self, index: int):
+    def set_subindex(self, index: Hashable | None):
         """
         Set the subindex that is the focus for the DataFrame.
 
@@ -1492,12 +1520,12 @@ class DataObject:
             run_date=run_date,
         )
 
-    def _create_new_data_frame(self, item: dict, key: str) -> pd.DataFrame:
+    def _create_new_data_frame(self, item: Interface, key: str) -> pd.DataFrame:
         """
         Create a new data frame from an interface specification.
 
         :param item: The interface to create the data frame from.
-        :type item:  lynguine.config.interface.Interface or dict.
+        :type item:  lynguine.config.interface.Interface
         :return: a pd.DataFrame object.
         """
         if 'columns' in item:
@@ -2770,7 +2798,7 @@ class DataObject:
         """
         raise NotImplementedError('This is a base class')
 
-    def _finalize_df(self, data, interface):
+    def _finalize_df(self, df, interface, strict_columns=False):
         """
         This function is used to attend to any modifications in the details dict to finalize the data frame. It fixes up the index, adds columns, sets the right data type etc.
 

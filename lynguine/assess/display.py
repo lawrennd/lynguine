@@ -311,7 +311,7 @@ class DisplaySystem:
         else:
             log.warning("Data is not set and attempt to set_value is received.")
             
-    def get_column(self) -> str:
+    def get_column(self) -> str | None:
         """
         Get the current column of the data.
 
@@ -330,7 +330,7 @@ class DisplaySystem:
         if self._data is not None:
             self._data.set_column(column)
 
-    def get_indices(self) -> pd.Index:
+    def get_indices(self) -> pd.Index | None:
         """
         Get all indices of the data.
 

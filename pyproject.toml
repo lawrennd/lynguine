@@ -161,11 +161,6 @@ allowed-unresolved-imports = ["keyring", "tqdm"]
 # Files not yet clean. Remove entries; do not add them.
 [[tool.ty.overrides]]
 include = [
-    "lynguine/assess/base.py",
-    "lynguine/assess/compute.py",
-    "lynguine/assess/data.py",
-    "lynguine/assess/display.py",
-    "lynguine/assess/views.py",
     "lynguine/client.py",
     "lynguine/convert.py",
     "lynguine/ndlconvert.py",
