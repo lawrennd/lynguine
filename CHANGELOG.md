@@ -137,6 +137,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **JSON stores can hold dates.** Saving a table with dates, missing dates or numpy
+  arrays as JSON failed. Dates are now written as ISO 8601 text, and missing values as
+  `null`, where `NaN` gave a file that was not valid JSON. Dates are read back as text,
+  unless the column is declared as `date` or `datetime` under `dtypes:`. Infinite
+  numbers are now refused. Errors name the column.
 - **An interrupted or failed write no longer destroys the existing file.** YAML, JSON
   (both also gzipped), CSV, Excel, Parquet, Markdown and BibTeX files are written to a
   hidden temporary file, which then replaces the old one. A symbolic link stays a link,
