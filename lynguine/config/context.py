@@ -1,6 +1,7 @@
 # This file loads configurations that are specific to the context
 import os
 import re
+from typing import Any
 
 import yaml
 
@@ -22,6 +23,10 @@ class _Config:
 
     This class is designed to be inherited, not used directly.
     """
+
+    # Set by subclasses.
+    _data: dict[str, Any]
+
     def __init__(self):
         raise NotImplementedError("The base object _Config is designed to be inherited")
     

@@ -789,3 +789,15 @@ def test_from_cwd_file_rejects_prefix_bypass_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(cwd)
     with pytest.raises(PathEscapeError):
         Interface.from_cwd_file(user_file="x.yml", directory="../cwd-evil")
+
+
+def test_interface_accepts_no_data(tmp_path):
+    interface = Interface(data=None, directory=str(tmp_path), user_file="a.yml")
+    assert interface["base_directory"] == str(tmp_path)
+    assert interface["user_file"] == "a.yml"
+
+
+def test_process_parent_without_parent_raises(tmp_path):
+    interface = Interface(data={}, directory=str(tmp_path), user_file="a.yml")
+    with pytest.raises(ValueError, match="no parent interface"):
+        interface._process_parent()

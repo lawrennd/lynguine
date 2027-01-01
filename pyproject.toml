@@ -167,8 +167,6 @@ include = [
     "lynguine/assess/display.py",
     "lynguine/assess/views.py",
     "lynguine/client.py",
-    "lynguine/config/context.py",
-    "lynguine/config/interface.py",
     "lynguine/convert.py",
     "lynguine/ndlconvert.py",
     "lynguine/session_manager.py",
