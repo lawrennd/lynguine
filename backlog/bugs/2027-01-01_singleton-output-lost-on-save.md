@@ -1,12 +1,13 @@
 ---
 id: "2027-01-01_singleton-output-lost-on-save"
 title: "Sorting or filtering a frame loses its singleton output on save"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2027-01-01"
 last_updated: "2027-01-01"
 category: "bugs"
 related_cips: ["0028", "0048"]
+github_prs: [207]
 owner: "Neil D. Lawrence"
 dependencies: []
 tags:
@@ -58,3 +59,7 @@ Filtering to no rows also cleared parameters, which share this code. They now ke
 
 lynguine: 2,754 passed, 2 skipped. referia against this branch: 3,324 passed, 1 skipped,
 no failures.
+
+### 2027-01-01 (CI)
+
+PR 207 passes CI and is merged.
