@@ -1,12 +1,13 @@
 ---
 id: "2027-01-01_cip0042-config-types"
 title: "CIP-0042: Clear the type errors in config/"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2027-01-01"
 last_updated: "2027-01-01"
 category: "infrastructure"
 related_cips: ["0042"]
+github_prs: [205]
 owner: "Neil D. Lawrence"
 dependencies:
 - "2026-12-28_cip0042-access-util-types"
@@ -47,4 +48,8 @@ them (13 and 51). Clear them and remove the exemptions. `assess/` is separate wo
 ### 2027-01-01
 
 lynguine: 2,730 passed, 2 skipped. referia against this branch: 3,234 passed, 1 skipped,
-no failures. Not yet merged.
+no failures.
+
+### 2027-01-01 (CI)
+
+PR 205 passes CI and is merged.
