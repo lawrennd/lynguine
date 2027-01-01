@@ -1546,6 +1546,8 @@ class DataObject:
         :param df: The DataFrame to augment with.
         :param colspecs: The colspecs to use.
         :return: None
+        :raises ValueError: If a column is already present, or if it is for a singleton
+            store and its rows differ.
         """
         # Ensure none of these columns are present already.
         for typ, cols in colspecs.items():
@@ -1555,13 +1557,14 @@ class DataObject:
                     _facade().log.error(errmsg)
                     raise ValueError(errmsg)
         for typ, cols in colspecs.items():
-            if typ in self.types['parameters']:
+            if self._is_singleton_store(typ):
                 # Check each element in each column is identical
                 for col in cols:
                     if not all(df[col].iloc[0] == df[col].iloc[1:]):
-                        errmsg = f'Column "{col}" in "{typ}" is specified as a parameters type but the rows of the column are not identical.'
+                        errmsg = f'Column "{col}" in "{typ}" holds one value for the whole frame, but the rows of the column are not identical.'
                         _facade().log.error(errmsg)
                         raise ValueError(errmsg)
+        for typ, cols in colspecs.items():
             if typ not in self._d:
                 if typ in self.types['parameters']:
                     self._d[typ] = pd.Series(index=pd.Index(cols), data=df[cols].iloc[0])
@@ -1569,14 +1572,14 @@ class DataObject:
                     self._d[typ] = df[cols]
                 self._colspecs[typ] = cols
             else:
-                if typ in self.types['parameters']:
+                if self._is_singleton_store(typ):
                     if not isinstance(self._d[typ], pd.Series):  # parameters type
                         errmsg = f'''The data type of the "{typ}" portion of the data frame is "{type(self._d[typ])}" whereas we expect a pd.Series. as it's representing parameters.'''
                         _facade().log.error(errmsg)
                         raise ValueError(errmsg)
                     sds = pd.Series(index=pd.Index(cols), data=df[cols].iloc[0])
                     # Concatenate the series
-                    self._d[typ] = pd.concat([self._d[typ], sds], axis=0)
+                    self._d[typ] = pd.concat([self._d[typ], sds], axis=0).rename(self._d[typ].name)
                 elif typ in self.types['series']:
                     sdf = df[cols]
                     self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)

@@ -819,28 +819,39 @@ class CustomDataFrame(DataObject, ViewsMixin):
         
         :param data: The input data to distribute.
         :type data: pandas.DataFrame or list of pandas.DataFrame
+
+        A store that is already a singleton stays one, and keeps its row key. Its columns
+        must have the same value in every row. If there are no rows, it is not changed.
+
+        :raises ValueError: If the rows of a singleton column differ. Nothing is changed.
         """
      
         # Make a list out of it
         if not isinstance(data, list):
             data = [data]
 
+        # Replaced together at the end, so an error leaves the frame as it was.
+        stores = {}
         for df in data:
             if not isinstance(df, (pd.DataFrame, self.__class__)):
                 raise ValueError("Data must be a pandas DataFrame or a custom data frame.")
 
             for typ, cols in self._colspecs.items():
-                if typ in self.types["parameters"]:
-                    self._d[typ] = pd.Series(index=cols, data=None).astype(object)
+                if self._is_singleton_store(typ):
+                    previous = self._d.get(typ)
+                    stores[typ] = pd.Series(index=cols, data=None).astype(object)
+                    if previous is not None:
+                        stores[typ].name = previous.name
                     for col in cols:
                         # All-missing (None / NaN / pd.NA) is a valid identical
                         # parameter. np.isnan(None) TypeErrors on object dtype.
                         if len(df) == 0:
-                            self._d[typ][col] = None
+                            kept = previous is not None and col in previous.index
+                            stores[typ][col] = previous[col] if kept else None
                         elif bool(df[col].isna().all()):
-                            self._d[typ][col] = df[col].iloc[0]
+                            stores[typ][col] = df[col].iloc[0]
                         elif all(_same_value(v, df[col].iloc[0]) for v in df[col]):
-                            self._d[typ][col] = df[col].iloc[0]
+                            stores[typ][col] = df[col].iloc[0]
                         else:
                             raise ValueError(
                                 f'Column "{col}" is specified as a parameter column and yet the values of the column are not all the same.'
@@ -855,7 +866,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                         d = pd.DataFrame(index=df.index)
                         
                     if typ in self.types["series"]:
-                        self._d[typ] = d
+                        stores[typ] = d
                     else:
                         # If it's not a series type make sure it's deduplicated.
                         if d.index.has_duplicates:
@@ -869,9 +880,10 @@ class CustomDataFrame(DataObject, ViewsMixin):
                                     log.warning(f"Duplicated index \"{idx}\" has different values in columns that are specified as \"{typ}\" which is not a \"series\" type.")
                             
                             # Remove the duplicated indices
-                            self._d[typ] = d[~d.index.duplicated(keep="first")]
+                            stores[typ] = d[~d.index.duplicated(keep="first")]
                         else:
-                            self._d[typ] = d
+                            stores[typ] = d
+        self._d.update(stores)
 
     def to_pandas(self, columns=None):
         """
@@ -934,9 +946,13 @@ class CustomDataFrame(DataObject, ViewsMixin):
         """
         target_colspecs = colspecs if colspecs is not None else self._colspecs
         if inplace:
-            if colspecs is not None:
-                self._colspecs = colspecs
-            self._distribute_data(df)
+            previous = self._colspecs
+            self._colspecs = target_colspecs
+            try:
+                self._distribute_data(df)
+            except Exception:
+                self._colspecs = previous
+                raise
             return None
         return self.__class__(df, colspecs=target_colspecs)
 
