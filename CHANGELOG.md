@@ -137,6 +137,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A false value from a boolean column is now false in Liquid.** `{% if flag %}` showed
+  its content when `flag` was false, and `{% if flag == false %}` did not. `{{ flag }}`
+  now gives `true` or `false`, where it gave `True` or `False`, so change any template
+  that compares it with the text `"True"` or `"False"`.
 - **Git no longer crashes after an `http://` download on macOS.** In one process,
   a `remote: {type: url}` item with an `http://` address could make the next
   `remote: {type: github}` item fail with `exit code(-11)`.

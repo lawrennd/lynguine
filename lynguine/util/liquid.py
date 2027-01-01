@@ -9,6 +9,7 @@ import urllib.parse
 from functools import lru_cache
 
 import liquid as liq  # More descriptive alias
+import numpy as np
 from liquid import FilterContext
 from liquid.filters.date import date as _liquid_date
 
@@ -51,15 +52,41 @@ def lax_environment(**kwargs):
     return liq.Environment(**kwargs)
 
 
+def _python_bools(value):
+    """Return ``value`` with any numpy booleans in it as Python ones.
+
+    Liquid only treats Python's own ``False`` as false. Lists, tuples and
+    dictionaries are searched, and copied only if something in them changes.
+    """
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, dict):
+        changed = {
+            key: new
+            for key, item in value.items()
+            if (new := _python_bools(item)) is not item
+        }
+        return {**value, **changed} if changed else value
+    if isinstance(value, (list, tuple)):
+        items = [_python_bools(item) for item in value]
+        if all(new is item for new, item in zip(items, value, strict=True)):
+            return value
+        return items if isinstance(value, list) else tuple(items)
+    return value
+
+
 def render_template(env, source, mapping=None, **kwargs):
     """Parse ``source`` and render with a mapping.
 
     Callers may still pass template variables as kwargs. Liquid 3
     ``Template.render`` takes a mapping, not keyword arguments.
+
+    A boolean column holds numpy booleans. They are rendered as Python ones, so
+    that a false value is false in a condition.
     """
     data = dict(mapping or {})
     data.update(kwargs)
-    return env.parse(source).render(data)
+    return env.parse(source).render(_python_bools(data))
 
 
 def environment_settings(env):
