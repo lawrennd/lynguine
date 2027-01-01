@@ -16,6 +16,19 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rows differ.** This applies to parameters and to stores with `select:`. The whole `Series` was
   stored as one value.
 
+### Added
+
+- **Fetch one record's file from an address in the data**
+  ([CIP-0047](cip/cip0047.md)). `remote.url_field` names the column, and an application
+  passes the record: `materialise(item, interface, values=record, check=...)`. These
+  addresses must be public web addresses, with time and size limits. `remote.hosts` lists
+  the sites allowed, and `remote.limits` changes the limits. Flows cannot use `url_field`.
+
+### Changed
+
+- The temporary file of a download has a name of its own (`<name>.<random>.part`), so the
+  same file can be downloaded twice at once.
+
 ### Fixed
 
 - **A flow with only an `output` that has `select:` keeps the other rows of its file.** Saving
