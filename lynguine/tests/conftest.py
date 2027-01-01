@@ -4,6 +4,10 @@ import os
 
 import pandas as pd
 
+# Keep the tests, and any process they start, away from the real OS credential store.
+# Otherwise macOS can ask for permission, and the tests wait until someone answers.
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
+
 
 def _enable_pandas_future_options():
     """Opt into pandas 3 defaults when ``LYNGUINE_PANDAS_FUTURE=1``.
