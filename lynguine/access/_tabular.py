@@ -5,7 +5,9 @@ Public names are re-exported from ``lynguine.access.io``.
 from __future__ import annotations
 
 import codecs
+import datetime
 import difflib
+import math
 import os
 
 # For annotations. The code uses ``_facade().pd``, so that patches on the facade apply.
@@ -307,6 +309,59 @@ def _json_cell_default(value):
         return int(value)
     raise TypeError(f'Object of type {type(value).__name__} is not JSON serializable')
 
+def _json_ready(value, column=None):
+    """Return ``value`` as something that valid JSON can hold.
+
+    Dates and times become ISO 8601 text, missing values become ``None``, and numpy
+    arrays and scalars become Python ones. This applies inside lists and
+    dictionaries too, and the value given is not changed.
+
+    :param column: The column to name in an error. The first dictionary key met is
+        used if it is not given.
+    :raises TypeError: If JSON has no form for the value.
+    :raises ValueError: If a number is infinite.
+    """
+    # Most values, and quick: an embedding store holds millions of floats.
+    kind = type(value)
+    if kind is str or kind is int or kind is bool or value is None or (kind is float and math.isfinite(value)):
+        return value
+    np, pd_ = _facade().np, _facade().pd
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (float, np.floating)):
+        number = float(value)
+        if math.isinf(number):
+            raise ValueError(f'Cannot write column "{column}" to json: {number} is not a JSON number.')
+        return None if math.isnan(number) else number
+    if isinstance(value, dict):
+        for key in value:
+            if not (key is None or isinstance(key, (str, int, float))):
+                raise TypeError(
+                    f'Cannot write column "{key if column is None else column}" to json: '
+                    f'{type(key).__name__} keys are not supported.'
+                )
+        return {key: _json_ready(item, key if column is None else column) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_ready(item, column) for item in value]
+    if isinstance(value, np.ndarray):
+        # Each item, because ``tolist`` turns some dates into integers.
+        return [_json_ready(item, column) for item in value] if value.ndim else _json_ready(value[()], column)
+    if value is pd_.NaT or value is pd_.NA:
+        return None
+    if isinstance(value, np.datetime64):
+        if np.isnat(value):
+            return None
+        plain = value.item()
+        # An integer, if Python's own types are not precise enough.
+        return (pd_.Timestamp(value) if isinstance(plain, int) else plain).isoformat()
+    if isinstance(value, (datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    raise TypeError(f'Cannot write column "{column}" to json: {type(value).__name__} values are not supported.')
+
 def _is_missing_cell(value) -> bool:
     """True for a missing store cell (``None`` / ``pd.NA`` / ``NaN``)."""
     return _facade().is_missing_store_value(value)
@@ -432,6 +487,9 @@ def read_json(details):
     """
     Read data from a json file.
 
+    Dates are read as text, because JSON has no type for them. Declare the column as
+    ``date`` or ``datetime`` under ``dtypes:`` to have them converted.
+
     :param details: The details of the file to be read.
     :type details: dict
     :return: The data read from the file.
@@ -445,6 +503,9 @@ def write_json(df, details):
     """
     Write data to a json file.
 
+    Dates and times are written as ISO 8601 text, and missing values as ``null``. A
+    column declared as ``date`` is written without a time.
+
     :param df: The data to be written.
 
     :type df: pandas.DataFrame or lynguine.data.CustomDataFrame
@@ -452,7 +513,19 @@ def write_json(df, details):
     :type details: dict
     """
     filename = _facade().extract_full_filename(details)
-    _facade().write_json_file(df.to_dict('records'), filename, **_facade()._compress_kwargs(details))
+    records = df.to_dict('records')
+    logical = details.get('_logical_dtypes')
+    if logical is None and isinstance(details.get('dtypes'), dict):
+        logical = details['dtypes']
+    if logical:
+        from lynguine.util.dtypes import parse_dtypes_declaration, yaml_ready_value
+
+        logical = parse_dtypes_declaration(logical, source='json')
+        records = [
+            {key: yaml_ready_value(value, logical[key]) if key in logical else value for key, value in record.items()}
+            for record in records
+        ]
+    _facade().write_json_file(records, filename, **_facade()._compress_kwargs(details))
 
 def read_json_file(filename, compress=None):
     """
@@ -481,12 +554,14 @@ def write_json_file(data, filename, compress=None, compress_level=6):
     """Write a json file from a python dictionary.
 
     Trusted-caller I/O: does not confine ``filename`` (CIP-000A).
+    Dates are written as ISO 8601 text, and missing values as ``null``.
     """
     _facade().log.debug(f'Writing json file "{filename}".')
+    data = _facade()._json_ready(data)
     # The error is caught outside the block, so that a partial file is not kept.
     try:
         with _facade().open_text_store(filename, 'w', compress=compress, compress_level=compress_level) as stream:
-            _facade().json.dump(data, stream)
+            _facade().json.dump(data, stream, allow_nan=False)
     except _facade().json.JSONDecodeError as vis:
         _facade().log.warning(f'Did not save "{filename}": {vis}')
 

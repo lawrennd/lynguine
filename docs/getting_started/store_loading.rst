@@ -111,6 +111,10 @@ the store-shape declaration; writers use it to build a stable Arrow
 schema. Excel writes numeric and date cells; YAML writes typed scalars
 and ``null``.
 
+JSON has no type for dates, so they are written as ISO 8601 text, such as
+``2027-01-01T09:30:00``, and missing values as ``null``. They are read back
+as text, unless the column is declared as ``date`` or ``datetime``.
+
 ``lynguine.util.dtypes.propose_dtypes`` inspects a loaded store and
 drafts a ``dtypes:`` block for review. Nothing is inferred and frozen
 automatically.

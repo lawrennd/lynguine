@@ -1,10 +1,10 @@
 ---
 id: "2026-12-29_json-store-cannot-hold-dates"
 title: "Writing a table with dates as JSON fails and loses the existing file"
-status: "Proposed"
+status: "In Progress"
 priority: "High"
 created: "2026-12-29"
-last_updated: "2026-12-29"
+last_updated: "2027-01-01"
 category: "bugs"
 related_cips: []
 owner: "Neil D. Lawrence"
@@ -43,15 +43,15 @@ works.
 
 ## Acceptance Criteria
 
-- [ ] `write_json` writes tables with `Timestamp`, `datetime`, `date`, `NaT` and numpy array
+- [x] `write_json` writes tables with `Timestamp`, `datetime`, `date`, `NaT` and numpy array
       cells
-- [ ] Dates and times are written as ISO 8601 text, and a missing value as `null`, so the
+- [x] Dates and times are written as ISO 8601 text, and a missing value as `null`, so the
       file is valid JSON
-- [ ] It is decided, and documented, whether reading the file back gives dates or text
-- [ ] A cell that still cannot be written raises an error that names the column, and the
+- [x] It is decided, and documented, whether reading the file back gives dates or text
+- [x] A cell that still cannot be written raises an error that names the column, and the
       existing file is unchanged
-- [ ] `write_json_directory` behaves in the same way
-- [ ] Regression tests cover each row of the table above, and fail on the current code
+- [x] `write_json_directory` behaves in the same way
+- [x] Regression tests cover each row of the table above, and fail on the current code
 
 ## Implementation Notes
 
@@ -76,3 +76,17 @@ works.
 
 Task created with Proposed status. Found when saving a referia review with JSON output, and
 reproduced on `main` with `write_json` alone.
+
+### 2027-01-01
+
+Fixed on the branch `fix/json-dates`, which starts from `fix/interrupted-writes`.
+`write_json_file` prepares the data with `_json_ready`, so directories of JSON files
+are covered too.
+
+- **Decision:** dates are read back as ISO 8601 text. JSON has no type for them, and
+  guessing could change ordinary text. A column declared as `date` or `datetime`
+  under `dtypes:` is still converted on load. This is in `store_loading.rst`.
+- A column declared as `date` is written without a time, as in YAML.
+- Infinite numbers are now refused, with the column named. They were written as
+  `Infinity`, which is not valid JSON.
+- Saving a referia review with JSON output failed before the change and works after it.

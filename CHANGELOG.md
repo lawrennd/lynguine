@@ -137,6 +137,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **JSON stores can hold dates.** Saving a table with dates, missing dates or numpy
+  arrays as JSON failed. Dates are now written as ISO 8601 text, and missing values as
+  `null`, where `NaN` gave a file that was not valid JSON. Dates are read back as text,
+  unless the column is declared as `date` or `datetime` under `dtypes:`. Infinite
+  numbers are now refused. Errors name the column.
 - **A false value from a boolean column is now false in Liquid.** `{% if flag %}` showed
   its content when `flag` was false, and `{% if flag == false %}` did not. `{{ flag }}`
   now gives `true` or `false`, where it gave `True` or `False`, so change any template
