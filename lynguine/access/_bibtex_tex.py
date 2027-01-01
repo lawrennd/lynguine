@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 import tempfile
 
+from ._safe_write import replace_when_complete
+
 
 def _facade():
     """Return the public io facade so monkeypatches on that module apply."""
@@ -94,7 +96,7 @@ def write_bibtex_file(data, filename):
     writer.indent = '  '
     writer.order_entries_by = _facade().bibtex_sort_by
     writer.display_order = _facade().bibtex_column_order
-    with open(filename, 'w') as stream:
+    with replace_when_complete(filename) as partial, open(partial, 'w') as stream:
         _facade().log.debug(f'Writing bibtex file "{filename}".')
         _facade().bp.dump(bibdata, stream, writer)
 

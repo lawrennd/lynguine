@@ -141,6 +141,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its content when `flag` was false, and `{% if flag == false %}` did not. `{{ flag }}`
   now gives `true` or `false`, where it gave `True` or `False`, so change any template
   that compares it with the text `"True"` or `"False"`.
+- **An interrupted or failed write no longer destroys the existing file.** YAML, JSON
+  (both also gzipped), CSV, Excel, Parquet, Markdown and BibTeX files are written to a
+  hidden temporary file, which then replaces the old one. A symbolic link stays a link,
+  and permissions are kept. A process that is killed can leave a `.lynguine-*.part` file,
+  which is safe to delete.
 - **Git no longer crashes after an `http://` download on macOS.** In one process,
   a `remote: {type: url}` item with an `http://` address could make the next
   `remote: {type: github}` item fail with `exit code(-11)`.

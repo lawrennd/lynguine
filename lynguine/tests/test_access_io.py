@@ -603,13 +603,12 @@ def test_read_json_file(mocker):
     mock_open.assert_called_once_with("test.json", "r")
 
 # Test for write_json_file
-def test_write_json_file(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
-    mocker.patch('json.dump')
+def test_write_json_file(tmp_path):
+    path = tmp_path / "test.json"
 
-    io_module.write_json_file({'key': 'value'}, "test.json")
+    io_module.write_json_file({'key': 'value'}, str(path))
 
-    mock_open.assert_called_once_with("test.json", "w")
+    assert path.read_text() == '{"key": "value"}'
 
 # Test for default_file_reader
 def test_default_file_reader():
@@ -652,13 +651,11 @@ def test_read_yaml_file(mocker):
 
 
 # test for write_yaml_file
-def test_write_yaml_file_opens_and_dumps_once(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
+def test_write_yaml_file_dumps_once(mocker, tmp_path):
     yaml_dump = mocker.patch('yaml.dump')
 
-    io_module.write_yaml_file({'key': 'value'}, "test.yaml")
+    io_module.write_yaml_file({'key': 'value'}, str(tmp_path / "test.yaml"))
 
-    mock_open.assert_called_once_with("test.yaml", "w")
     yaml_dump.assert_called_once()
 
 # test for read_bibtex_file
@@ -674,25 +671,21 @@ def test_read_bibtex_file(mocker):
     mock_open.assert_called_once_with("test.bib")
 
 # test for write_bibtex_file
-def test_write_bibtex_file(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
-    mock_bibtexparser_dump = mocker.patch('bibtexparser.dump')
+def test_write_bibtex_file(tmp_path):
+    path = tmp_path / "test.bib"
 
-    io_module.write_bibtex_file([{'ID': 'key', 'ENTRYTYPE' : 'article', 'title': 'Title'}], "test.bib")
+    io_module.write_bibtex_file([{'ID': 'key', 'ENTRYTYPE' : 'article', 'title': 'Title'}], str(path))
 
-    mock_open.assert_called_once_with("test.bib", "w")
-    mock_bibtexparser_dump.assert_called_once()
+    assert path.read_text() == '@article{key,\n  title = {Title}\n}\n'
 
 # test for write_yaml_file
-def test_write_yaml_file(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
-    mock_yaml_dump = mocker.patch('yaml.dump')
+def test_write_yaml_file(mocker, tmp_path):
+    path = tmp_path / "test.yaml"
+    mock_yaml_dump = mocker.spy(io_module.yaml, 'dump')
 
-    data = {'key': 'value'}
-    filename = "test.yaml"
-    io_module.write_yaml_file(data, filename)
+    io_module.write_yaml_file({'key': 'value'}, str(path))
 
-    mock_open.assert_called_once_with(filename, "w")
+    assert path.read_text() == 'key: value\n'
     mock_yaml_dump.assert_called_once()
     # Verify LynguineSafeDumper (custom dumper) is used
     call_kwargs = mock_yaml_dump.call_args[1]
@@ -940,17 +933,13 @@ def test_write_url_file():
         io_module.write_url_file(data, filename, content)
     
 # test for write_markdown_file
-def test_write_markdown_file(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
+def test_write_markdown_file(tmp_path):
+    path = tmp_path / "test.md"
 
     data = {'key': 'value', 'content': '# Markdown Content'}
-    filename = "test.md"
-    io_module.write_markdown_file(data, filename)
+    io_module.write_markdown_file(data, str(path))
 
-    # Version-safe path: dumps → utf-8 bytes → binary write
-    mock_open.assert_called_once_with(filename, "wb")
-    handle = mock_open()
-    handle.write.assert_called_with(b'---\nkey: value\n---\n\n# Markdown Content')
+    assert path.read_bytes() == b'---\nkey: value\n---\n\n# Markdown Content'
 
 # test for create_document_content
 def test_create_document_content():
@@ -991,20 +980,17 @@ def test_create_letter(mocker):
     mock_write_letter_file.assert_called_once_with(data='data', filename='filename.md', content='content')
 
 # test for write_letter_file
-def test_write_letter_file(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
+def test_write_letter_file(mocker, tmp_path):
+    path = tmp_path / "letter.md"
     mock_frontmatter_dumps = mocker.patch(
         'frontmatter.dumps', return_value='---\nkey: value\n---\n\nLetter content'
     )
 
     data = {'key': 'value', 'content': 'Letter content'}
-    filename = "letter.md"
-    io_module.write_letter_file(data, filename, 'content')
+    io_module.write_letter_file(data, str(path), 'content')
 
-    mock_open.assert_called_once_with(filename, "wb")
     mock_frontmatter_dumps.assert_called_once()
-    handle = mock_open()
-    handle.write.assert_called_with(b'---\nkey: value\n---\n\nLetter content')
+    assert path.read_bytes() == b'---\nkey: value\n---\n\nLetter content'
 
 # test for write_formlink 
 def test_write_formlink(mocker):
@@ -1678,31 +1664,20 @@ def test_read_gsheet(sample_context, mocker):
         mock_spread.sheet_to_df.assert_called_once()
 
 # test for write_excel
-def test_write_excel(mocker):
-    excel_writer = pd.ExcelWriter("test.xlsx", engine='xlsxwriter')
-    mock_excel_writer = mocker.patch('pandas.ExcelWriter', return_value=excel_writer)
-    mock_to_excel = mocker.patch('pandas.DataFrame.to_excel', return_value=pd.DataFrame({'col1': [1, 2], 'col2': [3, 4]}))
-    mock_to_excel = mocker.patch('pandas.DataFrame.to_excel', return_value=pd.DataFrame({'col1': [1, 2], 'col2': [3, 4]}))
-    
-    mocker.patch('lynguine.access.io.extract_full_filename', return_value='test.xlsx')
-
+def test_write_excel(tmp_path):
     df = pd.DataFrame({'col1': [1, 2], 'col2': [3, 4]})
-    details = {'header': 0, 'sheet': 'Sheet1'}
+    details = {'filename': 'test.xlsx', 'directory': str(tmp_path), 'base_directory': str(tmp_path), 'header': 0, 'sheet': 'Sheet1'}
     io_module.write_excel(df, details)
 
-    mock_excel_writer.assert_called_once_with('test.xlsx', engine='xlsxwriter', datetime_format="YYYY-MM-DD HH:MM:SS.000")
-    mock_to_excel.assert_called_once_with(excel_writer, sheet_name="Sheet1", startrow=0, index=False)
+    pd.testing.assert_frame_equal(pd.read_excel(tmp_path / 'test.xlsx', sheet_name='Sheet1'), df)
 
 # test for write_csv
-def test_write_csv(mocker):
-    mock_open = mocker.patch('builtins.open', mocker.mock_open())
-    mocker.patch('lynguine.access.io.extract_full_filename', return_value='test.csv')
-
+def test_write_csv(tmp_path):
     df = pd.DataFrame({'col1': [1, 2], 'col2': [3, 4]})
-    details = {'delimiter': ',', 'quotechar': '"'}
+    details = {'filename': 'test.csv', 'directory': str(tmp_path), 'base_directory': str(tmp_path), 'delimiter': ',', 'quotechar': '"'}
     io_module.write_csv(df, details)
 
-    mock_open.assert_called_once_with('test.csv', 'w')
+    assert (tmp_path / 'test.csv').read_text() == 'col1,col2\n1,3\n2,4\n'
 
 # test for write_gsheet
 def test_write_gsheet(sample_context, mocker):
