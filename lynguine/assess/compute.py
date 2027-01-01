@@ -120,6 +120,13 @@ class _NeedsFocusError(ValueError):
     """A function that reads the frame itself was planned for a record not in focus."""
 
 
+def _has_column(data: Any, column: Any) -> bool:
+    """Check column membership without materialising ``CustomDataFrame.columns``."""
+    if hasattr(type(data), "has_column"):
+        return bool(data.has_column(column))
+    return column in data.columns
+
+
 def _uses_series(data: Any, compute: Mapping, columns: list | None) -> bool:
     """Whether a compute entry reads or writes one entry of a series (CIP-0040).
 
@@ -1162,7 +1169,7 @@ class Compute:
                     # already returns the current index when asked for index.name).
                     index_name = getattr(getattr(data, "index", None), "name", None)
                     if isinstance(column, str) and (
-                        column in data.columns
+                        _has_column(data, column)
                         or (isinstance(index_name, str) and column == index_name)
                     ):
                         if where:
@@ -1410,7 +1417,7 @@ class Compute:
                 # If we're not refreshing, need to determine which columns aren't set so they can be refreshed.
                 if not refresh:
                     for column in columns:
-                        if column not in data.columns:
+                        if not _has_column(data, column):
                             missing_vals.append(True)
                             continue
                         if column == "_":  # If the column is called "_" then ignore that argument
