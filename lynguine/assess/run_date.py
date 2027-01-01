@@ -11,8 +11,6 @@ PHASES = ("precompute", "compute", "postcompute")
 
 _WORD = re.compile(rf"\b{RUN_DATE}\b")
 _DISPLAY = re.compile(rf"(?<!\{{)\{{{RUN_DATE}[}}.\[!:]")
-# Text here is given to the function as it is, so its names are the function's own.
-_NOT_EXPANDED = frozenset({"template", "args"})
 _COLUMN_ARGS = frozenset({"row_args", "column_args", "subseries_args"})
 
 
@@ -51,6 +49,9 @@ def used_by_compute(entry: Any, *, view: bool = False) -> bool:
         return in_liquid(entry) or bool(_DISPLAY.search(entry))
     if not isinstance(entry, Mapping):
         return False
+    # A function gets these as they are, so the names in them are its own. Without a
+    # function, ``args`` is an application's, and can hold a whole compute.
+    not_expanded = {"template", "args"} if "function" in entry else {"template"}
     for key, value in entry.items():
         if key in _COLUMN_ARGS and isinstance(value, Mapping):
             if RUN_DATE in value.values():
@@ -63,6 +64,6 @@ def used_by_compute(entry: Any, *, view: bool = False) -> bool:
                 used_by_compute(item, view=True) for item in value.values()
             ):
                 return True
-        elif key not in _NOT_EXPANDED and used_by_compute(value, view=view):
+        elif key not in not_expanded and used_by_compute(value, view=view):
             return True
     return False

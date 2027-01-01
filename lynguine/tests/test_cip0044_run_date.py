@@ -441,3 +441,27 @@ def test_text_that_is_not_a_date_does_not_need_the_clock(text, caplog):
     with caplog.at_level(logging.WARNING):
         dates.warn_if_clock_needed(text)
     assert warnings(caplog) == []
+
+
+def test_a_compute_inside_an_applications_args_gets_the_date(tmp_path):
+    """As in referia's PopulateButton, which keeps its compute under ``args``."""
+    compute = {
+        "function": "render_liquid",
+        "field": "out",
+        "args": {"template": "{{ day }}"},
+        "row_args": {"day": "run_date"},
+    }
+    button = {"type": "PopulateButton", "args": {"target": "out", "compute": compute}}
+    data = CustomDataFrame.from_flow(flow(tmp_path, review=[button]), run_date=DAY)
+    data.compute.run(data, {"compute": [compute]})
+    assert data.to_pandas()["out"].iloc[0] == "2026-10-01"
+
+
+def test_a_functions_own_args_are_not_a_use(tmp_path):
+    args = {"template": "x", "compute": {"row_args": {"day": "run_date"}}}
+    entry = {
+        "type": "Button",
+        "compute": {"function": "render_liquid", "field": "out", "args": args},
+    }
+    data = CustomDataFrame.from_flow(flow(tmp_path, review=[entry]), run_date=DAY)
+    assert "constants" not in data._d
