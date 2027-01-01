@@ -562,7 +562,7 @@ def secure(tmp_path, site, monkeypatch):
 
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test")])
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     day = datetime.timedelta(days=1)
     certificate = (
         x509.CertificateBuilder()
@@ -589,6 +589,7 @@ def secure(tmp_path, site, monkeypatch):
         )
     )
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert_path, key_path)
     site.server.socket = context.wrap_socket(site.server.socket, server_side=True)
     site.server.handle_error = lambda *args: None

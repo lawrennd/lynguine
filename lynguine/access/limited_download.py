@@ -245,10 +245,10 @@ def _connect(address: WebAddress, clock: _Clock) -> socket.socket:
         return sock
     try:
         sock.settimeout(clock.timeout())
+        context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         # The certificate must be for the site's name, not for the IP address.
-        return ssl.create_default_context().wrap_socket(
-            sock, server_hostname=address.host
-        )
+        return context.wrap_socket(sock, server_hostname=address.host)
     except BaseException:
         sock.close()
         raise
