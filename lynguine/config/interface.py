@@ -1,5 +1,6 @@
 import copy
 import os
+from typing import Self
 
 import yaml
 
@@ -50,6 +51,9 @@ class _HConfig(context._Config):
 
     This is a base class for a hierachical configuration which can inherit from other configurations.
     """
+
+    # Set by subclasses.
+    _parent: Self | None
 
     def __init__(self):
         raise NotImplementedError(
@@ -278,7 +282,7 @@ class Interface(_HConfig):
         return mapping, columns
                 
     
-    def __init__(self, data : dict=None, directory : str=None, user_file : str=None, allowed_roots=DEFAULT_ROOTS, unbounded_paths : bool=False, cwd_sandbox : bool=False) -> None:
+    def __init__(self, data : dict | None=None, directory : str | None=None, user_file : str | None=None, allowed_roots=DEFAULT_ROOTS, unbounded_paths : bool=False, cwd_sandbox : bool=False) -> None:
         """
         Initialize a new Interface instance with the provided configuration data.
         
@@ -316,6 +320,9 @@ class Interface(_HConfig):
         :raises ValueError: If required arguments are missing or if inheritance configuration is invalid
         """
 
+        if data is None:
+            data = {}
+
         # Add base_directory and user_file to data if not already present.
         if directory is not None:
             if "base_directory" not in data:
@@ -325,8 +332,6 @@ class Interface(_HConfig):
                 data["user_file"] = user_file
 
         log.debug("Initialising lynguine.assess.Interface object.")
-        if data is None:
-            data = {}
         self._data = data
 
         if directory is None:
@@ -1201,6 +1206,9 @@ c        Expand the environment variables in the configuration.
 
         :return: None
         """
+        if self._parent is None:
+            raise ValueError("There is no parent interface to process.")
+
         ignore_keys = list(self._data["inherit"].get("ignore", []))
         along = self._data["inherit"].get("along")
         projection = self._inherit_projection()
