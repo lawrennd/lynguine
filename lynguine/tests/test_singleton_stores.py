@@ -199,6 +199,7 @@ NEW_FRAMES = {
     "sort_index": lambda f: f.sort_index(),
     "isna": lambda f: f.isna(),
     "fillna": lambda f: f.fillna(0),
+    "dropna": lambda f: f.dropna(),
     "drop_duplicates": lambda f: f.drop_duplicates(),
     "operator": lambda f: f == f,
     "apply": lambda f: f.apply(lambda column: column),
@@ -326,3 +327,92 @@ def test_an_outer_join_keeps_the_kind(flow):
     del joined._d["parameters"], joined._colspecs["parameters"]
     joined = joined.join(right, how="outer")
     assert joined._d["output"].to_dict() == {"total": 3, "note": "t"}
+
+
+ARITHMETIC = {
+    "subtract": (lambda f: f - f, [0, 0], 0),
+    "multiply": (lambda f: f * f, [4, 1], 9),
+    "divide": (lambda f: f / f, [1, 1], 1),
+    "floor divide": (lambda f: f // f, [1, 1], 1),
+    "power": (lambda f: f**2, [4, 1], 9),
+    "negate": (lambda f: -f, [-2, -1], -3),
+    "notna": (lambda f: f.notna(), [True, True], True),
+}
+
+
+@pytest.mark.parametrize(
+    "calculate, rows, total", ARITHMETIC.values(), ids=ARITHMETIC.keys()
+)
+def test_arithmetic_keeps_the_kind_and_key(flow, calculate, rows, total):
+    frame = flow.load()
+    frame.drop_column("note")
+    new = calculate(frame)
+    assert new._d["input"]["a"].tolist() == rows
+    assert new._singleton("output").to_dict() == {"total": total}
+    assert new._singleton("output").name == "only"
+
+
+def test_dtypes_include_singleton_columns(flow):
+    dtypes = flow.load().dtypes
+    assert dtypes.to_dict() == {"a": "int64", "total": object, "note": object, "p": object}
+
+
+def test_column_values_repeat_a_singleton_value(flow):
+    frame = flow.load()
+    frame.set_column("total")
+    assert frame.get_column_values().to_dict() == {"y": 3, "x": 3}
+
+
+def test_a_series_without_every_row_is_refused(flow):
+    frame = flow.load()
+    with pytest.raises(ValueError, match="does not have a value for every row"):
+        frame["total"] = pd.Series([9], index=["y"])
+    assert flow.saved(frame) == HEADER + OTHER + "only,3,t\n"
+
+
+def test_a_series_for_a_frame_with_no_rows_keeps_the_value(flow):
+    frame = flow.load()
+    frame.filter(items=[], axis=0)
+    assert len(frame.index) == 0
+    frame["total"] = pd.Series([], dtype=object)
+    assert frame._singleton("output").to_dict() == {"total": 3, "note": "t"}
+
+
+def test_a_dropped_column_that_is_not_in_the_file(flow):
+    frame = flow.load()
+    frame.add_column("n", 7, "output")
+    frame.drop_column("n")
+    assert flow.saved(frame) == HEADER + OTHER + "only,3,t\n"
+
+
+def test_joined_tables_leave_out_singletons(flow):
+    joined = flow.load()._join_partitions(("input", "output"))
+    assert joined.to_dict() == {"a": {"y": 2, "x": 1}}
+
+
+def test_augment_a_series_store():
+    frame = CustomDataFrame(
+        pd.DataFrame({"g": ["a", "b"]}, index=["x", "x"]), colspecs={"series": ["g"]}
+    )
+    frame.augment_with_df(pd.DataFrame({"n": [7, 8]}, index=["x", "x"]), {"series": ["n"]})
+    assert frame._table("series").to_dict("list") == {"g": ["a", "b"], "n": [7, 8]}
+    assert frame.colspecs["series"] == ["g", "n"]
+
+
+def test_add_a_series_to_a_cacheseries_store():
+    rows = ["x", "x"]
+    frame = CustomDataFrame(pd.DataFrame({"a": [1]}, index=["x"]))
+    frame._set_store("cacheseries", pd.DataFrame({"g": ["a", "b"]}, index=rows))
+    frame._colspecs["cacheseries"] = ["g"]
+    frame["n"] = pd.Series([7, 8], index=rows)
+    assert frame._table("cacheseries").to_dict("list") == {"g": ["a", "b"], "n": [7, 8]}
+    assert frame.colspecs["cacheseries"] == ["g", "n"]
+
+
+def test_missing_columns_are_added_to_a_new_cache_store():
+    frame = CustomDataFrame(
+        pd.DataFrame({"a": [1, 2]}, index=["y", "x"]), colspecs={"input": ["a"]}
+    )
+    frame._finalize_df(frame, {"index": "id", "columns": ["a", "n"]})
+    assert frame._table("cache").to_dict() == {"n": {"y": None, "x": None}}
+    assert frame.colspecs == {"input": ["a"], "cache": ["n"]}
