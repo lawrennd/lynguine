@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lynguine"
-version = "0.1.2"
+version = "0.2.0"
 description = "Package for lynguine data oriented architecture interfaces."
 readme = "README.md"
 license = "MIT"
@@ -40,8 +40,9 @@ dependencies = [
     "mimesis>11",
     "cryptography>=50.0.0",
     # CIP-0021 Phase 2: registry composition on lynguine.Compute (restricted /
-    # unrestricted profiles). Family extras ([llm], [grain], …) stay on vongole.
-    "vongole>=0.1.0a5",
+    # unrestricted profiles). a12 is the first with vongole.candidates, which the
+    # development profile needs. Family extras ([llm], [grain], …) stay on vongole.
+    "vongole>=0.1.0a12",
 ]
 
 [project.optional-dependencies]
@@ -83,7 +84,7 @@ keychain = [
 # migration alias so existing ``pip install 'lynguine[assess]'`` installs still
 # succeed. Prefer plain ``pip install lynguine`` for new installs.
 assess = [
-    "vongole>=0.1.0a5",
+    "vongole>=0.1.0a12",
 ]
 
 [project.urls]

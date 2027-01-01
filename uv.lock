@@ -876,7 +876,7 @@ wheels = [
 
 [[package]]
 name = "lynguine"
-version = "0.1.2"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "anyascii" },
@@ -966,8 +966,8 @@ requires-dist = [
     { name = "python-liquid", specifier = ">=3,<4" },
     { name = "pyyaml" },
     { name = "requests", marker = "extra == 'server'", specifier = ">=2.28.0" },
-    { name = "vongole", specifier = ">=0.1.0a5" },
-    { name = "vongole", marker = "extra == 'assess'", specifier = ">=0.1.0a5" },
+    { name = "vongole", specifier = ">=0.1.0a12" },
+    { name = "vongole", marker = "extra == 'assess'", specifier = ">=0.1.0a12" },
     { name = "xlsxwriter" },
 ]
 provides-extras = ["documents", "parquet", "gsheets", "server", "fake", "keychain", "assess"]
@@ -2084,14 +2084,14 @@ wheels = [
 
 [[package]]
 name = "vongole"
-version = "0.1.0a5"
+version = "0.1.0a13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c3/82/45d37cde81aa91064c67dc660cf859810a41859f13df77f85cb10d06c9ab/vongole-0.1.0a5.tar.gz", hash = "sha256:07b83cb959aab8915a769220927efbac96e1e89f6e5a1a94c255bea46f2a0177", size = 379952, upload-time = "2026-12-07T07:39:32.706Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/d6/0b3b8c3dd1f35b57765de4c07a061680a6d1ffeca476ea5f084fb87909a6/vongole-0.1.0a13.tar.gz", hash = "sha256:8c63b04d5dfa0549b33bd76fb5445e049cc46fe1e92fd2c95e015892a00d8ab0", size = 598399, upload-time = "2027-01-01T08:47:30.85Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/c3/47ad8ffc2172c8f9b6eaa108e6a804db4de5c0c4f67a99e1240ba3771005/vongole-0.1.0a5-py3-none-any.whl", hash = "sha256:4af02cd13ea22c9e5f7e1ad7501c07042b03b618d903cc74022e43658409393f", size = 98202, upload-time = "2026-12-07T07:39:31.458Z" },
+    { url = "https://files.pythonhosted.org/packages/05/8f/87d04dd9e9f401534eb04123874cb9cc9faa7698a444ee53d18e5ff851a1/vongole-0.1.0a13-py3-none-any.whl", hash = "sha256:3cad085eac3c02f0bbdfc3ba30851b1fd8d2a52638eb6e08752ea7191d37c8b6", size = 205000, upload-time = "2027-01-01T08:47:29.704Z" },
 ]
 
 [[package]]

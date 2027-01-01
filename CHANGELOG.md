@@ -7,38 +7,54 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
+## [0.2.0] — 2027-01-01
 
-- **Computes that read the clock are deprecated** ([CIP-0044](cip/cip0044.md)).
-  The function `today` without a run date, and Liquid's `date` filter for `"now"`,
-  `"today"` or a date with a part missing (such as `5 March`), now log a warning. Their
-  results are the same for now, but they will stop working in a later release. Use
-  `run_date` instead.
-- **`current` and `former` need the date** ([CIP-0044](cip/cip0044.md)).
-  These functions in `lynguine.util.dataframe` take `today` as a required keyword
-  argument, and no longer read the clock.
-- **`render_liquid` no longer needs the engine** ([CIP-0044](cip/cip0044.md)).
-  Results are the same. An engine with its own Liquid filters still uses them.
-  `lynguine.util.text.render_liquid(compute, template)` still works.
-- **Computes no longer move the focus** ([CIP-0040](cip/cip0040.md)).
-  `Compute.plan`, `run` and `run_pipeline` accept `index`, `selector` and
-  `subindex`. `Compute.apply` writes to the plan's record and leaves the focus where
-  it is. `run_all` no longer calls `set_index`, so hooks that a subclass runs there
-  do not run, and a compute on a series column uses each record's own default entry
-  rather than the subindex in focus.
-- **`import lynguine` loads submodules on first use** ([CIP-0041](cip/cip0041.md)).
-  Importing `lynguine.config.interface` no longer loads pandas. Public names
-  are unchanged, but import errors in a submodule now appear when it is first
-  used, and code that needs pandas must import it.
+This release adds fetching data before it is read (`remote:`), which pods needs, and
+makes saving safer. It has several breaking changes, so read those and the upgrade
+notes first.
+
+0.1.2 no longer works when newly installed, because it accepts python-liquid 3, which it
+does not support.
+
+### Breaking
+
 - **Python >= 3.12 and python-liquid 3** ([CIP-0022](cip/cip0022.md)).
   ``pip install lynguine`` refuses Python 3.11. Liquid filters use
   ``FilterContext``; templates parse with ``Environment.parse`` and render
   with a mapping. Consumers still on 3.11 stay on the last
   ``python-liquid>=2,<3`` lynguine.
-- **Local server mode is the closed CIP-0008 contract.**
-  ``lynguine.server`` and ``ServerClient`` keep a localhost process loaded
-  for repeated subprocess calls. Direct ``CustomDataFrame.from_flow``
-  stays the default. Remote bind, auth, and TLS are parked as CIP-0039.
+- **Google Sheets support is now an extra** ([CIP-0029](cip/cip0029.md)). Install
+  `lynguine[gsheets]` for `type: gsheet`. Without it, those flows raise an
+  `ImportError` that names the extra. `pyzmq` and `wget` are no longer installed, so
+  declare them yourself if you use them.
+- **pandas 2.3 and 3.x are both supported** ([CIP-0023](cip/cip0023.md)). The
+  dependency range is `pandas>=2.3.0,<4`, and the lockfile resolves pandas
+  3.1.2. Undeclared string columns in the store stay `object`, and missing
+  cells stay `None`, on both pandas versions. Callers that build a plain
+  `DataFrame` under pandas 3 and then pass it into lynguine will see those
+  columns normalised on entry.
+- **Grain-changing `inherit` without `along:` and mismatched child `input` grains now raise `ValueError`** ([CIP-0028](cip/cip0028.md)). Inheriting a parent whose `output` changes grain (`explode`, `pack`, singleton `select`, or a different `index`) requires `inherit.along` or `ignore: [output]`; non-writable parents also detach `pack`, `cache`, `series_cache`, `parameter_cache`, `global_cache`, `writedata`, and `writeseries` (plus `compute` when `along` is set or `output` is ignored) so child saves never overwrite parent stores.
+- **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
+- **`cam_panel_application.v1` is no longer a packaged strategy.** Applications keep their own form strategy file and pass its path as `strategy:`.
+- **`current` and `former` need the date** ([CIP-0044](cip/cip0044.md)).
+  These functions in `lynguine.util.dataframe` take `today` as a required keyword
+  argument, and no longer read the clock.
+- **Credential access rules now restrict access.** Once a policy has a rule, a request
+  that no rule grants is refused. A policy with no rules still allows everything. A
+  Google Sheets credential that is refused, or over the limit of 100 requests a minute,
+  is now an error, and no longer falls back to credentials in the configuration.
+- **A view's `local` values apply only to that view and the views inside it.** They used
+  to be picked up by every later view in the same process. If you relied on this, set
+  them in each view, or on the `list` that holds them.
+
+### Security
+
+- **Security:** a `data_resources` catalogue entry can no longer write files
+  outside its cache directory through absolute or `../` paths.
+- Private keys that start `-----BEGIN PRIVATE KEY-----`, the form that Google service
+  accounts use, are now hidden in logs. Check any older logs that could hold one.
+- The local server no longer sends tracebacks to clients, unless it is started with
+  `--debug`.
 
 ### Added
 
@@ -93,11 +109,6 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   how many rows were removed.
 - **Key morphisms on `inherit`, singleton `output` reduction (`select:`), and `save_cache_flows()`** ([CIP-0028](cip/cip0028.md)). `inherit.along` declares explicit grain transitions (`output`, `{key: <fk>}` with default `validate: many_to_one` and optional `normalize: casefold`, `input`, or `pack`). Declaring `select:` alongside an explicit `index:` on `output` (or `cache`) exposes a singleton `pd.Series` reduction target over tall inputs and updates (or appends) only the selected row when saving into a multi-row file. `CustomDataFrame.save_cache_flows()` persists `cache` partitions without rewriting `output`, `parameters`, `also_materialize`, or `pack`. `output.explode` supports `drop_incomplete` and preserves output-only columns across `from_flow` → `save_flows()` re-saves.
 - **Strategy files and `patterns` for `form_fields`** ([CIP-0013](cip/cip0013.md)). `strategy:` accepts a path to a strategy YAML file, which is loaded and registered under its `id`. The `form_fields` engine takes `patterns:` (field name → regex) for extra fields, set in the strategy file or as a compute arg.
-
-### Removed
-
-- **`cam_panel_application.v1` is no longer a packaged strategy.** Applications keep their own form strategy file and pass its path as `strategy:`.
-
 - **OS keyring for the master key, persistent credential writes, and `lynguine-cred`** ([CIP-0026](cip/cip0026.md)). Optional extra `lynguine[keychain]` (`keyring` library). The master key resolves as constructor argument, then `LYNGUINE_MASTER_KEY`, then the OS credential store. Named secrets stay in `~/.lynguine/credentials/`. Console script `lynguine-cred` (also `python -m lynguine.security`) sets the master key and named credentials without a REPL.
 - **Pluggable tabular IO types** ([CIP-0019](cip/cip0019.md)).
   `register_io_type` lets packages outside lynguine implement `type:` for
@@ -123,17 +134,63 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Packed Recollective chatbot turns** ([CIP-0013](cip/cip0013.md)).
   `docx_chatbot.v1` splits a single paragraph that contains newline-separated
   bot/participant turns, and skips private-comment blocks.
+- **Use fewer columns from a parent flow** ([CIP-0033](cip/cip0033.md)).
+  `inherit.select_columns` and `inherit.ignore_columns` narrow every read in the chain,
+  so that large columns such as embeddings are not loaded.
+- **`type: parquet_directory`** ([CIP-0037](cip/cip0037.md)) reads a folder of Parquet
+  files, and records which file each row came from. It is read-only.
+- **Explode lists whose items have no key** ([CIP-0035](cip/cip0035.md)).
+  `explode.field` can name several lists, with `source`, `position` and a composite
+  `key`. `pack` can also explode ([CIP-0014](cip/cip0014.md)).
+- **`payload_field` for directory sources** ([CIP-0036](cip/cip0036.md)) reads files
+  whose top level is a list.
+- **`output.also_materialize`** writes a second file of joined inputs and outputs on
+  save. `input.explode` now runs after input computes.
+- **`normalize: casefold` on joins** ([CIP-001C](cip/cip001C.md)) matches keys whatever
+  their case.
+- **`get_cell` and `set_cell`** ([CIP-0040](cip/cip0040.md)) read and write a cell by
+  index without moving the focus. Views, tallies and mappings also accept an index.
+- **Computes that return named outputs** ([CIP-001F](cip/cip001F.md)) are assigned by
+  name. `skip_if_inputs_unchanged: true` skips a compute whose inputs are the same.
+- **`Compute.plan`, `call` and `apply`** ([CIP-0034](cip/cip0034.md)) are the separate
+  steps of `Compute.run`.
+- **Candidate functions under the `development` profile** ([CIP-0025](cip/cip0025.md)).
+  Functions not yet admitted to vongole can be loaded from `candidate_paths`.
+- **Parquet output accepts declared column types.** A column that cannot be written is
+  now named in the error.
+- **Markdown files as YAML stores.** `type: yaml` reads and writes `.md` files, with the
+  text below the front matter in `content`.
+- **`pdf_outline_ranges`** finds page ranges from a PDF's bookmarks, and
+  `audit_extract_anonymisation` flags names left in extracted text.
 
 ### Changed
 
-- **pandas 2.3 and 3.x are both supported** ([CIP-0023](cip/cip0023.md)). The
-  dependency range is `pandas>=2.3.0,<4`, and the lockfile resolves pandas
-  3.1.2. Undeclared string columns in the store stay `object`, and missing
-  cells stay `None`, on both pandas versions. Callers that build a plain
-  `DataFrame` under pandas 3 and then pass it into lynguine will see those
-  columns normalised on entry.
-- **Grain-changing `inherit` without `along:` and mismatched child `input` grains now raise `ValueError`** ([CIP-0028](cip/cip0028.md)). Inheriting a parent whose `output` changes grain (`explode`, `pack`, singleton `select`, or a different `index`) requires `inherit.along` or `ignore: [output]`; non-writable parents also detach `pack`, `cache`, `series_cache`, `parameter_cache`, `global_cache`, `writedata`, and `writeseries` (plus `compute` when `along` is set or `output` is ignored) so child saves never overwrite parent stores.
-- **`set_credential` without `provider_name` persists to encrypted files** ([CIP-0026](cip/cip0026.md)). It raises if no master key is available instead of writing process-only `LYNGUINE_CRED_*` variables. Pass `provider_name='EnvironmentCredentialProvider'` for an explicit env write. Reads stay env-then-file.
+- **vongole is now a core dependency** ([CIP-0021](cip/cip0021.md)). Version 0.1.0a12 or
+  later is needed. `lynguine[assess]` still works, and adds nothing.
+- **YAML and Parquet stores load much faster** ([CIP-001D](cip/cip001D.md)). In our
+  benchmark, a 12 MB YAML store took 2.3 seconds, down from 45.
+- **Computes that read the clock are deprecated** ([CIP-0044](cip/cip0044.md)).
+  The function `today` without a run date, and Liquid's `date` filter for `"now"`,
+  `"today"` or a date with a part missing (such as `5 March`), now log a warning. Their
+  results are the same for now, but they will stop working in a later release. Use
+  `run_date` instead.
+- **`render_liquid` no longer needs the engine** ([CIP-0044](cip/cip0044.md)).
+  Results are the same. An engine with its own Liquid filters still uses them.
+  `lynguine.util.text.render_liquid(compute, template)` still works.
+- **Computes no longer move the focus** ([CIP-0040](cip/cip0040.md)).
+  `Compute.plan`, `run` and `run_pipeline` accept `index`, `selector` and
+  `subindex`. `Compute.apply` writes to the plan's record and leaves the focus where
+  it is. `run_all` no longer calls `set_index`, so hooks that a subclass runs there
+  do not run, and a compute on a series column uses each record's own default entry
+  rather than the subindex in focus.
+- **`import lynguine` loads submodules on first use** ([CIP-0041](cip/cip0041.md)).
+  Importing `lynguine.config.interface` no longer loads pandas. Public names
+  are unchanged, but import errors in a submodule now appear when it is first
+  used, and code that needs pandas must import it.
+- **Local server mode is the closed CIP-0008 contract.**
+  ``lynguine.server`` and ``ServerClient`` keep a localhost process loaded
+  for repeated subprocess calls. Direct ``CustomDataFrame.from_flow``
+  stays the default. Remote bind, auth, and TLS are parked as CIP-0039.
 
 ### Fixed
 
@@ -162,8 +219,6 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   progress bar appears only if it is installed.
 - An interrupted download no longer leaves a partial or empty file that later runs
   treat as cached.
-- **Security:** a `data_resources` catalogue entry can no longer write files
-  outside its cache directory through absolute or `../` paths.
 - Catalogue paths resolve correctly when the interface directory is relative, and
   when the interface is inherited from another directory.
 - `from_flow` raises when several rows load but the index column has no values,
@@ -178,10 +233,24 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (parent first, then child), as `input` does, so chains that repeat the same
   constants load instead of raising `Missing index field`. The parent-parameters
   inheritance path no longer misspells `constants` when updating its mapping.
-- Documented that a shared `constants` directory outside the review tree is allowed
-  by the caller passing it in `allowed_roots`; YAML cannot enlarge the path jail.
 - `markdown2html` (and Liquid `markdownify`) enable Python-Markdown's
   `tables` extension so GitHub-style pipe tables render as HTML.
+- **Tallies no longer repeat one entry.** A tally with `which: all` could show the first
+  entry each time, with no error. This was in 0.1.2, so check text made with it. `pop`,
+  `bottom`, `previous` and `next` always failed, and now work.
+- **Multiline YAML text with control characters can be read back.** It was written in a
+  form that could not be loaded.
+- **Google Sheets columns use their declared types.** They were always read as text. A
+  cell that does not match is now an error that names the row and column.
+- The `to_i` Liquid filter no longer rounds whole numbers of more than about 16 digits.
+- `CustomDataFrame.from_dict`, `dot`, `@` and multiplying by a number no longer fail.
+- Parameter columns that hold lists, and input computes that return a list of one item,
+  are kept as lists.
+- Parquet columns that mix text and dictionaries can be saved.
+- Checking whether a frame is empty no longer builds the whole joined table, which could
+  use up all memory.
+- `markdown2html` keeps MathJax delimiters, so that maths is displayed.
+- `convert_year_iso` accepts full dates such as `"2020-03-04"`.
 
 ### Documentation
 
@@ -199,6 +268,31 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Worked `document_segment` YAML under `examples/document_segment/`
   ([CIP-0013](cip/cip0013.md)): `strategy: auto` vs `pub_dialogue.v1`,
   explode grain, scan detection, and chrome-filter flags.
+- Documented that a shared `constants` directory outside the review tree is allowed
+  by the caller passing it in `allowed_roots`; YAML cannot enlarge the path jail.
+
+### Known limitations
+
+- `from_flow` still hardcodes `strict_columns=False`, so a missing input column is not an
+  error.
+- `Compute.filter`, and `compute` entries in views, do not work.
+- The documented credential migration tools do not all work.
+- On macOS, starting another program after an `http://` download can crash. Git is not
+  affected.
+
+### Upgrade
+
+```bash
+pip install -U lynguine
+```
+
+This needs Python 3.12 or later. Add extras as needed, for example
+`lynguine[gsheets,parquet,keychain]`.
+
+- If a flow inherits from one whose `output` changes grain, add `inherit.along` or
+  `ignore: [output]`.
+- `set_credential` without `provider_name` needs a master key.
+- Change Liquid templates that compare a value with the text `"True"` or `"False"`.
 
 ## [0.1.2] — 2026-10-24
 
