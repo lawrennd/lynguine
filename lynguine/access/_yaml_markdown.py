@@ -4,7 +4,11 @@ Public names are re-exported from ``lynguine.access.io``.
 """
 from __future__ import annotations
 
+import io
+import os
 from contextlib import contextmanager
+
+from ._safe_write import replace_when_complete
 
 
 def _facade():
@@ -59,9 +63,25 @@ def _raise_if_undeclared_gzip(filename: str, compress=None) -> None:
 
 @contextmanager
 def open_text_store(filename, mode, compress=None, compress_level=6):
-    """Open a YAML/JSON store as text, optionally gzip-wrapped."""
+    """Open a YAML/JSON store as text, optionally gzip-wrapped.
+
+    With mode ``w``, the store is replaced when the block ends without an error.
+    """
     codec = _facade().resolve_text_codec(filename, compress)
-    if codec == 'gzip':
+    if mode in ('w', 'wt'):
+        with replace_when_complete(filename) as partial:
+            if codec == 'gzip':
+                # Not ``gzip.open``, which would put the temporary name in the header.
+                with (
+                    open(partial, 'wb') as raw,
+                    _facade().gzip.GzipFile(os.path.basename(filename), 'wb', compress_level, raw) as packed,
+                    io.TextIOWrapper(packed, encoding='utf-8') as stream,
+                ):
+                    yield stream
+            else:
+                with open(partial, mode) as stream:
+                    yield stream
+    elif codec == 'gzip':
         gz_mode = mode if 't' in mode else f'{mode}t'
         with _facade().gzip.open(filename, gz_mode, encoding='utf-8', compresslevel=compress_level) as stream:
             yield stream
@@ -379,13 +399,14 @@ def write_yaml_file(data, filename, compress=None, compress_level=6):
             write_data, body = _facade()._pop_markdown_body(payload)
             _facade().write_markdown_file(write_data, filename, content=body)
             return
-    with _facade().open_text_store(filename, 'w', compress=compress, compress_level=compress_level) as stream:
-        try:
-            _facade().log.debug(f'Writing yaml file "{filename}".')
+    _facade().log.debug(f'Writing yaml file "{filename}".')
+    # The error is caught outside the block, so that a partial file is not kept.
+    try:
+        with _facade().open_text_store(filename, 'w', compress=compress, compress_level=compress_level) as stream:
             # Use custom dumper that forces block scalars for multiline strings
             _facade().yaml.dump(writedata, stream, Dumper=_facade().LynguineSafeDumper, sort_keys=False, allow_unicode=True)
-        except _facade().yaml.YAMLError as exc:
-            _facade().log.warning(exc)
+    except _facade().yaml.YAMLError as exc:
+        _facade().log.warning(f'Did not save "{filename}": {exc}')
 
 def read_yaml_meta_file(filename):
     """
@@ -474,7 +495,7 @@ def write_markdown_file(data, filename, content=None, include_content=True):
     # mode. ``dumps`` returns str in both — encode once and write binary.
     text = _facade().frontmatter.dumps(post, sort_keys=False)
     raw = text if isinstance(text, bytes) else text.encode('utf-8')
-    with open(filename, 'wb') as stream:
+    with replace_when_complete(filename) as partial, open(partial, 'wb') as stream:
         stream.write(raw)
 
 def write_url_file(data, filename, content, include_content=True):
@@ -556,7 +577,7 @@ def write_letter_file(data, filename, content, include_content=True):
     # Same version-safe write as write_markdown_file (dumps → utf-8 → wb).
     text = _facade().frontmatter.dumps(post, sort_keys=False)
     raw = text if isinstance(text, bytes) else text.encode('utf-8')
-    with open(filename, 'wb') as stream:
+    with replace_when_complete(filename) as partial, open(partial, 'wb') as stream:
         stream.write(raw)
 
 def write_formlink(data, filename, content, include_content=True):

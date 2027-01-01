@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import codecs
 import difflib
+import os
 
 # For annotations. The code uses ``_facade().pd``, so that patches on the facade apply.
 import pandas as pd
+
+from ._safe_write import replace_when_complete
 
 
 def _facade():
@@ -479,12 +482,13 @@ def write_json_file(data, filename, compress=None, compress_level=6):
 
     Trusted-caller I/O: does not confine ``filename`` (CIP-000A).
     """
-    with _facade().open_text_store(filename, 'w', compress=compress, compress_level=compress_level) as stream:
-        try:
-            _facade().log.debug(f'Writing json file "{filename}".')
+    _facade().log.debug(f'Writing json file "{filename}".')
+    # The error is caught outside the block, so that a partial file is not kept.
+    try:
+        with _facade().open_text_store(filename, 'w', compress=compress, compress_level=compress_level) as stream:
             _facade().json.dump(data, stream)
-        except _facade().json.JSONDecodeError as vis:
-            _facade().log.warning(vis)
+    except _facade().json.JSONDecodeError as vis:
+        _facade().log.warning(f'Did not save "{filename}": {vis}')
 
 def _warn_unused_csv_keys(details) -> None:
     """Warn about pandas spellings and likely typos of the csv options.
@@ -1003,10 +1007,12 @@ def write_excel(df, details):
             parse_dtypes_declaration(logical, source='excel'),
             source=filename,
         )
-    writer = _facade().pd.ExcelWriter(filename, engine='xlsxwriter', datetime_format='YYYY-MM-DD HH:MM:SS.000')
     sheet_name = details['sheet']
-    write_df.to_excel(writer, sheet_name=sheet_name, startrow=header, index=False)
-    writer.close()
+    # pandas checks the extension, so the temporary file needs the same one.
+    with replace_when_complete(filename, suffix=os.path.splitext(filename)[1]) as partial:
+        writer = _facade().pd.ExcelWriter(partial, engine='xlsxwriter', datetime_format='YYYY-MM-DD HH:MM:SS.000')
+        write_df.to_excel(writer, sheet_name=sheet_name, startrow=header, index=False)
+        writer.close()
 
 def write_csv(df, details):
     """
@@ -1036,11 +1042,10 @@ def write_csv(df, details):
         # The saved header row would be read back as data.
         raise ValueError('column_names is only for reading csv files.')
     encoding = _facade()._csv_encoding(details)
-    if encoding is not None:
-        # Fail before opening, so text that cannot be encoded does not leave an
-        # existing file truncated.
-        df.to_csv(None, **options).encode(encoding)
-    with open(filename, 'w', **{'encoding': encoding} if encoding else {}) as stream:
+    with (
+        replace_when_complete(filename) as partial,
+        open(partial, 'w', **{'encoding': encoding} if encoding else {}) as stream,
+    ):
         df.to_csv(stream, **options)
 
 def write_parquet(df, details):
@@ -1059,7 +1064,8 @@ def write_parquet(df, details):
     compression = _facade()._parquet_compression(details)
     _facade().log.debug(f'Writing parquet file "{filename}" with compression "{compression}"')
     table = _facade()._dataframe_to_arrow_table(df, details, pa)
-    pq.write_table(table, filename, compression=compression, **_facade()._parquet_write_options(table, pa))
+    with replace_when_complete(filename) as partial:
+        pq.write_table(table, partial, compression=compression, **_facade()._parquet_write_options(table, pa))
 
 def _parquet_write_options(table, pa) -> dict:
     """Skip dictionary encoding and statistics on float vector columns.

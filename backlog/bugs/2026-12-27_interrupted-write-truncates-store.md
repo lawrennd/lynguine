@@ -1,10 +1,10 @@
 ---
 id: "2026-12-27_interrupted-write-truncates-store"
 title: "An interrupted write leaves a store empty and loses its previous contents"
-status: "Proposed"
+status: "In Progress"
 priority: "High"
 created: "2026-12-27"
-last_updated: "2026-12-27"
+last_updated: "2027-01-01"
 category: "bugs"
 related_cips: []
 owner: "Neil D. Lawrence"
@@ -55,17 +55,17 @@ last completed save in that run took about five seconds.
 
 ## Acceptance Criteria
 
-- [ ] When `write_yaml_file` is interrupted by `KeyboardInterrupt` or fails with
+- [x] When `write_yaml_file` is interrupted by `KeyboardInterrupt` or fails with
       an exception part way, the existing file is unchanged and still loads
-- [ ] The same holds for the gzip YAML, JSON, CSV, Parquet, Excel and markdown
+- [x] The same holds for the gzip YAML, JSON, CSV, Parquet, Excel and markdown
       writers
-- [ ] An interrupted first write leaves no file at the destination
-- [ ] No temporary file is left behind after a success, an exception or a
+- [x] An interrupted first write leaves no file at the destination
+- [x] No temporary file is left behind after a success, an exception or a
       `KeyboardInterrupt`
-- [ ] An existing file keeps its permissions, and a destination that is a
+- [x] An existing file keeps its permissions, and a destination that is a
       symlink stays a symlink
-- [ ] Regression tests interrupt a write and fail on the current code
-- [ ] Existing I/O tests still pass
+- [x] Regression tests interrupt a write and fail on the current code
+- [x] Existing I/O tests still pass
 
 ## Implementation Notes
 
@@ -107,3 +107,22 @@ question. The current error is at least visible.
 
 Task created with Proposed status after an interrupted `referia run` emptied a
 stage cache. Reproduced with a patched `yaml.dump`.
+
+### 2027-01-01
+
+Fixed on the branch `fix/interrupted-writes`. `replace_when_complete` in
+`lynguine/access/_safe_write.py` gives each writer a temporary file in the same
+directory, and moves it into place when the write has finished. The BibTeX and
+letter writers had the same fault and use it too.
+
+- `write_yaml_file` still logs a YAML error instead of raising it, but now keeps
+  the previous file and says that nothing was saved.
+- A file in a directory where nothing can be created is still written directly,
+  with a warning, as it was before.
+- A process ended by SIGTERM or SIGKILL keeps the store intact, but leaves a
+  hidden `.lynguine-*.part` file beside it, which can be deleted.
+- Eight tests of the writers asserted that the destination itself was opened.
+  They now write real files and check the contents.
+
+Not tested on a synced folder such as OneDrive. The flow registry and the
+credential files are not stores, and still write in place.
