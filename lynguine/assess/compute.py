@@ -1098,7 +1098,7 @@ class Compute:
             With an index, nothing here reads or moves the focus (CIP-0040).
             """
             where = _given(index, selector, subindex)
-            kwargs = default_args.copy()
+            kwargs = dict(default_args)
             kwargs.update(args)
             for key, value in function_args.items():
                 kwargs[key] = self.gcf_(value, data)
@@ -1270,12 +1270,14 @@ class Compute:
         compute_function.__name__ = list_function["name"]
         if "docstr" in list_function:
             compute_function.__doc__ = list_function["docstr"]
-        compute_function.resolve_kwargs = resolve_kwargs
-        compute_function.invoke = invoke
-        compute_function.list_function = list_function
-        return compute_function
+        # The function carries its parts as attributes, which its own type does not allow.
+        with_parts: Any = compute_function
+        with_parts.resolve_kwargs = resolve_kwargs
+        with_parts.invoke = invoke
+        with_parts.list_function = list_function
+        return with_parts
 
-    def run(self, data : "CustomDataFrame", interface : Interface, *, index=None, selector=None, subindex=None) -> None:
+    def run(self, data : "CustomDataFrame", interface : Interface | dict, *, index=None, selector=None, subindex=None) -> None:
         """
         Run a **single** compute-phase list on one record: by default, the focused one.
 
@@ -1580,6 +1582,8 @@ class Compute:
             new_vals = outcome.value
         else:
             if plan.on_error != "empty":
+                if outcome.error is None:
+                    raise TypeError("A failed outcome needs an error.")
                 raise outcome.error
             # Lynguine's Logger.error accepts only message % args (no exc_info).
             # Log the exception class only — message text can contain paths.
@@ -2018,7 +2022,8 @@ class Compute:
             fargs = filter_prep["args"]
             newfilt = filter_prep["function"](data, **fargs)
             filt = (filt & newfilt)
-        data.filter_row(filt)
+        # 2026-12-27_unfinished-filter-and-compute-views
+        data.filter_row(filt)  # ty: ignore[missing-attribute]
             
     def load_liquid(self, interface):
         """

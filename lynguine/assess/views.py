@@ -5,10 +5,14 @@ Public methods remain on ``CustomDataFrame`` via ``ViewsMixin``.
 
 
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 from ..config.interface import Interface
 from ..util.liquid import liquid_root_identifiers
 from ..util.misc import remove_nan, to_camel_case
+
+if TYPE_CHECKING:
+    from .data import CustomDataFrame
 
 
 def _facade():
@@ -24,9 +28,12 @@ def _given(index, selector, subindex):
 
 
 class ViewsMixin:
-    """Presentation views over the authoritative CustomDataFrame store."""
+    """Presentation views over the authoritative CustomDataFrame store.
 
-    def update_name_column_map(self, name: str, column: str) -> None:
+    Only ``CustomDataFrame`` uses this class, so ``self`` is annotated as one.
+    """
+
+    def update_name_column_map(self: "CustomDataFrame", name: str, column: str) -> None:
         """
         Update the map from valid variable names to columns in the data frame. Valid variable names are needed e.g. for Liquid filters.
 
@@ -48,7 +55,7 @@ class ViewsMixin:
         self._name_column_map[name] = column
         self._column_name_map[column] = name
 
-    def _resolve_entry(self, index, selector, subindex):
+    def _resolve_entry(self: "CustomDataFrame", index, selector, subindex):
         """
         Fill in the parts of an explicit record and entry that were left out (CIP-0040).
 
@@ -84,7 +91,7 @@ class ViewsMixin:
             raise error
         return index, selector, subindex
 
-    def _default_subindex(self, index, selector):
+    def _default_subindex(self: "CustomDataFrame", index, selector):
         """
         The entry to use when an index is given without a subindex: the last.
 
@@ -95,7 +102,7 @@ class ViewsMixin:
         subindices = self.get_subindices(index=index, selector=selector)
         return subindices[-1] if len(subindices) > 0 else None
 
-    def _default_mapping(self):
+    def _default_mapping(self: "CustomDataFrame"):
         """
         Generate the default mapping from config or from columns
 
@@ -104,7 +111,7 @@ class ViewsMixin:
         """
         return self._name_column_map
 
-    def mapping(self, mapping=None, series=None, names=None, *, index=None, selector=None, subindex=None):
+    def mapping(self: "CustomDataFrame", mapping=None, series=None, names=None, *, index=None, selector=None, subindex=None):
         """
         Generate dictionary of mapping between variable names and column values.
 
@@ -199,7 +206,7 @@ class ViewsMixin:
             self._mapping_cache[cache_key] = dict(result)
         return result
 
-    def viewer_to_value(self, viewer, kwargs=None, *, index=None, selector=None, subindex=None):
+    def viewer_to_value(self: "CustomDataFrame", viewer, kwargs=None, *, index=None, selector=None, subindex=None):
         """
         Convert a viewer structure to populated values.
 
@@ -224,7 +231,7 @@ class ViewsMixin:
                 value += '\n\n'
         return value
 
-    def view_to_value(self, view, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
+    def view_to_value(self: "CustomDataFrame", view, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the view.
 
@@ -278,7 +285,7 @@ class ViewsMixin:
                 return self.display_to_value(view['display'], kwargs, local, **where)
             raise KeyError('View needs to contain a key which is one of "list", "field", "join", "compute", "liquid", "tally", or "display".')
 
-    def summary_viewer_to_value(self, viewer, kwargs=None, *, index=None, selector=None, subindex=None):
+    def summary_viewer_to_value(self: "CustomDataFrame", viewer, kwargs=None, *, index=None, selector=None, subindex=None):
         """
         Convert a summary viewer structure to populated values.
 
@@ -302,7 +309,7 @@ class ViewsMixin:
                 value += '\n\n'
         return value
 
-    def view_to_tmpname(self, view):
+    def view_to_tmpname(self: "CustomDataFrame", view):
         """
         Convert a view to a name
 
@@ -332,7 +339,7 @@ class ViewsMixin:
         elif 'display' in view:
             return self.display_to_tmpname(view['display'])
 
-    def tally_to_value(self, tally, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
+    def tally_to_value(self: "CustomDataFrame", tally, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the view.
 
@@ -349,7 +356,7 @@ class ViewsMixin:
         """
         return self.tally_values(tally, kwargs, local, **_given(index, selector, subindex))
 
-    def _value_for(self, column, *, index=None, selector=None, subindex=None):
+    def _value_for(self: "CustomDataFrame", column, *, index=None, selector=None, subindex=None):
         """
         The value of a column for a view.
 
@@ -361,7 +368,7 @@ class ViewsMixin:
         index, selector, subindex = self._resolve_entry(index, selector, subindex)
         return self._read_cell(index, column, selector, subindex)
 
-    def conditions(self, view, *, index=None, selector=None, subindex=None) -> bool:
+    def conditions(self: "CustomDataFrame", view, *, index=None, selector=None, subindex=None) -> bool:
         """
         Check if a given data viewer should be displayed.
 
@@ -392,7 +399,7 @@ class ViewsMixin:
                         return False
         return True
 
-    def display_to_value(self, display, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
+    def display_to_value(self: "CustomDataFrame", display, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Convert a display string to a string.
 
@@ -418,7 +425,7 @@ class ViewsMixin:
         except KeyError as err:
             raise KeyError(f'''The mapping doesn't contain the key {err} requested in "{display}". Set the mapping in "_referia.yml".''') from err
 
-    def liquid_to_value(self, display, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
+    def liquid_to_value(self: "CustomDataFrame", display, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Convert a liquid template to a string.
 
@@ -463,7 +470,7 @@ class ViewsMixin:
             _facade().log.error(errmsg)
             raise Exception(errmsg) from err
 
-    def tally_to_tmpname(self, tally):
+    def tally_to_tmpname(self: "CustomDataFrame", tally):
         """Convert a tally to a temporary name"""
         tmpname = ''
         if 'begin' in tally:
@@ -476,7 +483,7 @@ class ViewsMixin:
             tmpname += self.view_to_tmpname(tally['end'])
         return tmpname
 
-    def tally_values(self, tally, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
+    def tally_values(self: "CustomDataFrame", tally, kwargs=None, local: Mapping = {}, *, index=None, selector=None, subindex=None):
         """
         Create the text of the tally. A tally has a "begin" field, and an "end" field and is used for summarising a series.
 
@@ -516,7 +523,7 @@ class ViewsMixin:
                 value += '\n\n'
         return value
 
-    def tally_series(self, tally, *, index=None, selector=None, subindex=None):
+    def tally_series(self: "CustomDataFrame", tally, *, index=None, selector=None, subindex=None):
         """
         Return the series to be used for a tally.
 
@@ -548,12 +555,17 @@ class ViewsMixin:
             subindices = self.get_subindices()
         if subindices is None:
             return None
-        if len(subindices) == 0:
+        if isinstance(subindices, list) or len(subindices) == 0:
             return []
+        cur_loc = 0
         if orig_subindex in subindices:
-            cur_loc = subindices.get_loc(orig_subindex)
+            found = subindices.get_loc(orig_subindex)
+            if isinstance(found, int):
+                cur_loc = found
+            elif 'which' in tally and tally['which'] in ('previous', 'next', 'earlier', 'later', 'others'):
+                # 2027-01-01_tally-repeated-entries
+                raise ValueError(f'The entry "{orig_subindex}" is repeated, so "{tally["which"]}" is ambiguous.')
         else:
-            cur_loc = 0
             orig_subindex = subindices[0]
 
         def subind_val(ind, reverse=False):

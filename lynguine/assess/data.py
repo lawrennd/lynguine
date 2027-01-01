@@ -413,7 +413,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
         """
         self._compute = value
         
-    class _AtAccessor:
+    class _AtAccessor(DataObject._AtAccessor):
         def __init__(self, data):
             """
             Initialize the AtAccessor.
@@ -558,7 +558,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
 
             self._data_object._d[typ] = data
 
-    class _LocAccessor(Accessor):
+    class _LocAccessor(DataObject._LocAccessor):
         def __init__(self, data):
             """
             Initialize the LocAccessor.
@@ -691,6 +691,9 @@ class CustomDataFrame(DataObject, ViewsMixin):
                 # Check if col_key is a scalar and convert to list if necessary
                 if not isinstance(col_key, (list, tuple, slice, pd.Index)):
                     col_key = [col_key]
+                if isinstance(col_key, slice):
+                    # 2027-01-01_loc-cannot-set-whole-row
+                    raise TypeError("Name the columns to set. Setting a whole row or a slice of columns is not supported.")
 
                 # Select the relevant columns
                 rel_col = [
@@ -918,7 +921,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
     def update_from_pandas(
         self,
         df: pd.DataFrame,
-        colspecs: dict = None,
+        colspecs: dict | None = None,
         inplace: bool = True,
     ):
         """
@@ -973,7 +976,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
         )
         return resolved.from_flow(interface, compute_profile=compute_profile)
     
-    def _finalize_df(self, df : "CustomDataFrame", interface : Interface, strict_columns=False) -> "CustomDataFrame":
+    def _finalize_df(self, df : "pd.DataFrame | pd.Series | CustomDataFrame", interface : Interface, strict_columns=False) -> "pd.DataFrame | CustomDataFrame":
         """
         This function augments the raw data and sets the index of the data frame.
         :param df: The data frame to be augmented.
@@ -1070,7 +1073,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
         raise NotImplementedError("Not implemented")
         return ds
 
-    def _augment_column_names(self, data : pd.DataFrame or pd.Series) -> None:
+    def _augment_column_names(self, data : "pd.DataFrame | pd.Series | CustomDataFrame") -> None:
         """
         Add each column name to the column name map if not already there.
 
