@@ -94,6 +94,71 @@ download spelling). A refused prompt fails the flow.
 Failed fetches raise ``ValueError`` naming ``remote.type``, the URL, and
 the underlying error. The input frame is left unloaded.
 
+One record's file, with its address in the data
+-----------------------------------------------
+
+An application can fetch the file of one record when it is needed, such as
+a PDF that a reader opens (CIP-0047). ``url_field`` names the column that
+holds the address:
+
+.. code-block:: yaml
+
+   directory: files/pdf
+   remote:
+     type: url
+     url_field: pdf_url
+
+The application adds ``filename`` and passes the record:
+
+.. code-block:: python
+
+   from lynguine.access.download import materialise
+
+   path = materialise(item, interface, values=record, check=is_pdf)
+
+``check`` is optional. It is given the path of the downloaded file, and the
+file is kept only if it returns true. Use it to refuse a login page that a
+site sends in place of the file. A file that is already there is returned
+without a fetch or a check, unless ``refresh`` is true.
+
+``url_field`` is an error on data that a flow loads. A flow fetches only
+the addresses in its configuration.
+
+Data can come from other people, so these addresses have limits:
+
+* Only ``http`` and ``https`` addresses are opened, and an address cannot
+  contain a user name.
+* The site cannot be on this computer or a private network. Every redirect
+  is checked in the same way.
+* ``credential`` cannot be used.
+* The file must be inside the item's ``directory``.
+* A download stops after 30 seconds without an answer, after five minutes
+  in all, or at 200 MB.
+
+The connection is made directly, and proxy settings are not used.
+
+``hosts`` lists the only sites that are allowed. A listed site can be on a
+private network. ``limits`` changes the time and size limits:
+
+.. code-block:: yaml
+
+   remote:
+     type: url
+     url_field: pdf_url
+     hosts: [archive.example.org]
+     limits:
+       idle_seconds: 10
+       max_seconds: 60
+       max_megabytes: 50
+
+If the block has a ``license``, ``details`` or ``citation``, pass
+``prompt``, or set ``overide_manual_authorize``. Otherwise the call fails,
+because a server has nobody at the terminal to ask.
+
+A plugin type can use ``url_field`` too. It is given the checked address as
+``remote["url"]``. The plugin makes its own connection, so redirects, time
+and size are its responsibility.
+
 Live readers stay live
 ----------------------
 
