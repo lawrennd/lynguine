@@ -570,7 +570,7 @@ class DataObject:
         :param column: The column to check.
         :return: True if the column is mutable, False otherwise.
         """
-        if column not in self.columns:
+        if not self.has_column(column):
             if self.autocache:
                 return True
             else:
@@ -714,7 +714,7 @@ class DataObject:
             _facade().log.warning('No column selected for selector, setting to "None".')
             self._selector = None
             self._invalidate_mapping_cache()
-        elif column in self.columns:
+        elif self.has_column(column):
             if self.isseries(column):
                 self._selector = column
                 self._invalidate_mapping_cache()
@@ -2311,6 +2311,19 @@ class DataObject:
         :return: A tuple representing the DataFrame's dimensions.
         """
         return (len(self.index), len(self.columns))
+
+    def has_column(self, column) -> bool:
+        """
+        Return whether ``column`` is present in any store without building ``columns``.
+
+        :param column: Column label to check.
+        :return: True if the column exists in any store, False otherwise.
+        """
+        for typ, data in self._d.items():
+            labels = data.index if self._is_singleton_store(typ) else data.columns
+            if column in labels:
+                return True
+        return False
 
     @property
     def columns(self):

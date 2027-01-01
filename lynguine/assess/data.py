@@ -438,7 +438,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
 
             row_label, col_label = key
 
-            if col_label in self._data_object.columns:
+            if self._data_object.has_column(col_label):
                 # Check for 'parameters' type columns
                 typ = self._data_object.coltype(col_label)
                 data = self._data_object._d[typ] 
@@ -1264,7 +1264,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
             >>> df.add_column('new_col', pd.Series([1, 2, 3], index=df.index))
             >>> df.add_column('output_col', [1, 2, 3], colspec='output')
         """
-        if column_name in self.columns:
+        if self.has_column(column_name):
             raise ValueError(f"Column '{column_name}' already exists")
         
         # Validate colspec
@@ -1313,7 +1313,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
         Example:
             >>> df.drop_column('unwanted_col')
         """
-        if column_name not in self.columns:
+        if not self.has_column(column_name):
             raise KeyError(f"Column '{column_name}' not found")
         
         # Find which colspec contains this column
