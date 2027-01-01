@@ -7,7 +7,23 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Breaking
+
+- **`parameters` with several rows and no `select:` are refused**
+  ([CIP-0048](cip/cip0048.md)). If the flow had an `input`, their values were empty. If not,
+  saving replaced all the rows with one. Add `select:` with the key of the row to use.
+- **Setting a column that holds one value for the whole frame from a `Series` is an error if the
+  rows differ.** This applies to parameters and to stores with `select:`. The whole `Series` was
+  stored as one value.
+
 ### Fixed
+
+- **A flow with only an `output` that has `select:` keeps the other rows of its file.** Saving
+  removed them.
+- **Singleton stores stay singletons** ([CIP-0048](cip/cip0048.md)). `add_column`,
+  `drop_column`, `frame[column] = Series`, `to_flow` and the methods that return a new frame,
+  such as `sort_values()` and arithmetic, now work on an `output` with `select:`.
+- A flow with only `parameters` saves them under their own row key, not as `default`.
 
 - **An `output` with `select:` is no longer lost on save.** Sorting in place, `filter` and
   `update_from_pandas` turned its one row into a row for each input, and saving then wrote

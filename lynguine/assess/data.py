@@ -27,6 +27,7 @@ from .base import (  # noqa: E402,F401
     _parameter_liquid_context,
     _same_value,
     _set_value_with_coercion,
+    _shared_values,
     _stamp_path_roots,
 )
 from .views import ViewsMixin, _given  # noqa: E402,F401
@@ -224,6 +225,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
         # Set up the data
         self.colspecs = colspecs
         self._d = {}
+        self._singletons = {}
+        self._dropped = {}
         self._distribute_data(data)
 
         self.autocache = True
@@ -301,7 +304,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                 details = self._interface.get(key)
                 if isinstance(details, dict):
                     source = details.get("filename") or details.get("type")
-            self._d[key] = apply_declared_dtypes(store, declared, source=source)
+            self._set_store(key, apply_declared_dtypes(store, declared, source=source))
 
     def get_type_columns(self, col_type):
         """
@@ -354,11 +357,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
         :return: Column type
         """
         for typ in self._d:
-            if isinstance(self._d[typ], pd.Series):
-                columns = self._d[typ].index
-            else:
-                columns = self._d[typ].columns
-            if col in columns:
+            if col in self._store_columns(typ):
                 return typ
         return None
     
@@ -441,12 +440,12 @@ class CustomDataFrame(DataObject, ViewsMixin):
             if col_label in self._data_object.columns:
                 # Check for 'parameters' type columns
                 typ = self._data_object.coltype(col_label)
-                data = self._data_object._d[typ] 
                 log.debug(f"Column \"{col_label}\" is of type \"{typ}\".")
                 if self._data_object._is_singleton_store(typ):
                     log.debug(f"Column \"{col_label}\" is of singleton type \"{typ}\". Returning global value.")
-                    return data.at[col_label]
+                    return self._data_object._singleton(typ).at[col_label]
                 else:
+                    data = self._data_object._table(typ)
                     # Is row already present in relevant _d
                     if row_label in data.index:
                         return data.at[row_label, col_label]
@@ -497,8 +496,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     raise KeyError(
                         "Cannot modify individual elements in 'parameters' type data."
                     )
-                data = self._data_object._d[typ]
-                if isinstance(data, pd.Series):
+                if self._data_object._is_singleton_store(typ):
+                    data = self._data_object._singleton(typ)
                     from .base import _coerce_declared_write
 
                     value, allow_upcast = _coerce_declared_write(
@@ -506,11 +505,12 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     )
                     updated = data.copy() if not allow_upcast else data.copy().astype(object)
                     updated.at[col_label] = value
-                    self._data_object._d[typ] = updated
+                    self._data_object._set_store(typ, updated)
                     return
-                if isinstance(data, pd.DataFrame) and col_label not in data.columns:
+                data = self._data_object._table(typ)
+                if col_label not in data.columns:
                     data[col_label] = None
-                if isinstance(data, pd.DataFrame) and row_label not in data.index:
+                if row_label not in data.index:
                     empty = {c: None for c in data.columns}
                     data = pd.concat(
                         [data, pd.DataFrame(empty, index=[row_label])]
@@ -523,7 +523,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                 _set_value_with_coercion(
                     data, row_label, col_label, value, allow_upcast=allow_upcast
                 )
-                self._data_object._d[typ] = data
+                self._data_object._set_store(typ, data)
                 return
 
             # Fallback when the column is not yet in colspecs: find an
@@ -556,7 +556,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
             if not data_modified:
                 raise KeyError(f"Key {key} not found in the CustomDataFrame")
 
-            self._data_object._d[typ] = data
+            self._data_object._set_store(typ, data)
 
     class _LocAccessor(DataObject._LocAccessor):
         def __init__(self, data):
@@ -734,7 +734,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                         data.loc[row_key, selected_cols] = value
 
                 # Update the data object with the modified data
-                self._data_object._d[typ] = data
+                self._data_object._set_store(typ, data)
 
     class _ILocAccessor(Accessor):
         def __init__(self, data):
@@ -838,24 +838,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
 
             for typ, cols in self._colspecs.items():
                 if self._is_singleton_store(typ):
-                    previous = self._d.get(typ)
-                    stores[typ] = pd.Series(index=cols, data=None).astype(object)
-                    if previous is not None:
-                        stores[typ].name = previous.name
-                    for col in cols:
-                        # All-missing (None / NaN / pd.NA) is a valid identical
-                        # parameter. np.isnan(None) TypeErrors on object dtype.
-                        if len(df) == 0:
-                            kept = previous is not None and col in previous.index
-                            stores[typ][col] = previous[col] if kept else None
-                        elif bool(df[col].isna().all()):
-                            stores[typ][col] = df[col].iloc[0]
-                        elif all(_same_value(v, df[col].iloc[0]) for v in df[col]):
-                            stores[typ][col] = df[col].iloc[0]
-                        else:
-                            raise ValueError(
-                                f'Column "{col}" is specified as a parameter column and yet the values of the column are not all the same.'
-                            )
+                    previous = self._singleton(typ) if typ in self._d else None
+                    stores[typ] = _shared_values(typ, df, cols, previous)
                 else:
                     # Fix for NumPy compatibility issue - use loc instead of direct indexing
                     # which uses take internally and has issues with _NoValueType
@@ -883,7 +867,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
                             stores[typ] = d[~d.index.duplicated(keep="first")]
                         else:
                             stores[typ] = d
-        self._d.update(stores)
+        for typ, store in stores.items():
+            self._set_store(typ, store)
 
     def to_pandas(self, columns=None):
         """
@@ -903,17 +888,18 @@ class CustomDataFrame(DataObject, ViewsMixin):
         """
         df1 = None
         wanted = None if columns is None else set(columns)
-        for typ, data in self._d.items():
-            if wanted is not None:
-                if isinstance(data, pd.Series):
-                    data = data[[k for k in data.index if k in wanted]]
-                elif isinstance(data, pd.DataFrame):
-                    data = data[[c for c in data.columns if c in wanted]]
+        for typ in self._d:
             if self._is_singleton_store(typ):
+                values = self._singleton(typ)
+                if wanted is not None:
+                    values = values[[k for k in values.index if k in wanted]]
                 if df1 is None:
                     df1 = pd.DataFrame(index=self.index)
-                df1 = df1.assign(**_parameter_assign_kwargs(df1, data))
+                df1 = df1.assign(**_parameter_assign_kwargs(df1, values))
             else:
+                data = self._table(typ)
+                if wanted is not None:
+                    data = data[[c for c in data.columns if c in wanted]]
                 if df1 is None:
                     df1 = data
                 else:
@@ -954,7 +940,7 @@ class CustomDataFrame(DataObject, ViewsMixin):
                 self._colspecs = previous
                 raise
             return None
-        return self.__class__(df, colspecs=target_colspecs)
+        return self._new_frame(df, colspecs=target_colspecs)
 
 
     def filter(self, *args, **kwargs):
@@ -1038,10 +1024,10 @@ class CustomDataFrame(DataObject, ViewsMixin):
                     # CustomDataFrame: add to underlying storage
                     if "cache" not in df._colspecs:
                         df._colspecs["cache"] = []
-                        df._d["cache"] = pd.DataFrame(index=df.index)
+                        df._set_store("cache", pd.DataFrame(index=df.index))
                     # Create new DataFrame with missing columns and concat
-                    missing_df = pd.DataFrame({col: None for col in missing_columns}, index=df._d["cache"].index)
-                    df._d["cache"] = pd.concat([df._d["cache"], missing_df], axis=1)
+                    missing_df = pd.DataFrame({col: None for col in missing_columns}, index=df._table("cache").index)
+                    df._set_store("cache", pd.concat([df._table("cache"), missing_df], axis=1))
                     df._colspecs["cache"].extend(missing_columns)
                 else:
                     # Regular pandas DataFrame: use pd.concat to avoid fragmentation
@@ -1064,9 +1050,10 @@ class CustomDataFrame(DataObject, ViewsMixin):
             if hasattr(df, '_d') and hasattr(df, '_colspecs'):
                 # CustomDataFrame: set index on underlying DataFrames
                 for typ in df._d:
-                    if index_column_name in df._d[typ].columns:
-                        df._d[typ].index = pd.Index(df._d[typ][index_column_name], name=index_column_name)
-                        df._d[typ] = df._d[typ].drop(columns=[index_column_name])
+                    if not df._is_singleton_store(typ) and index_column_name in df._table(typ).columns:
+                        table = df._table(typ)
+                        table.index = pd.Index(table[index_column_name], name=index_column_name)
+                        df._set_store(typ, table.drop(columns=[index_column_name]))
                 # Remove from colspecs
                 for colspec_type in df._colspecs:
                     if index_column_name in df._colspecs[colspec_type]:
@@ -1258,7 +1245,8 @@ class CustomDataFrame(DataObject, ViewsMixin):
         :param colspec: The column specification type (default: 'cache').
                        Must be a valid type from CustomDataFrame.types.
         :type colspec: str
-        :raises ValueError: If column already exists or colspec is invalid.
+        :raises ValueError: If column already exists or colspec is invalid, or if colspec is
+            a singleton store and the rows of a Series differ.
         
         Example:
             >>> df.add_column('new_col', pd.Series([1, 2, 3], index=df.index))
@@ -1272,32 +1260,18 @@ class CustomDataFrame(DataObject, ViewsMixin):
         if colspec not in all_types:
             raise ValueError(f"Invalid colspec '{colspec}'. Must be one of: {', '.join(all_types)}")
         
-        # Use existing __setitem__ functionality to add the column
-        # This will add it to 'cache' or 'cacheseries' by default
-        self[column_name] = data
-        
-        # If a specific colspec was requested and it's not the default,
-        # move the column to the correct colspec
-        current_type = self.get_column_type(column_name)
-        if colspec != current_type:
-            # Remove from current colspec
-            if current_type in self._colspecs and column_name in self._colspecs[current_type]:
-                self._colspecs[current_type].remove(column_name)
-                
-            # Get the data
-            col_data = self._d[current_type][column_name]
-            
-            # Remove from current data dict
-            self._d[current_type] = self._d[current_type].drop(columns=[column_name])
-            
-            # Add to requested colspec
-            if colspec not in self._colspecs:
-                self._colspecs[colspec] = []
-            if colspec not in self._d:
-                self._d[colspec] = pd.DataFrame(index=self.index)
-                
-            self._colspecs[colspec].append(column_name)
-            self._d[colspec][column_name] = col_data
+        if colspec == "cache":
+            # This may put it in 'cacheseries' instead.
+            self[column_name] = data
+            return
+
+        if colspec not in self._d:
+            if self._is_singleton_store(colspec):
+                self._add_singleton(colspec, None, pd.Series(dtype=object))
+            else:
+                self._set_store(colspec, pd.DataFrame(index=self.index))
+        self._put_column(colspec, column_name, data)
+        self._colspecs.setdefault(colspec, []).append(column_name)
 
     def drop_column(self, column_name):
         """
@@ -1320,8 +1294,11 @@ class CustomDataFrame(DataObject, ViewsMixin):
         col_type = self.get_column_type(column_name)
         
         # Remove from the appropriate dataframe
-        if col_type in self._d:
-            self._d[col_type] = self._d[col_type].drop(columns=[column_name])
+        if self._is_singleton_store(col_type):
+            self._set_store(col_type, self._singleton(col_type).drop(column_name))
+            self._dropped.setdefault(col_type, set()).add(column_name)
+        else:
+            self._set_store(col_type, self._table(col_type).drop(columns=[column_name]))
         
         # Remove from colspecs
         if col_type in self._colspecs and column_name in self._colspecs[col_type]:
