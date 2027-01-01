@@ -1,12 +1,13 @@
 ---
 id: "2027-01-01_cip0042-assess-types"
 title: "CIP-0042: Clear the type errors in assess/"
-status: "In Progress"
+status: "Completed"
 priority: "Medium"
 created: "2027-01-01"
 last_updated: "2027-01-01"
 category: "infrastructure"
 related_cips: ["0042", "0040"]
+github_prs: [206]
 owner: "Neil D. Lawrence"
 dependencies:
 - "2027-01-01_cip0042-config-types"
@@ -52,3 +53,7 @@ Five files in `assess/` are exempt from ty, with 191 findings between them. Most
 
 lynguine: 2,742 passed, 2 skipped. referia against this branch: 3,324 passed, 1 skipped,
 no failures.
+
+### 2027-01-01 (CI)
+
+PR 206 passes CI and is merged.
