@@ -7,6 +7,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **An `output` with `select:` is no longer lost on save.** Sorting in place, `filter` and
+  `update_from_pandas` turned its one row into a row for each input, and saving then wrote
+  those over the file. `augment_with_df` damaged it too. It now keeps its value and row
+  key. If the new rows differ, there is a `ValueError` and the frame does not change.
+- Filtering a frame to no rows no longer clears its parameters.
+
 ## [0.2.0] — 2027-01-01
 
 This release adds fetching data before it is read (`remote:`), which pods needs, and

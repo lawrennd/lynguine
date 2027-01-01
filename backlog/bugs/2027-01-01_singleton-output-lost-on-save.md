@@ -1,7 +1,7 @@
 ---
 id: "2027-01-01_singleton-output-lost-on-save"
 title: "Sorting or filtering a frame loses its singleton output on save"
-status: "Proposed"
+status: "In Progress"
 priority: "High"
 created: "2027-01-01"
 last_updated: "2027-01-01"
@@ -38,11 +38,23 @@ No use of these methods on a frame with a singleton output was found in referia'
 
 ## Acceptance Criteria
 
-- [ ] After each of these methods, a singleton output is still a singleton with its row key
-- [ ] Saving and loading again gives the same values
-- [ ] If the rows differ, there is an error and the file is not changed
-- [ ] `augment_with_df` adds to a singleton output correctly, or raises an error
+- [x] After each of these methods, a singleton output is still a singleton with its row key
+- [x] Saving and loading again gives the same values
+- [x] If the rows differ, there is an error and the file is not changed
+- [x] `augment_with_df` adds to a singleton output correctly, or raises an error
 
 ## Related
 
 - CIP: 0048, which stops this happening in other methods. This fix need not wait for it.
+
+## Progress Updates
+
+### 2027-01-01
+
+`_distribute_data` and `augment_with_df` now ask `_is_singleton_store`, so a singleton output
+keeps its value and row key. If the rows differ, the frame is left as it was.
+
+Filtering to no rows also cleared parameters, which share this code. They now keep their values.
+
+lynguine: 2,754 passed, 2 skipped. referia against this branch: 3,324 passed, 1 skipped,
+no failures.
