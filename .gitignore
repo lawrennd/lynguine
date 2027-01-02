@@ -128,3 +128,4 @@ coe/coe_template.md
 
 # Nested git worktrees (registered via git worktree; not project content)
 worktrees/
+.venv-vibesafe
