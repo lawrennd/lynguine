@@ -105,7 +105,7 @@ def test_augment_with_rows_that_differ_changes_nothing(load, saved):
     before = saved()
     frame = load()
     extra = pd.DataFrame({"b": [1, 2], "z": [5, 6]}, index=["y", "x"])
-    with pytest.raises(ValueError, match="not identical"):
+    with pytest.raises(ValueError, match="not all the same"):
         frame.augment_with_df(extra, {"cache": ["b"], "output": ["z"]})
     assert list(frame.columns) == COLUMNS
     frame.save_flows()

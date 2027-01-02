@@ -200,6 +200,46 @@ def _same_value(a, b):
     except (TypeError, ValueError):
         return False
 
+def _object_series(values: dict, name=None) -> pd.Series:
+    """Make a singleton store, with each value kept whole, from a dictionary."""
+    return pd.Series(list(values.values()), index=pd.Index(list(values)), dtype=object, name=name)
+
+def _shared_value(typ: str, column, rows: pd.Series):
+    """
+    Return the one value that all the rows of a column share.
+
+    :raises ValueError: If they differ.
+    """
+    first = rows.iloc[0]
+    if not all(_same_value(value, first) for value in rows):
+        errmsg = f'Column "{column}" in "{typ}" holds one value for the whole frame, but its rows are not all the same.'
+        _facade().log.error(errmsg)
+        raise ValueError(errmsg)
+    return first
+
+def _shared_values(typ: str, df, columns, previous: pd.Series | None=None, joined: bool=False) -> pd.Series:
+    """
+    Make a singleton store from the rows of a frame, which must all be the same.
+
+    :param previous: The store before. It gives the values if there are no rows, and the
+        row key.
+    :param joined: The rows come from a join, which leaves values missing where nothing
+        matched. Ignore those.
+    :raises ValueError: If the rows of a column differ.
+    """
+    values = {}
+    for column in columns:
+        rows = df[column]
+        if joined:
+            found = [not _is_missing_scalar(value) for value in rows]
+            rows = rows[found] if any(found) else rows
+        if len(rows) > 0:
+            values[column] = _shared_value(typ, column, rows)
+        else:
+            kept = previous is not None and column in previous.index
+            values[column] = previous[column] if kept else None
+    return _object_series(values, name=None if previous is None else previous.name)
+
 def _declared_logical(data_object, col_label):
     """Return the CIP-0024 logical type for *col_label*, if declared."""
     declared = getattr(data_object, "declared_dtypes", None) or {}
@@ -238,8 +278,13 @@ class DataObject:
 
     # Set by subclasses.
     types: ClassVar[dict[str, list[str]]]
-    # Each store is a DataFrame, or a Series if it is a singleton (_is_singleton_store).
-    _d: dict[str, Any]
+    # Each store is a table (a DataFrame) or a singleton (a Series). Read one with _table or
+    # _singleton, and replace one with _set_store (CIP-0048).
+    _d: dict[str, pd.DataFrame | pd.Series]
+    # The row key of each singleton store. Its kind is recorded here, not taken from its value.
+    _singletons: dict[str, Hashable | None]
+    # Columns dropped from each singleton store, to clear when it is saved.
+    _dropped: dict[str, set]
     _column_name_map: dict[str, str]
     _index: Hashable | None
     _selector: Hashable | None
@@ -302,7 +347,7 @@ class DataObject:
         stores = [typ for typ in self.types['series'] if self.colspecs.get(typ)]
         if len(stores) == 1:
             # With nothing to join, copy only this record's rows, not the whole store.
-            store = self._d[stores[0]]
+            store = self._table(stores[0])
             return store.loc[store.index.isin([index]), list(self.colspecs[stores[0]])]
         # The series types are stored in cls.types["series"]
         # Extract DataFrames from that class and merge them.
@@ -311,7 +356,7 @@ class DataObject:
             data = pd.DataFrame()
             if typ in self.colspecs:
                 for col in self.colspecs[typ]:
-                    data[col] = self._d[typ][col]
+                    data[col] = self._table(typ)[col]
                 if series is None:
                     series = data
                 else:
@@ -355,9 +400,10 @@ class DataObject:
             index = self.get_index()
         typ = self._col_source(column)
         if self.isseries(column):
-            indexer = self._d[typ].index.isin([index])
+            store = self._table(typ)
+            indexer = store.index.isin([index])
             if indexer.sum() > 0:
-                return self._d[typ].loc[indexer, column]
+                return store.loc[indexer, column]
             else:
                 _facade().log.warning(f'No data available with index "{index}" returning None.')
                 return None
@@ -381,13 +427,14 @@ class DataObject:
         if typ not in self._d:
             _facade().log.warning(f'No column "{column}" available in store type "{typ}" for get_column_values.')
             return None
-        store = self._d[typ]
-        if isinstance(store, pd.Series):
+        if self._is_singleton_store(typ):
+            store = self._singleton(typ)
             if column not in store.index:
                 _facade().log.warning(f'No column "{column}" available in singleton store type "{typ}" for get_column_values.')
                 return None
             val = store[column]
             return pd.Series([val] * len(self.index), index=self.index, name=column, dtype=object)
+        store = self._table(typ)
         if column not in store.columns:
             _facade().log.warning(f'No column "{column}" available in store type "{typ}" for get_column_values.')
             return None
@@ -570,7 +617,7 @@ class DataObject:
         :param column: The column to check.
         :return: True if the column is mutable, False otherwise.
         """
-        if column not in self.columns:
+        if not self.has_column(column):
             if self.autocache:
                 return True
             else:
@@ -642,12 +689,122 @@ class DataObject:
         return False
 
     def _is_singleton_store(self, typ) -> bool:
-        """Return True if ``typ`` is backed by a rowless/singleton ``pd.Series``."""
-        if typ in self.types['parameters']:
+        """
+        Return True if ``typ`` holds one value per column for the whole frame (CIP-0048).
+
+        The answer comes from the name and the recorded kind, so a store cannot change kind
+        when its value is replaced. A ``Series`` assigned straight to ``_d``, without
+        ``_set_store``, has no recorded kind, and is taken to be a singleton.
+        """
+        if typ in self.types['parameters'] or typ in self._singletons:
             return True
-        if typ in self._d and isinstance(self._d[typ], pd.Series):
-            return True
-        return False
+        return isinstance(self._d.get(typ), pd.Series)
+
+    def _set_store(self, typ: str, data: pd.DataFrame | pd.Series) -> None:
+        """
+        Replace a store with one of the same kind. A singleton keeps its row key.
+
+        :raises TypeError: If a singleton store is given a table, or the reverse.
+        """
+        if not self._is_singleton_store(typ):
+            if isinstance(data, pd.Series):
+                raise TypeError(f'Store "{typ}" is a table, so it cannot be replaced with a Series.')
+            self._d[typ] = data
+            return
+        if not isinstance(data, pd.Series):
+            raise TypeError(f'Store "{typ}" is a singleton, so it cannot be replaced with a "{type(data).__name__}".')
+        key = self._singletons.get(typ)
+        if key is None:
+            key = data.name
+        elif data.name != key:
+            data = data.copy()
+            data.name = key
+        self._singletons[typ] = key
+        self._d[typ] = data
+
+    def _add_singleton(self, typ: str, key: Hashable | None, data: pd.Series) -> None:
+        """Record a store as a singleton with the row key ``key``, and set its values."""
+        self._singletons[typ] = key
+        self._set_store(typ, data)
+
+    def _table(self, typ: str) -> pd.DataFrame:
+        """
+        Return a store that is a table.
+
+        :raises KeyError: If there is no such store.
+        :raises TypeError: If it is a singleton.
+        """
+        store = self._d[typ]
+        if isinstance(store, pd.Series) or self._is_singleton_store(typ):
+            raise TypeError(f'Store "{typ}" is a singleton, not a table.')
+        return store
+
+    def _singleton(self, typ: str) -> pd.Series:
+        """
+        Return a store that is a singleton.
+
+        :raises KeyError: If there is no such store.
+        :raises TypeError: If it is a table, or a table was assigned over a singleton.
+        """
+        store = self._d[typ]
+        if not isinstance(store, pd.Series):
+            expected = 'should be a singleton, but holds' if self._is_singleton_store(typ) else 'is'
+            raise TypeError(f'Store "{typ}" {expected} a table.')
+        return store
+
+    def _store_columns(self, typ: str) -> pd.Index:
+        """Return the columns of a store of either kind."""
+        return self._singleton(typ).index if self._is_singleton_store(typ) else self._table(typ).columns
+
+    def _put_column(self, typ: str, column, value) -> None:
+        """
+        Set or add a column in a store.
+
+        For a singleton store, a ``Series`` has a value for each row, and they must all be
+        the same. Anything else, such as a list, is stored as one value.
+
+        :raises ValueError: If a ``Series`` for a singleton store has rows that differ, or
+            has no value for some row.
+        """
+        if not self._is_singleton_store(typ):
+            self._table(typ)[column] = value
+            return
+        store = self._singleton(typ)
+        if isinstance(value, pd.Series):
+            rows = self.index.unique()
+            if len(rows) == 0:
+                value = store.get(column)
+            elif not rows.isin(value.index).all():
+                errmsg = f'Column "{column}" in "{typ}" holds one value for the whole frame, but the Series given does not have a value for every row.'
+                _facade().log.error(errmsg)
+                raise ValueError(errmsg)
+            else:
+                value = _shared_value(typ, column, value.loc[rows])
+        self._set_store(typ, _object_series({**store.to_dict(), column: value}, name=store.name))
+        if typ in self._dropped:
+            self._dropped[typ].discard(column)
+
+    def _new_frame(self, data: pd.DataFrame, *, colspecs=None, joined_with=None, **focus):
+        """
+        Make a frame from data derived from this one, keeping each store's kind and row key.
+
+        :param data: The rows of the new frame.
+        :param colspecs: The columns of each store, if they are not those of this frame.
+        :param joined_with: The frame, if any, whose columns were joined to this one's.
+        :param focus: The index, column and selector of the new frame.
+        :raises ValueError: If the rows of a singleton column differ.
+        """
+        colspecs = self._colspecs if colspecs is None else colspecs
+        new = self.__class__(data, colspecs={typ: list(cols) for typ, cols in colspecs.items()}, **focus)
+        sources = [self] + ([joined_with] if isinstance(joined_with, DataObject) else [])
+        for typ in list(new._d):
+            owners = [frame for frame in sources if typ in frame._d]
+            if not owners or not all(frame._is_singleton_store(typ) for frame in owners):
+                continue
+            previous = owners[0]._singleton(typ)
+            values = _shared_values(typ, data, new._colspecs[typ], previous, joined=joined_with is not None)
+            new._add_singleton(typ, previous.name, values)
+        return new
 
     def _col_source(self, column):
         """
@@ -655,11 +812,8 @@ class DataObject:
 
         :param column: The column to check.
         """
-        for typ, data in self._d.items():
-            if self._is_singleton_store(typ):
-                if column in data.index:
-                    return typ
-            elif column in data.columns:
+        for typ in self._d:
+            if column in self._store_columns(typ):
                 return typ
         if self.autocache:
             return 'cache'
@@ -714,7 +868,7 @@ class DataObject:
             _facade().log.warning('No column selected for selector, setting to "None".')
             self._selector = None
             self._invalidate_mapping_cache()
-        elif column in self.columns:
+        elif self.has_column(column):
             if self.isseries(column):
                 self._selector = column
                 self._invalidate_mapping_cache()
@@ -867,7 +1021,7 @@ class DataObject:
         elif index not in self.index:
             error = KeyError(f'Index "{index}" not found in data')
         elif typ in self.types['series']:
-            store = self._d[typ]
+            store = self._table(typ)
             if selector is None or subindex is None:
                 error = ValueError(f'"{column}" is a series column, so a selector and subindex are needed.')
             elif selector not in store.columns:
@@ -940,12 +1094,14 @@ class DataObject:
         value, allow_upcast = _coerce_declared_write(self, column, value, row_label=index)
         if not self.isseries(column):
             typ = self._col_source(column)
-            if typ is not None and typ in self._d and isinstance(self._d[typ], pd.Series):
+            if typ is not None and typ in self._d and self._is_singleton_store(typ):
                 if not self.ismutable(column):
                     raise KeyError(f'Column "{column}" is immutable and cannot be modified.')
-                updated = self._d[typ].copy() if not allow_upcast else self._d[typ].copy().astype(object)
+                updated = self._singleton(typ).copy()
+                if allow_upcast:
+                    updated = updated.astype(object)
                 updated.at[column] = value
-                self._d[typ] = updated
+                self._set_store(typ, updated)
                 if column not in self._column_name_map and is_valid_var(column):
                     self.update_name_column_map(name=column, column=column)
             else:
@@ -956,14 +1112,14 @@ class DataObject:
                 # `self.at` writes to pandas' internal blocks but not to
                 # `self._d[typ]` (a separate object created by _distribute_data).
                 # Without this, save_flows reads stale values from self._d.
-                if typ is not None and typ in self._d and isinstance(self._d[typ], pd.DataFrame):
-                    set_value_with_coercion(self._d[typ], index, column, value, allow_upcast=allow_upcast)
+                if typ is not None and typ in self._d:
+                    set_value_with_coercion(self._table(typ), index, column, value, allow_upcast=allow_upcast)
         else:
             if selector is None:
                 raise ValueError('A set_value() attempted when selector not set for a series column.')
             typ = self.get_column_type(column)
-            series_df = self._d[typ]
-            mask = series_df.index == index
+            series_df = self._table(typ)
+            mask = np.asarray(series_df.index == index)
             if subindex is not None:
                 # Find the row(s) that match both the index and subindex
                 mask = mask & (series_df[selector] == subindex)
@@ -990,7 +1146,7 @@ class DataObject:
                 series_df.iloc[index_last_val, series_df.columns.get_loc(column)] = value
                 _facade().log.warning(f'Multiple rows found for index "{index}" and subindex "{subindex}" in selector column "{selector}". Updating only the last occurrence.')
             # Update the data object with the modified data
-            self._d[typ] = series_df
+            self._set_store(typ, series_df)
         self._invalidate_mapping_cache()
         _facade().log.debug('Set value type=%s for index "%s", column "%s", selector "%s", subindex "%s"', type(value).__name__, index, column, selector, subindex)
 
@@ -1014,7 +1170,6 @@ class DataObject:
             errmsg = f'Cannot add row to input type "{typ}".'
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
-        df = self._d[typ]
         # Don't allow adding a row if the type is a singleton/parameters store
         if self._is_singleton_store(typ):
             if typ in self.types['parameters']:
@@ -1023,6 +1178,7 @@ class DataObject:
                 errmsg = 'Cannot add row to singleton store type. Use set_value() to modify.'
             _facade().log.error(errmsg)
             raise ValueError(errmsg)
+        df = self._table(typ)
         # Don't allow adding a row if the index already exists and the type is not a series
         if index in df.index and typ not in self.types['series']:
             errmsg = f'Index "{index}" already exists in "{typ}".'
@@ -1040,7 +1196,7 @@ class DataObject:
                 for col, val in values.items():
                     if col in new_row.columns:
                         new_row.at[index, col] = val
-        self._d[typ] = pd.concat([df, new_row])
+        self._set_store(typ, pd.concat([df, new_row]))
         _facade().log.debug(f'Added new row with index "{index}" to "{typ}" dataframe.')
 
     def head(self, n=5):
@@ -1423,12 +1579,14 @@ class DataObject:
         data_written = False
         for typ, details in interface.items():
             if typ in self.types['output']:
-                df = self._d.get(typ)
-                if df is not None:
+                if self._d.get(typ) is not None:
                     try:
                         write_details = dict(details) if isinstance(details, dict) else details
                         write_details = self._attach_declared_dtypes(write_details)
-                        write_df = self._write_frame_for_store(typ, df, write_details)
+                        if self._is_singleton_store(typ):
+                            write_df = self._parameter_series_for_write(self._singleton(typ), write_details, self._dropped.get(typ, ()))
+                        else:
+                            write_df = self._write_frame_for_store(typ, self._table(typ), write_details)
                         access.io.write_data(write_df, write_details)
                         from ..flow.registry import publish_written_item
 
@@ -1556,37 +1714,21 @@ class DataObject:
                     errmsg = f'Column "{col}" was provided to augment the CustomDataFrame but already exists in the CustomDataFrame.'
                     _facade().log.error(errmsg)
                     raise ValueError(errmsg)
-        for typ, cols in colspecs.items():
-            if self._is_singleton_store(typ):
-                # Check each element in each column is identical
-                for col in cols:
-                    if not all(df[col].iloc[0] == df[col].iloc[1:]):
-                        errmsg = f'Column "{col}" in "{typ}" holds one value for the whole frame, but the rows of the column are not identical.'
-                        _facade().log.error(errmsg)
-                        raise ValueError(errmsg)
+        singles = {typ: _shared_values(typ, df, cols) for typ, cols in colspecs.items() if self._is_singleton_store(typ)}
         for typ, cols in colspecs.items():
             if typ not in self._d:
-                if typ in self.types['parameters']:
-                    self._d[typ] = pd.Series(index=pd.Index(cols), data=df[cols].iloc[0])
-                else:
-                    self._d[typ] = df[cols]
+                self._set_store(typ, singles[typ] if typ in singles else df[cols])
                 self._colspecs[typ] = cols
             else:
-                if self._is_singleton_store(typ):
-                    if not isinstance(self._d[typ], pd.Series):  # parameters type
-                        errmsg = f'''The data type of the "{typ}" portion of the data frame is "{type(self._d[typ])}" whereas we expect a pd.Series. as it's representing parameters.'''
-                        _facade().log.error(errmsg)
-                        raise ValueError(errmsg)
-                    sds = pd.Series(index=pd.Index(cols), data=df[cols].iloc[0])
-                    # Concatenate the series
-                    self._d[typ] = pd.concat([self._d[typ], sds], axis=0).rename(self._d[typ].name)
+                if typ in singles:
+                    self._set_store(typ, pd.concat([self._singleton(typ), singles[typ]]))
                 elif typ in self.types['series']:
                     sdf = df[cols]
-                    self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
+                    self._set_store(typ, pd.concat([self._table(typ), sdf], axis=1))
                 else:
                     sdf = df[cols]
                     if sdf.index.is_unique:
-                        self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
+                        self._set_store(typ, pd.concat([self._table(typ), sdf], axis=1))
                     else:
                         # Check if elements with the same index are identical
                         duplicated = sdf[sdf.index.duplicated(keep=False)]
@@ -1597,7 +1739,7 @@ class DataObject:
                                 raise ValueError(errmsg)
                         # Resolve duplicates
                         sdf = sdf[~sdf.index.duplicated(keep='first')]
-                        self._d[typ] = pd.concat([self._d[typ], sdf], axis=1)
+                        self._set_store(typ, pd.concat([self._table(typ), sdf], axis=1))
                 # Update the current list of columns with cols.
                 self._colspecs[typ] += cols
 
@@ -1624,8 +1766,10 @@ class DataObject:
         for typ in types:
             if typ in skip or typ not in self._d:
                 continue
-            df = self._d[typ]
-            if not isinstance(df, pd.DataFrame) or df.empty:
+            if self._is_singleton_store(typ):
+                continue
+            df = self._table(typ)
+            if df.empty:
                 continue
             keep = [c for c in df.columns if c not in seen]
             if not keep:
@@ -1655,8 +1799,11 @@ class DataObject:
         """
         return self._join_partitions(('input', 'data', 'cache'))
 
-    def _parameter_series_for_write(self, series, details):
+    def _parameter_series_for_write(self, series, details, dropped=()):
         """Build write DataFrame for a singleton/parameters Series.
+
+        ``dropped`` names columns that were dropped from the store. They are cleared for
+        this row, and removed from the file if no other row has a value for them.
 
         When ``details`` declares ``select`` and the backing store already exists
         on disk, update (or append) only the selected row while preserving any
@@ -1708,6 +1855,12 @@ class DataObject:
                             new_row.iat[0, new_row.columns.get_loc(col)] = val
                         existing_df = pd.concat([existing_df, new_row], axis=0)
                         existing_df.index.name = idx_col
+                    for col in dropped:
+                        if col in row or col not in existing_df.columns:
+                            continue
+                        existing_df.loc[[key == idx_val for key in existing_df.index], col] = None
+                        if all(is_missing_store_value(value) for value in existing_df[col]):
+                            existing_df = existing_df.drop(columns=[col])
                     existing_df.insert(0, idx_col, pd.Series(list(existing_df.index), index=existing_df.index, dtype=object))
                     return existing_df
         out = pd.DataFrame([row], index=pd.Index([idx_val], name=idx_col))
@@ -1935,7 +2088,6 @@ class DataObject:
                 continue
             if typ not in self._d or typ not in self.interface:
                 continue
-            df = self._d[typ]
             details = self.interface[typ]
             if details is None:
                 continue
@@ -1947,11 +2099,16 @@ class DataObject:
                     _stamp_path_roots(details, self.interface)
                 details = self._attach_declared_dtypes(details)
             explode_spec = dict(details['explode']) if isinstance(details, dict) and isinstance(details.get('explode'), dict) else None
-            if isinstance(df, pd.Series):
-                write_df = self._parameter_series_for_write(df, details)
+            if self._is_singleton_store(typ):
+                series = self._singleton(typ)
+                has_key = series.name is not None or (isinstance(details, dict) and details.get('select') is not None)
+                if not has_key and all(is_missing_store_value(value) for value in series):
+                    # It was read from a file with no rows, and nothing has been set.
+                    continue
+                write_df = self._parameter_series_for_write(series, details, self._dropped.get(typ, ()))
                 details['keep_nulls'] = True
             else:
-                write_df = self._write_frame_for_store(typ, df, details)
+                write_df = self._write_frame_for_store(typ, self._table(typ), details)
                 if explode_spec is not None and explode_spec.get('drop_incomplete') and isinstance(write_df, pd.DataFrame) and write_df.empty and access.io.data_exists(details):
                     _facade().log.info(f"Skipping explode write for '{typ}': no complete rows; keeping existing store.")
                     continue
@@ -2013,7 +2170,7 @@ class DataObject:
         if inplace:
             self._distribute_data(df)
         else:
-            return self.__class__(df, colspecs=self.colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+            return self._new_frame(df, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def sort_index(self, *args, inplace=False, **kwargs):
         """
@@ -2034,7 +2191,7 @@ class DataObject:
         if inplace:
             self._distribute_data(df)
         else:
-            return self.__class__(df, colspecs=self.colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+            return self._new_frame(df, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def convert(self, other):
         """
@@ -2122,7 +2279,7 @@ class DataObject:
             data = self.to_pandas().add(other.to_pandas())
         else:
             data = self.to_pandas().add(other)
-        return self.__class__(data=data, colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(data, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def subtract(self, other):
         other = self.convert(other)
@@ -2130,7 +2287,7 @@ class DataObject:
             data = self.to_pandas().subtract(other.to_pandas())
         else:
             data = self.to_pandas().subtract(other)
-        return self.__class__(data=data, colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(data, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def multiply(self, other):
         other = self.convert(other)
@@ -2138,7 +2295,7 @@ class DataObject:
             data = self.to_pandas().multiply(other.to_pandas())
         else:
             data = self.to_pandas().multiply(other)
-        return self.__class__(data=data, colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(data, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def equals(self, other):
         other = self.convert(other)
@@ -2152,7 +2309,7 @@ class DataObject:
         return self.__class__(self.to_pandas().dot(other.to_pandas()), colspecs='cache')
 
     def isna(self):
-        return self.__class__(data=self.to_pandas().isna(), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(self.to_pandas().isna(), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def isnull(self):
         return self.isna()
@@ -2161,7 +2318,7 @@ class DataObject:
         return ~self.isna()
 
     def fillna(self, *args, **kwargs):
-        return self.__class__(data=self.to_pandas().fillna(*args, **kwargs), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(self.to_pandas().fillna(*args, **kwargs), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def dropna(self):
         vals = self.to_pandas().isna()
@@ -2177,7 +2334,7 @@ class DataObject:
             sel = None
         else:
             sel = self.get_selector()
-        return self.__class__(data=vals, colspecs=self._colspecs, index=ind, column=col, selector=sel)
+        return self._new_frame(vals, index=ind, column=col, selector=sel)
 
     def drop_duplicates(self, *args, **kwargs):
         vals = self.to_pandas().drop_duplicates(*args, **kwargs)
@@ -2185,7 +2342,7 @@ class DataObject:
             index = None
         else:
             index = self.get_index()
-        return self.__class__(data=vals, colspecs=self._colspecs, index=index, column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(vals, index=index, column=self.get_column(), selector=self.get_selector())
 
     def groupby(self, *args, **kwargs):
         """
@@ -2228,7 +2385,7 @@ class DataObject:
             right = other.to_pandas()
         else:
             right = other
-        return self.__class__(data=method(right), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(method(right), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     @property
     def dtypes(self) -> pd.Series:
@@ -2237,14 +2394,15 @@ class DataObject:
         :return: A Series containing the data types of the columns.
         """
         all_dtypes = {}
-        for df_name, df in self._d.items():
-            if self._is_singleton_store(df_name):
-                # the data should be a series
-                for col in df.index:
-                    all_dtypes[col] = df.dtype
+        for typ in self._d:
+            if self._is_singleton_store(typ):
+                series = self._singleton(typ)
+                for col in series.index:
+                    all_dtypes[col] = series.dtype
             else:
-                for col in df.dtypes.index:
-                    all_dtypes[col] = df.dtypes[col]
+                dtypes = self._table(typ).dtypes
+                for col in dtypes.index:
+                    all_dtypes[col] = dtypes[col]
         return pd.Series(all_dtypes)
 
     def _bind_declared_dtypes(self, interface):
@@ -2312,6 +2470,19 @@ class DataObject:
         """
         return (len(self.index), len(self.columns))
 
+    def has_column(self, column) -> bool:
+        """
+        Return whether ``column`` is present in any store without building ``columns``.
+
+        :param column: Column label to check.
+        :return: True if the column exists in any store, False otherwise.
+        """
+        for typ, data in self._d.items():
+            labels = data.index if self._is_singleton_store(typ) else data.columns
+            if column in labels:
+                return True
+        return False
+
     @property
     def columns(self):
         """
@@ -2320,11 +2491,8 @@ class DataObject:
         :return: Index object containing the column labels.
         """
         columns = []
-        for typ, data in self._d.items():
-            if self._is_singleton_store(typ):
-                columns += list(data.index)
-            else:
-                columns += list(data.columns)
+        for typ in self._d:
+            columns += list(self._store_columns(typ))
         return pd.Index(columns)
 
     @property
@@ -2351,10 +2519,12 @@ class DataObject:
         for typ, data in self._d.items():
             if typ in self.types['cache'] and typ in self.types['series']:
                 return pd.Index(set(list(data.index)), name=data.index.name)
-        for typ, data in self._d.items():
-            if self.types['parameters']:
-                return pd.Index([0])
-        return pd.Index([])
+        # There is no table. A store with "select:" has a row key of its own.
+        first = next(iter(self._d), None)
+        if first is None:
+            return pd.Index([])
+        key = None if first in self.types['parameters'] else self._singletons.get(first)
+        return pd.Index([0 if key is None else key])
 
     @property
     def empty(self):
@@ -2459,7 +2629,7 @@ class DataObject:
 
         :return: The result of bitwise NOT of the CustomDataFrame.
         """
-        return self.__class__(data=~self.to_pandas(), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(~self.to_pandas(), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def __neg__(self):
         """
@@ -2467,7 +2637,7 @@ class DataObject:
 
         :return: The result of negating the CustomDataFrame.
         """
-        return self.__class__(data=-self.to_pandas(), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(-self.to_pandas(), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def __truediv__(self, other):
         """
@@ -2477,7 +2647,7 @@ class DataObject:
         :return: The result of true division of the CustomDataFrame by other.
         """
         other = self.convert(other)
-        return self.__class__(data=self.to_pandas() / other.to_pandas(), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(self.to_pandas() / other.to_pandas(), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def __floordiv__(self, other):
         """
@@ -2487,7 +2657,7 @@ class DataObject:
         :return: A new instance of CustomDataFrame after floor division.
         """
         other = self.convert(other)
-        return self.__class__(data=self.to_pandas() // other.to_pandas(), colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(self.to_pandas() // other.to_pandas(), index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def __matmul__(self, other):
         """
@@ -2505,7 +2675,7 @@ class DataObject:
         :param exponent: The exponent to raise the dataframe to.
         :return: A new instance of CustomDataFrame after raising to the power.
         """
-        return self.__class__(data=self.to_pandas() ** exponent, colspecs=self._colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(self.to_pandas() ** exponent, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def __eq__(self, other):
         """
@@ -2623,31 +2793,24 @@ class DataObject:
                 _facade().log.error(errmsg)
                 raise ValueError(errmsg)
             else:
-                target_typ = self.get_column_type(key)
-                if isinstance(self._d[target_typ], pd.Series):
-                    self._d[target_typ].at[key] = value
-                else:
-                    self._d[target_typ][key] = value
+                self._put_column(self.get_column_type(key), key, value)
         elif isinstance(value, pd.Series) and (not value.index.is_unique):
             if 'cacheseries' not in self._colspecs:
                 self._colspecs['cacheseries'] = []
-                self._d['cacheseries'] = value.to_frame().T
+                self._set_store('cacheseries', value.to_frame().T)
             else:
-                self._d['cacheseries'][key] = value
+                self._table('cacheseries')[key] = value
             self._colspecs['cacheseries'].append(key)
         else:
             if 'cache' not in self._colspecs:
                 self._colspecs['cache'] = []
                 has_tall_cache_spec = isinstance(self.interface, (dict, Interface)) and isinstance(self.interface.get('cache'), dict) and ('select' not in self.interface['cache'])
                 if self._is_singleton_store('output') and (not has_tall_cache_spec):
-                    self._d['cache'] = pd.Series(dtype=object, name=self._d['output'].name)
+                    self._add_singleton('cache', self._d['output'].name, pd.Series(dtype=object))
                 else:
-                    self._d['cache'] = pd.DataFrame(index=self.index)
+                    self._set_store('cache', pd.DataFrame(index=self.index))
+            self._put_column('cache', key, value)
             self._colspecs['cache'].append(key)
-            if isinstance(self._d['cache'], pd.Series):
-                self._d['cache'].loc[key] = value
-            else:
-                self._d['cache'][key] = value
 
     def __iter__(self):
         yield from self.columns
@@ -2723,7 +2886,7 @@ class DataObject:
             result = result.to_frame().T
         # Create a new CustomDataFrame from the result
         new_colspecs = self._update_colspecs_after_apply(result)
-        return self.__class__(data=result, colspecs=new_colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
+        return self._new_frame(result, colspecs=new_colspecs, index=self.get_index(), column=self.get_column(), selector=self.get_selector())
 
     def _update_colspecs_after_apply(self, result):
         """
@@ -2764,7 +2927,7 @@ class DataObject:
         merged_df = pd.merge(self.to_pandas(), right.to_pandas() if isinstance(right, _facade().CustomDataFrame) else right, *args, how=how, on=on, left_on=left_on, right_on=right_on, suffixes=suffixes, **kwargs)
         # Update colspecs
         colspecs = self._update_colspecs_after_merge(right, merged_df, on=on, suffixes=suffixes)
-        return self.__class__(merged_df, colspecs=colspecs)
+        return self._new_frame(merged_df, colspecs=colspecs, joined_with=right)
 
     def join(self, other, on=None, how='left', lsuffix='', rsuffix='', sort=False, validate=None, *args, **kwargs):
         """
@@ -2789,7 +2952,7 @@ class DataObject:
         join_df = self.to_pandas().join(*args, other=other.to_pandas() if isinstance(other, _facade().CustomDataFrame) else other, on=on, how=how, lsuffix=lsuffix, rsuffix=rsuffix, sort=sort, validate=validate, **kwargs)
         # Update colspecs
         colspecs = self._update_colspecs_after_merge(other, join_df, on=on, suffixes=(lsuffix, rsuffix))
-        return self.__class__(join_df, colspecs=colspecs)
+        return self._new_frame(join_df, colspecs=colspecs, joined_with=other)
 
     def _extract_compute(self, interface: Interface) -> Compute:
         """

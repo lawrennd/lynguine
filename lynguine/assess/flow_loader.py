@@ -138,12 +138,23 @@ def _add_run_date(cls, cdf, interface, run_date):
             raise ValueError(_NO_RUN_DATE)
         return
     if keys:
-        constants = cdf._d.get('constants')
+        constants = cdf._singleton('constants') if 'constants' in cdf._d else None
         values = {} if constants is None else dict(constants)
         name = 'constants' if constants is None else constants.name
-        cdf._d['constants'] = pd.Series({**values, RUN_DATE: run_date.isoformat()}, dtype=object, name=name)
-        cdf._colspecs['constants'] = list(cdf._d['constants'].index)
+        cdf._add_singleton('constants', name, pd.Series({**values, RUN_DATE: run_date.isoformat()}, dtype=object))
+        cdf._colspecs['constants'] = list(cdf._singleton('constants').index)
         cdf._augment_column_names(cdf._d['constants'])
+
+
+def _with_declared_dtypes(cdf, store, item):
+    """Cast the declared columns of a store that is about to be added (CIP-0024)."""
+    declared = getattr(cdf, "declared_dtypes", None) or {}
+    if not declared:
+        return store
+    from ..util.dtypes import apply_declared_dtypes
+
+    source = item.get("filename") if isinstance(item, dict) else None
+    return apply_declared_dtypes(store, declared, source=source)
 
 
 def _allocate_writable_stores(cdf, interface, persisted_explode_frames):
@@ -352,6 +363,12 @@ def _load_from_flow(cls, interface, *, compute, compute_cls, compute_profile, ca
                     elif len(newdf) == 1:
                         _facade().log.debug(f'Converting single-row DataFrame to Series for parameter type "{key}".')
                         newdf = newdf.iloc[0]
+                    elif len(newdf) == 0:
+                        newdf = pd.Series({col: None for col in newdf.columns}, dtype=object)
+                    else:
+                        errmsg = f'"{key}" holds one value for each column, but its source has {len(newdf)} rows. Name the one to use with "select:".'
+                        _facade().log.error(errmsg)
+                        raise ValueError(errmsg)
                 if isinstance(newdf, pd.Series) and isinstance(item, dict) and ('columns' in item):
                     missing_cols = [c for c in item['columns'] if c not in newdf.index]
                     if missing_cols:
@@ -381,19 +398,17 @@ def _load_from_flow(cls, interface, *, compute, compute_cls, compute_profile, ca
                     _facade().log.error(errmsg)
                     raise ValueError(errmsg)
                 cdf.compute = compute
+                if is_singleton_spec:
+                    # The constructor made a table with one row from it.
+                    cdf._add_singleton(key, newdf.name, _with_declared_dtypes(cdf, newdf, item))
             else:
                 _facade().log.debug(f'Adding key "{key}" to CustomDataFrame.')
-                declared = getattr(cdf, "declared_dtypes", None) or {}
-                if declared:
-                    from ..util.dtypes import apply_declared_dtypes
-
-                    source = item.get("filename") if isinstance(item, dict) else None
-                    newdf = apply_declared_dtypes(newdf, declared, source=source)
-                cdf._d[key] = newdf
-                if isinstance(newdf, pd.DataFrame):
-                    cdf._colspecs[key] = list(newdf.columns)
-                elif isinstance(newdf, pd.Series):
-                    cdf._colspecs[key] = list(newdf.index)
+                newdf = _with_declared_dtypes(cdf, newdf, item)
+                if isinstance(newdf, pd.Series):
+                    cdf._add_singleton(key, newdf.name, newdf)
+                else:
+                    cdf._set_store(key, newdf)
+                cdf._colspecs[key] = list(cdf._store_columns(key))
             if isinstance(mapping, dict):
                 mapping = [mapping]
             for mapp in mapping:
